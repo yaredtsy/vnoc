@@ -37,13 +37,14 @@ export class BrowserPages implements Pages {
 
   // ── what the tab does ────────────────────────────────────────────────────────────────────────────────────────────────
 
-  /** A tab has connected: it makes the sidebar and the canvas, and the docs page when it is asked to. */
-  connect(send: (message: ToShell) => void): void {
+  /** A tab has connected: it makes the sidebar and the canvas, and the docs page when it is asked to, or now when it comes back with one (`frames`). */
+  connect(send: (message: ToShell) => void, frames: Frame[] = []): void {
     this.gone();
     this.send = send;
     this.front = true;
     this.frames.sidebar.open = true;
     this.frames.canvas.open = true;
+    this.frames.docs.open = frames.includes("docs");
   }
 
   gone(): void {

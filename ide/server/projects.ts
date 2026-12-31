@@ -50,8 +50,6 @@ export interface ProjectsOptions {
 export interface Projects extends Lines {
   /** adds the folder (its real path), or says that it was opened now */
   add(folder: string): Row;
-  /** the folder's name; `undefined`: there is no such project */
-  name(id: string): string | undefined;
   /** stops every core, and writes what the windows remember */
   stop(): Promise<void>;
 }
@@ -73,10 +71,6 @@ export function createProjects({ home, link, log, tell }: ProjectsOptions): Proj
       const added: Row = { id, path: folder, lastOpened: new Date().toISOString(), trusted: held?.trusted ?? false };
       home.write(FILE, { version: 1, projects: held ? list.map((r) => (r === held ? added : r)) : [...list, added] });
       return added;
-    },
-    name(id) {
-      const held = row(id);
-      return held && path.basename(held.path);
     },
     open(id) {
       const held = row(id);

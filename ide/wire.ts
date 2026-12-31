@@ -6,7 +6,13 @@ import type { EventMessage, Notes, Page, RequestMessage, ResponseMessage } from 
 /** A page the shell has a frame for. */
 export type Frame = "sidebar" | Page;
 
-/** shell → server */
+/** shell → server, the first message of a line: the key, and the pages the shell has open, so that a docs page that comes back is told what to show */
+export interface Hello {
+  key: string;
+  frames: Frame[];
+}
+
+/** shell → server, after `{ project }` */
 export type ToServer =
   /** what a page posted, as it was */
   | { page: Frame; message: RequestMessage | Notes }
@@ -17,6 +23,8 @@ export type ToServer =
 
 /** server → shell */
 export type ToShell =
+  /** the key was right: the project's name. The shell makes its frames now */
+  | { project: string }
   /** an answer to one page, or an event */
   | { to: Frame; message: ResponseMessage | EventMessage }
   /** a page comes up; `node` and `doc` are what a new docs page is pinned to */
@@ -35,6 +43,8 @@ export const KEY_ITEM = "vnoc:key";
 
 /** The codes the server closes a line with. Another tab has taken the project. */
 export const TAKEN = 4000;
+/** The first message was not the key, or none came in time. */
+export const NO_KEY = 4001;
 /** The project's folder is not there any more. */
 export const GONE = 4002;
 /** The server knows no project of this id. */

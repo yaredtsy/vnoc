@@ -44,7 +44,7 @@ function tab(projects: ReturnType<typeof createProjects>, id: string) {
   const project = projects.open(id);
   assert.ok(project && !("gone" in project));
   const got: ToShell[] = [];
-  const line = project.front.connect((m) => got.push(m));
+  const line = project.front.connect((m) => got.push(m), []);
   let ids = 0;
   const ask = async (method: string, params?: object) => {
     const mine = ++ids;
@@ -64,11 +64,12 @@ test("a folder has a row, and a core only when its tab connects", (t) => {
   projects.add(two);
   assert.deepEqual([row.id, row.path, row.trusted], [projectId(one), one, false]);
   assert.match(row.id, /^[0-9a-f]{12}$/);
-  assert.equal(projects.name(row.id), "one");
-  assert.equal(projects.name("000000000000"), undefined);
   assert.equal(projects.open("000000000000"), undefined);
   assert.equal(cores.length, 0);
 
+  const found = projects.open(row.id);
+  assert.ok(found && !("gone" in found) && found.name === "one");
+  assert.equal(cores.length, 0, "no core before a tab connects");
   tab(projects, row.id);
   assert.deepEqual(cores.map((c) => c.folder), [one], "never the other project's");
   tab(projects, row.id);
@@ -135,10 +136,10 @@ test("a broken projects.json is moved aside, and the server goes on with an empt
   for (const text of ["{", '{"version":2,"projects":[]}', '{"version":1,"projects":[{"id":"../x","path":"/","lastOpened":"","trusted":true}]}']) {
     fs.writeFileSync(file, text);
     const projects = start();
-    assert.equal(projects.name(projectId(one)), undefined);
+    assert.equal(projects.open(projectId(one)), undefined);
     assert.equal(fs.readFileSync(`${file}.broken`, "utf8"), text);
     projects.add(one);
-    assert.equal(projects.name(projectId(one)), "one");
+    assert.ok(projects.open(projectId(one)));
   }
 });
 

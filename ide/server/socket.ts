@@ -1,15 +1,26 @@
 import type { IncomingMessage } from "node:http";
 import type { Duplex } from "node:stream";
 
-import { type WebSocket, WebSocketServer } from "ws";
+import { type RawData, type WebSocket, WebSocketServer } from "ws";
 
-import { GONE, TAKEN, type ToServer, type ToShell, UNKNOWN } from "../wire.ts";
+import { type Frame, GONE, type Hello, NO_KEY, TAKEN, type ToServer, type ToShell, UNKNOWN } from "../wire.ts";
+import { same } from "./guard.ts";
 
-// The lines of the tabs: messages in, messages out, taking over. A project has one tab: a second one gets it, and the first one's line is closed.
+// The lines of the tabs: the key first, then messages in and messages out, and taking over. A project has one tab: a second one that has the key gets it,
+// and the first one's line is closed. Until a line has sent the key, nothing else of it is read, nothing starts for it, and it takes nothing over.
+
+/** The first message is no longer than this. */
+const FIRST_BYTES = 4 * 1024;
+/** A line that sends more than this before its key was right is cut: what it sends is not held for it. */
+const UNKNOWN_BYTES = 16 * 1024;
+/** How long a line has for its first message. */
+const FIRST_MS = 5000;
+const FRAMES: Frame[] = ["sidebar", "canvas", "docs"];
 
 /** What the tab's messages reach. */
 export interface Front {
-  connect(send: (message: ToShell) => void): Tab;
+  /** `frames`: the pages the shell has open */
+  connect(send: (message: ToShell) => void, frames: Frame[]): Tab;
 }
 
 export interface Tab {
@@ -24,7 +35,14 @@ export interface Lines {
   open(id: string): { name: string; front: Front } | { gone: string } | undefined;
 }
 
-export function createSocket(projects: Lines, log: (line: string) => void) {
+export interface SocketOptions {
+  projects: Lines;
+  key: string;
+  log(line: string): void;
+  firstMs?: number;
+}
+
+export function createSocket({ projects, key, log, firstMs = FIRST_MS }: SocketOptions) {
   const sockets = new WebSocketServer({ noServer: true });
   /** the tab that has each project, by id */
   const current = new Map<string, { line: WebSocket; tab: Tab }>();
@@ -36,8 +54,50 @@ export function createSocket(projects: Lines, log: (line: string) => void) {
     return held;
   };
 
-  function connected(line: WebSocket, id: string): void {
+  /** The pages the shell has, when the message is the key; `null` when it is not. */
+  function hello(data: RawData): Frame[] | null {
+    const bytes = data as Buffer;
+    if (bytes.length > FIRST_BYTES) return null;
+    try {
+      const { key: given, frames } = JSON.parse(String(bytes)) as Partial<Hello>;
+      if (typeof given !== "string" || !same(given, key)) return null;
+      return FRAMES.filter((frame) => Array.isArray(frames) && frames.includes(frame));
+    } catch {
+      return null; // and nothing of it is said: it may be the key, badly written
+    }
+  }
+
+  /** A new line: its first message, in time, is the key. */
+  function greet(line: WebSocket, socket: Duplex, id: string): void {
     line.on("error", (e) => log(`the line to a tab: ${e.message}`));
+    let read = 0;
+    const count = (part: Buffer) => {
+      read += part.length;
+      if (read > UNKNOWN_BYTES) line.terminate();
+    };
+    socket.on("data", count);
+    const refuse = (why: string) => {
+      log(`a tab was refused: ${why}`);
+      line.close(NO_KEY, "no key");
+    };
+    const late = setTimeout(() => refuse("no first message in time"), firstMs);
+    line.once("close", () => clearTimeout(late));
+    line.once("message", (data) => {
+      clearTimeout(late);
+      if (line.readyState !== line.OPEN) return; // refused already: what comes after is not read
+      const frames = hello(data);
+      if (!frames) return refuse("its first message is not the key");
+      socket.off("data", count);
+      try {
+        admit(line, id, frames);
+      } catch (e) {
+        log(`a tab could not be served: ${String(e)}`);
+        line.close(1011, "error");
+      }
+    });
+  }
+
+  function admit(line: WebSocket, id: string, frames: Frame[]): void {
     const send = (message: ToShell) => {
       if (line.readyState === line.OPEN) line.send(JSON.stringify(message));
     };
@@ -48,7 +108,8 @@ export function createSocket(projects: Lines, log: (line: string) => void) {
       return line.close(GONE, "gone");
     }
     drop(id)?.line.close(TAKEN, "taken");
-    const tab = project.front.connect(send);
+    send({ project: project.name });
+    const tab = project.front.connect(send, frames);
     current.set(id, { line, tab });
     line.on("message", (data) => {
       if (current.get(id)?.line !== line) return;
@@ -71,14 +132,7 @@ export function createSocket(projects: Lines, log: (line: string) => void) {
 
   return {
     upgrade(request: IncomingMessage, socket: Duplex, head: Buffer, id: string): void {
-      sockets.handleUpgrade(request, socket, head, (line) => {
-        try {
-          connected(line, id);
-        } catch (e) {
-          log(`a tab could not be served: ${String(e)}`);
-          line.close(1011, "error");
-        }
-      });
+      sockets.handleUpgrade(request, socket, head, (line) => greet(line, socket, id));
     },
     close(): void {
       for (const id of [...current.keys()]) drop(id);

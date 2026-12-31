@@ -33,13 +33,15 @@ export interface Server {
 export interface ListenOptions {
   /** `ide/dist` */
   dist: string;
-  projects: Lines & Pick<Projects, "name" | "add">;
+  projects: Lines & Pick<Projects, "add">;
   /** who may ask `/api/` */
   token: string;
   /** who may have a project's line */
   key: string;
   log(line: string): void;
   port?: number;
+  /** how long a line has for its key */
+  firstMs?: number;
 }
 
 export interface Listening {
@@ -50,13 +52,13 @@ export interface Listening {
 }
 
 /** The pages of the projects, on 127.0.0.1 only. */
-export async function listen({ dist, projects, token, key, log, port = PORT }: ListenOptions): Promise<Listening> {
+export async function listen({ dist, projects, token, key, log, port = PORT, firstMs }: ListenOptions): Promise<Listening> {
   const tickets = createTickets();
   let at = 0;
   const enter = (id: string) => `http://127.0.0.1:${at}/enter/${tickets.issue(id)}`;
-  const serveFile = createHttp({ dist, key, name: (id) => projects.name(id), use: (ticket) => tickets.use(ticket) });
+  const serveFile = createHttp({ dist, key, use: (ticket) => tickets.use(ticket) });
   const serveApi = createApi((folder) => enter(projects.add(folder).id));
-  const sockets = createSocket(projects, log);
+  const sockets = createSocket({ projects, key, log, firstMs });
 
   const failed = (response: ServerResponse, e: unknown) => {
     log(`a request could not be served: ${String(e)}`);

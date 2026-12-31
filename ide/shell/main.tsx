@@ -13,12 +13,15 @@ const HOME = location.pathname;
 /** that the docs page is open: a reload of the browser's tab is where it was */
 const DOCS_KEY = `vnoc:${HOME}docs`;
 
-function Shell({ name }: { name: string }) {
+function Shell() {
   const [state, setState] = useState<LineState>("connecting");
+  /** the project's: the server says it when the key was right */
+  const [name, setName] = useState("");
   /** how many times the line came up: the frames are made again each time. 0: there are none yet */
   const [generation, setGeneration] = useState(0);
   /** the query of the docs frame's address; `null`: the docs page is not open */
   const [docs, setDocs] = useState<string | null>(() => (sessionStorage.getItem(DOCS_KEY) === null ? null : ""));
+  const docsOpen = useRef(docs !== null);
   const line = useRef<Line | null>(null);
   const [folder, setFolder] = useState("");
 
@@ -27,7 +30,12 @@ function Shell({ name }: { name: string }) {
       state: (next, gone) => {
         setState(next);
         if (gone !== undefined) setFolder(gone);
-        if (next !== "open") return;
+      },
+      frames: () => (docsOpen.current ? ["sidebar", "canvas", "docs"] : ["sidebar", "canvas"]),
+      project: (next) => {
+        setState("open");
+        setName(next);
+        document.title = `${next} · V-NOC`;
         setGeneration((n) => n + 1);
         // a docs page made again keeps its pin itself: what it was first opened with would take it back
         setDocs((query) => (query === null ? null : ""));
@@ -51,6 +59,7 @@ function Shell({ name }: { name: string }) {
   }, []);
 
   useEffect(() => {
+    docsOpen.current = docs !== null;
     if (docs === null) sessionStorage.removeItem(DOCS_KEY);
     else sessionStorage.setItem(DOCS_KEY, "open");
   }, [docs]);
@@ -91,4 +100,4 @@ window.addEventListener("keydown", (e) => {
 });
 
 const root = document.getElementById("root")!;
-createRoot(root).render(<Shell name={root.dataset.name ?? "V-NOC"} />);
+createRoot(root).render(<Shell />);

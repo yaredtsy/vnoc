@@ -6,6 +6,9 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { type TestContext, test } from "node:test";
 
+import { until } from "@vnoc/host/pretend.ts";
+import { WebSocket } from "ws";
+
 import { serve } from "../server/main.ts";
 
 // The server as `vnoc ui` runs it, over a home folder of its own. Its core is a program that is not there.
@@ -72,10 +75,23 @@ test("the address of a start is one-time, and no secret is in the log or in the 
   // each way of being refused, with the ticket in the address
   await get(url.pathname, { host: "evil.example" });
   await get(url.pathname, { host: `evil.example:${url.port}` });
-  const key = /setItem\("vnoc:key", "([^"]+)"\)/.exec(await get(url.pathname))![1];
+  const entered = await get(url.pathname);
+  const key = /setItem\("vnoc:key", "([^"]+)"\)/.exec(entered)![1];
   await get(url.pathname);
   await get("/api/health", { authorization: `Bearer ${key}` });
+  // the key on a line: wrong, badly written, and right. The core is not there, which is said to the person
+  const id = /location\.replace\("\/p\/([0-9a-f]+)\/"\)/.exec(entered)![1];
+  const line = (first: string) => {
+    const socket = new WebSocket(`ws://127.0.0.1:${url.port}/p/${id}/socket`, { origin: url.origin });
+    socket.once("open", () => socket.send(first));
+    return socket;
+  };
+  for (const first of [`{"key":"${key}"`, JSON.stringify({ key: `${key}x`, frames: [] })]) await new Promise((resolve) => line(first).once("close", resolve));
+  const right = line(JSON.stringify({ key, frames: [] }));
+  await until("the core is given up", () => told.length > 0);
+  right.close();
   await server.stop();
+  assert.match(told[0], /project: .*no-vnoc/);
 
   const log = fs.readFileSync(path.join(home, "server.log"), "utf8");
   assert.match(log, /refused GET \/enter\/…/);

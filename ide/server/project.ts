@@ -91,8 +91,8 @@ export function createProject({ folder, store, link, log, tell }: ProjectOptions
   }
 
   return {
-    connect(send) {
-      pages.connect(send);
+    connect(send, frames) {
+      pages.connect(send, frames);
       const vnoc = (window ??= open());
       return {
         receive: (message) => receive(vnoc, message),

@@ -11,8 +11,6 @@ import { KEY_ITEM } from "../wire.ts";
 export interface Site {
   /** `ide/dist` */
   dist: string;
-  /** the folder's name of a project; `undefined`: there is no such project */
-  name(id: string): string | undefined;
   /** what a page of `/enter/` leaves in the browser */
   key: string;
   /** the project of a ticket, once */
@@ -53,12 +51,13 @@ function pageHtml(page: string, query: URLSearchParams, nonce: string): string |
 <script nonce="${nonce}" type="module" src="/assets/${bundle}.js"></script></body></html>`;
 }
 
-function shellHtml(name: string, nonce: string): string {
+/** The same for every project, and for an id that is none: the name comes over the line, after the key. */
+function shellHtml(nonce: string): string {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8">
-<title>${escape(name)} · V-NOC</title>
+<title>V-NOC</title>
 <link rel="icon" href="/shell/icon.png">
 <link rel="stylesheet" href="/shell/shell.css">
-</head><body class="vscode-dark"><div id="root" data-name="${escape(name)}"></div>
+</head><body class="vscode-dark"><div id="root"></div>
 <script nonce="${nonce}" type="module" src="/shell/shell.js"></script></body></html>`;
 }
 
@@ -92,8 +91,7 @@ export function createHttp(site: Site): (request: IncomingMessage, response: Ser
     if (file !== undefined) return send(200, TYPES[path.extname(file)] ?? "application/octet-stream", fs.readFileSync(file));
     if (address === "/") return say(200, "Run `vnoc ui` in your project to open it.");
     const [, id, below] = /^\/p\/([0-9a-f]{12})(\/.*)?$/.exec(address) ?? [];
-    const name = id === undefined ? undefined : site.name(id);
-    if (name !== undefined && below === undefined) return send(308, "text/plain", "", { Location: `/p/${id}/` });
+    if (id !== undefined && below === undefined) return send(308, "text/plain", "", { Location: `/p/${id}/` });
 
     const nonce = randomBytes(16).toString("base64");
     const ticket = /^\/enter\/([^/]+)$/.exec(address)?.[1];
@@ -105,11 +103,11 @@ export function createHttp(site: Site): (request: IncomingMessage, response: Ser
       const policy = `default-src 'none'; script-src 'nonce-${nonce}'; frame-ancestors 'none'`;
       return send(200, "text/html; charset=utf-8", enterHtml(site.key, project, nonce), { "Content-Security-Policy": policy });
     }
-    if (name !== undefined && below === "/") {
+    if (below === "/") {
       const policy = `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'self'; img-src 'self'; connect-src 'self'; frame-src 'self'; frame-ancestors 'none'`;
-      return send(200, "text/html; charset=utf-8", shellHtml(name, nonce), { "Content-Security-Policy": policy });
+      return send(200, "text/html; charset=utf-8", shellHtml(nonce), { "Content-Security-Policy": policy });
     }
-    if (name !== undefined && below?.startsWith("/frame/")) {
+    if (below?.startsWith("/frame/")) {
       const html = pageHtml(below.slice("/frame/".length), new URLSearchParams(query), nonce);
       // the page's own policy is in its HTML, as in VS Code; who may frame it cannot be said there
       if (html !== null) return send(200, "text/html; charset=utf-8", html, { "Content-Security-Policy": "frame-ancestors 'self'" });

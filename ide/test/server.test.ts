@@ -12,7 +12,7 @@ import { listen } from "../server/main.ts";
 import { projectId } from "../server/projects.ts";
 import type { Lines } from "../server/socket.ts";
 import type { Projects } from "../server/projects.ts";
-import { GONE, TAKEN, type ToServer, type ToShell, UNKNOWN } from "../wire.ts";
+import { GONE, NO_KEY, TAKEN, type ToServer, type ToShell, UNKNOWN } from "../wire.ts";
 
 const TOKEN = "a".repeat(43);
 const KEY = "k".repeat(43);
@@ -88,7 +88,7 @@ test("an address in the log has no query and no ticket", () => {
 });
 
 /** A server on a free port, over a `dist` of its own, with one project whose front records what its tabs say, and one whose folder is gone. */
-async function open(t: TestContext) {
+async function open(t: TestContext, { firstMs }: { firstMs?: number } = {}) {
   const dist = fs.mkdtempSync(path.join(os.tmpdir(), "vnoc-dist-"));
   fs.mkdirSync(path.join(dist, "pages", "assets"), { recursive: true });
   fs.mkdirSync(path.join(dist, "shell"));
@@ -102,16 +102,20 @@ async function open(t: TestContext) {
   const id = projectId(folder);
   const added: string[] = [];
   const logged: string[] = [];
-  const projects: Lines & Pick<Projects, "name" | "add"> = {
+  /** the lines that were given a project, by the pages each said it had */
+  const had: string[][] = [];
+  let looked = 0;
+  const projects: Lines & Pick<Projects, "add"> = {
     add: (asked) => (added.push(asked), { id, path: asked, lastOpened: "", trusted: false }),
-    name: (asked) => (asked === id ? "My Project" : asked === projectId("gone") ? "gone" : undefined),
     open: (asked) => {
+      looked++;
       if (asked === projectId("gone")) return { gone: "/somewhere/gone" };
       if (asked !== id) return undefined;
       return {
         name: "My Project",
         front: {
-          connect: (send) => {
+          connect: (send, frames) => {
+            had.push(frames);
             sends.push(send);
             return { receive: (m) => said.push(m), gone: () => gone++ };
           },
@@ -119,7 +123,7 @@ async function open(t: TestContext) {
       };
     },
   };
-  const server = await listen({ dist, port: 0, log: (line) => logged.push(line), projects, token: TOKEN, key: KEY });
+  const server = await listen({ dist, port: 0, log: (line) => logged.push(line), projects, token: TOKEN, key: KEY, firstMs });
   t.after(async () => {
     await server.stop();
     fs.rmSync(dist, { recursive: true, force: true });
@@ -137,7 +141,22 @@ async function open(t: TestContext) {
         .on("error", reject)
         .end(sent);
     });
-  return { server, url, get, folder, id, projects, added, logged, said, sends, gone: () => gone };
+  /** a line to the project, as the shell's; `key: null` sends nothing by itself */
+  const tab = ({ key = KEY, frames = ["sidebar", "canvas"], at = id }: { key?: string | null; frames?: unknown; at?: string } = {}) => {
+    const line = new WebSocket(`ws://${url.host}/p/${at}/socket`, { origin: url.origin });
+    const got: unknown[] = [];
+    line.on("message", (data) => got.push(JSON.parse(String(data))));
+    line.on("error", () => {});
+    const opened = new Promise((resolve) => line.once("open", resolve));
+    const closed = new Promise<number>((resolve) => line.once("close", resolve));
+    if (key !== null) line.once("open", () => line.send(JSON.stringify({ key, frames })));
+    return { line, got, opened, closed };
+  };
+  return { server, url, get, folder, id, projects, added, logged, said, sends, tab, had, looked: () => looked, gone: () => gone };
+}
+
+async function until(check: () => boolean) {
+  while (!check()) await new Promise((resolve) => setTimeout(resolve, 5));
 }
 
 test("the shell, a page in its frame, and a file", async (t) => {
@@ -148,7 +167,7 @@ test("the shell, a page in its frame, and a file", async (t) => {
 
   const shell = await get(home);
   assert.equal(shell.status, 200);
-  assert.match(shell.body, /<title>My Project · V-NOC<\/title>/);
+  assert.match(shell.body, /<title>V-NOC<\/title>/);
   const policy = String(shell.headers["content-security-policy"]);
   for (const part of ["default-src 'none'", "script-src 'nonce-", "connect-src 'self'", "frame-src 'self'", "frame-ancestors 'none'"]) assert.ok(policy.includes(part), part);
 
@@ -162,7 +181,13 @@ test("the shell, a page in its frame, and a file", async (t) => {
 
   assert.equal((await get("/assets/index.js")).body, "the page");
   assert.equal((await get("/assets/index.js")).headers["content-type"], "text/javascript; charset=utf-8");
-  assert.equal((await get("/p/000000000000/")).status, 404);
+  // an id that is no project's gets the same, and neither has a name in it
+  const plain = async (at: string) => (await get(at)).body.replace(/nonce[-="]+[A-Za-z0-9+/=]+/g, "nonce");
+  for (const below of ["", "frame/sidebar", "frame/canvas", "frame/docs"]) {
+    assert.equal(await plain(`/p/000000000000/${below}`), await plain(`${home}${below}`), below);
+    assert.ok(!(await plain(`${home}${below}`)).includes("My Project"));
+  }
+  assert.equal((await get("/p/nothing/")).status, 404);
   assert.match((await get("/")).body, /^Run `vnoc ui` in your project to open it\./);
 });
 
@@ -278,49 +303,82 @@ test("no answer has a CORS header", async (t) => {
   for (const answer of answers) assert.deepEqual(Object.keys(answer.headers).filter((h) => h.startsWith("access-control")), []);
 });
 
-test("one tab: messages both ways, and a second tab takes over", async (t) => {
-  const { url, said, sends, gone } = await open(t);
-  const tab = () => {
-    const line = new WebSocket(`ws://${url.host}${url.pathname}socket`, { origin: url.origin });
-    const got: unknown[] = [];
-    line.on("message", (data) => got.push(JSON.parse(String(data))));
-    const opened = new Promise((resolve) => line.once("open", resolve));
-    const closed = new Promise<number>((resolve) => line.once("close", resolve));
-    return { line, got, opened, closed };
-  };
-  const until = async (check: () => boolean) => {
-    while (!check()) await new Promise((resolve) => setTimeout(resolve, 5));
-  };
-
-  const first = tab();
-  await first.opened;
+test("the key first: then the project's name, and messages both ways", async (t) => {
+  const { said, sends, tab, had, gone } = await open(t);
+  const first = tab({ frames: ["docs", "sidebar", "code", 7, "canvas"] });
+  await until(() => first.got.length === 1);
+  assert.deepEqual(first.got, [{ project: "My Project" }]);
+  assert.deepEqual(had, [["sidebar", "canvas", "docs"]]);
   first.line.send("not JSON"); // said in the log, and the line stays
   first.line.send(JSON.stringify({ front: true }));
   await until(() => said.length === 1);
   sends[0]({ show: "copy", text: "a" });
-  await until(() => first.got.length === 1);
+  await until(() => first.got.length === 2);
+  first.line.close();
+  await until(() => gone() === 1);
+});
+
+test("a second tab with the key takes over; one without it takes nothing", async (t) => {
+  const { said, sends, tab, gone } = await open(t);
+  const first = tab();
+  await until(() => sends.length === 1);
+  for (const key of ["", "w".repeat(43), "short"]) assert.equal(await tab({ key }).closed, NO_KEY);
+  assert.deepEqual([sends.length, gone()], [1, 0]);
+  sends[0]({ show: "copy", text: "still here" });
+  await until(() => first.got.length === 2);
 
   const second = tab();
   assert.equal(await first.closed, TAKEN);
-  await second.opened;
+  await until(() => sends.length === 2);
   assert.equal(gone(), 1);
   second.line.send(JSON.stringify({ front: false }));
-  await until(() => said.length === 2);
-  second.line.close();
-  await until(() => gone() === 2);
+  await until(() => said.length === 1);
+});
+
+test("before the key nothing is read and nothing starts", async (t) => {
+  const { tab, said, sends, logged, looked } = await open(t);
+  const bad = ["not JSON", "null", JSON.stringify([KEY]), JSON.stringify({ front: true }), JSON.stringify({ page: "canvas", message: { type: "req", id: 1, method: "structure" } }), JSON.stringify({ key: 7 }), JSON.stringify({ key: `${KEY}x` }), `{"key":"${KEY}"`];
+  for (const first of [...bad, JSON.stringify({ key: KEY, frames: ["x".repeat(5000)] })]) {
+    const line = tab({ key: null });
+    await line.opened;
+    line.line.send(first);
+    line.line.send(JSON.stringify({ key: KEY, frames: [] })); // the second message is too late
+    assert.equal(await line.closed, NO_KEY, first.slice(0, 60));
+    assert.deepEqual(line.got, []);
+  }
+  // one that is far too long is not even held: the line is cut
+  const huge = tab({ key: null });
+  await huge.opened;
+  huge.line.send(JSON.stringify({ key: KEY, frames: ["x".repeat(200_000)] }));
+  assert.ok([1006, NO_KEY].includes(await huge.closed));
+  assert.deepEqual([looked(), sends.length, said.length], [0, 0, 0]);
+  assert.ok(!logged.join("\n").includes(KEY));
+});
+
+test("a line with no first message in time is closed, and its key after that is not read", async (t) => {
+  const { tab, sends, looked } = await open(t, { firstMs: 50 });
+  assert.equal(await tab({ key: null }).closed, NO_KEY);
+
+  // one that does not read the close and sends the key late
+  const late = tab({ key: null });
+  await late.opened;
+  late.line.pause();
+  await new Promise((resolve) => setTimeout(resolve, 150));
+  late.line.send(JSON.stringify({ key: KEY, frames: [] }));
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  late.line.resume();
+  assert.equal(await late.closed, NO_KEY);
+  assert.deepEqual([looked(), sends.length], [0, 0]);
 });
 
 test("a project whose folder is gone, and one the server does not know, close the line with their own codes", async (t) => {
-  const { url } = await open(t);
-  const tab = (id: string) =>
-    new Promise<{ code: number; got: unknown[] }>((resolve) => {
-      const line = new WebSocket(`ws://${url.host}/p/${id}/socket`, { origin: url.origin });
-      const got: unknown[] = [];
-      line.on("message", (data) => got.push(JSON.parse(String(data))));
-      line.once("close", (code) => resolve({ code, got }));
-    });
-  assert.deepEqual(await tab(projectId("gone")), { code: GONE, got: [{ gone: "/somewhere/gone" }] });
-  assert.deepEqual(await tab("000000000000"), { code: UNKNOWN, got: [] });
+  const { tab } = await open(t);
+  const closed = async (at: string) => {
+    const line = tab({ at });
+    return { code: await line.closed, got: line.got };
+  };
+  assert.deepEqual(await closed(projectId("gone")), { code: GONE, got: [{ gone: "/somewhere/gone" }] });
+  assert.deepEqual(await closed("000000000000"), { code: UNKNOWN, got: [] });
 });
 
 test("a port that is taken gives a free one", async (t) => {

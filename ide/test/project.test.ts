@@ -25,9 +25,9 @@ function open(t: TestContext) {
     await project.stop();
     fs.rmSync(home, { recursive: true, force: true });
   });
-  const tab = () => {
+  const tab = (frames: Frame[] = []) => {
     const got: ToShell[] = [];
-    const line = project.connect((m) => got.push(m));
+    const line = project.connect((m) => got.push(m), frames);
     let id = 0;
     const note = (page: Frame, message: Notes) => line.receive({ page, message });
     const ask = async <M extends keyof Requests>(page: Frame, method: M, params?: Requests[M]["params"]) => {
@@ -92,6 +92,16 @@ test("a doc from a search row opens the docs page, pinned", async (t) => {
   // the page's own ✕: the shell is asked to take the frame away
   first.note("docs", { type: "close" });
   assert.deepEqual(first.got.at(-1), { show: "close", page: "docs" });
+});
+
+test("a tab that comes back with a docs page: a doc opened before that page speaks is told to it", async (t) => {
+  const { tab } = open(t);
+  const back = tab(["sidebar", "canvas", "docs"]);
+  await back.ask("sidebar", "structure");
+  await back.ask("sidebar", "showDoc", { node: A, nodeId: "x", missing: false, path: "/p/a.md" });
+  assert.deepEqual(back.events("docs"), [], "it does not listen yet");
+  await back.ask("docs", "session");
+  assert.ok(back.events("docs").includes("showNode"));
 });
 
 test("an answer for a frame that is gone is not sent to the next one", () => {
