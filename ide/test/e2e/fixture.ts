@@ -67,3 +67,11 @@ export function makeOtherProject(folder: string): void {
   fs.writeFileSync(path.join(folder, "other.py"), "def lonely():\n    return 1\n");
   execFileSync("git", ["init", "-q"], { cwd: folder, stdio: "ignore" });
 }
+
+/** A third one, in Rust: `top` calls `below`. Reading that runs the folder's programs, which needs the person's trust (docs/43 §4.2). */
+export function makeRustProject(folder: string): void {
+  fs.mkdirSync(path.join(folder, "src"), { recursive: true });
+  fs.writeFileSync(path.join(folder, "Cargo.toml"), '[package]\nname = "calls"\nversion = "0.0.0"\nedition = "2021"\n\n[dependencies]\n');
+  fs.writeFileSync(path.join(folder, "src", "lib.rs"), "pub fn top() {\n    below();\n}\n\nfn below() {}\n");
+  execFileSync("git", ["init", "-q"], { cwd: folder, stdio: "ignore" });
+}

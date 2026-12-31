@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { type ChildProcess, execFileSync, spawn, spawnSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import * as fs from "node:fs";
 import { type AddressInfo, createServer } from "node:net";
 import * as os from "node:os";
@@ -9,13 +10,16 @@ import { fileURLToPath } from "node:url";
 
 import { type Browser, type BrowserContext, type Frame, type FrameLocator, type Locator, type Page, chromium } from "playwright-core";
 
-import { NOTE_TEXT, NOTE_TITLE, NOTE_WORD, NO_STORAGE_TEXT, PAGE_TITLE, PAGE_WORD, SCRIPT_TEXT, TOUR_TITLE, makeOtherProject, makeProject } from "./fixture.ts";
+import { NOTE_TEXT, NOTE_TITLE, NOTE_WORD, NO_STORAGE_TEXT, PAGE_TITLE, PAGE_WORD, SCRIPT_TEXT, TOUR_TITLE, makeOtherProject, makeProject, makeRustProject } from "./fixture.ts";
 
-// The pages in a real browser: `vnoc ui` on a small project, and what a person does with it, then a second project and who is refused, one picture for each
-// (in `out/`). It needs what was built: `pnpm -r build`, `node ide/scripts/programs.mjs`, and Chrome. It waits for things, never for a time. The home
-// folder is one of its own (`VNOC_HOME`).
+// The pages in a real browser: `vnoc ui` on a small project, and what a person does with it, then more projects, who is refused, the list, trust, a core
+// that stays down and a stop, one picture for each (in `out/`). It needs what was built: `pnpm -r build`, `node ide/scripts/programs.mjs`, and Chrome. It
+// waits for things, never for a time. The home folder is one of its own (`VNOC_HOME`), so the server, which is in the background, is this test's: it is
+// stopped at the end, and the run fails if a process of ours is left.
 
 // what runs in the page, declared here: the DOM's types would otherwise be there for the server's code too
+declare const window: { parent: { postMessage(message: unknown, origin: string): void } };
+declare const location: { origin: string };
 declare const document: { querySelectorAll(selector: string): Iterable<{ style: { transform: string } }> };
 declare const requestAnimationFrame: (run: () => void) => void;
 declare const getComputedStyle: (element: unknown) => { color: string };
@@ -28,54 +32,91 @@ const programs = path.resolve(process.env.VNOC_PROGRAMS ?? path.join(ide, ".prog
 const USES = "bend/main.bend::uses_lib";
 const CALLS = 'call:["bend/main.bend::uses_lib",';
 
-/** A `vnoc ui` that is the server. `url`: the address it printed. */
-interface Run {
-  child: ChildProcess;
-  url: string;
-  err(): string;
-}
-
 let tmp: string;
 let home: string;
+let project: string;
 let other: string;
-let server: Run;
+let rust: string;
 let browser: Browser;
 let context: BrowserContext;
 let page: Page;
 let started = 0;
 /** the first address: its ticket is used by the first visit */
 let first = "";
-const runs: ChildProcess[] = [];
+/** the last address that was printed: its ticket is one of the secrets */
+let last = "";
+/** every process that was seen below a server of ours, and the servers */
+const seen = new Set<number>();
 /** every error the browsers' consoles had */
 const errors: string[] = [];
 
 const launcher = path.join(ide, "dist", "vnoc.js");
 const environment = () => ({ ...process.env, VNOC_PROGRAMS: programs, VNOC_HOME: home });
 
-async function vnocUi(folder: string): Promise<Run> {
-  // a group of its own, so that Ctrl+C can be sent to it as a terminal sends it
-  const child = spawn(process.execPath, [launcher, "ui", folder, "--no-open"], { env: environment(), detached: process.platform !== "win32", stdio: ["ignore", "pipe", "pipe"] });
-  runs.push(child);
-  let err = "";
-  child.stderr!.on("data", (chunk) => (err += chunk));
-  const url = await new Promise<string>((resolve, reject) => {
-    let text = "";
-    child.stdout!.on("data", (chunk) => {
-      text += chunk;
-      const address = /(http:\/\/\S+)\n/.exec(text);
-      if (address) resolve(address[1]);
-    });
-    child.once("exit", (code) => reject(new Error(`vnoc ui ended with code ${code}: ${err}`)));
-  });
-  return { child, url, err: () => err };
+const rows = () =>
+  execFileSync("ps", ["-A", "-ww", "-o", "pid=,ppid=,args="], { encoding: "utf8" })
+    .split("\n")
+    .map((row) => /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(row))
+    .filter((row) => row !== null)
+    .map(([, pid, parent, args]) => ({ pid: Number(pid), parent: Number(parent), args }));
+
+/** Every process below this one. */
+function below(pid: number): number[] {
+  const all = rows();
+  const found = [pid];
+  for (let at = 0; at < found.length; at++) found.push(...all.filter((row) => row.parent === found[at]).map((row) => row.pid));
+  return found.slice(1);
 }
 
-/** Ctrl+C, and how it ended. */
-function interrupt(run: Run): Promise<{ code: number | null; signal: string | null }> {
-  const ended = new Promise<{ code: number | null; signal: string | null }>((resolve) => run.child.once("exit", (code, signal) => resolve({ code, signal })));
-  if (process.platform === "win32") run.child.kill();
-  else process.kill(-run.child.pid!, "SIGINT");
-  return ended;
+const alive = (pid: number) => {
+  try {
+    return process.kill(pid, 0);
+  } catch {
+    return false;
+  }
+};
+
+/** What of ours runs: a server's command line names the home folder, and a core's or a driver's names the programs of this repository. */
+const left = () => rows().filter((row) => row.args.includes(tmp) || (seen.has(row.pid) && row.args.includes(programs)));
+
+const serverFile = () => JSON.parse(fs.readFileSync(path.join(home, "server.json"), "utf8")) as { port: number; pid: number; token: string };
+const projectRows = () => (JSON.parse(fs.readFileSync(path.join(home, "projects.json"), "utf8")) as { projects: { path: string; trusted: boolean }[] }).projects;
+const idOf = (folder: string) => createHash("sha256").update(folder).digest("hex").slice(0, 12);
+
+/** Notes the server and what is below it, so that the end can see that none of them is left. */
+function remember(): void {
+  if (process.platform === "win32" || !fs.existsSync(path.join(home, "server.json"))) return;
+  const { pid } = serverFile();
+  for (const one of [pid, ...below(pid)]) seen.add(one);
+}
+
+/** `vnoc ui …` to its end. It is a group of its own, as a shell gives each command. */
+function vnoc(words: string[]): Promise<{ code: number | null; out: string; err: string; pid: number }> {
+  return new Promise((resolve) => {
+    const child = spawn(process.execPath, [launcher, "ui", ...words], { env: environment(), detached: process.platform !== "win32", stdio: ["ignore", "pipe", "pipe"] });
+    let out = "";
+    let err = "";
+    child.stdout!.on("data", (chunk) => (out += chunk));
+    child.stderr!.on("data", (chunk) => (err += chunk));
+    child.once("close", (code) => resolve({ code, out, err, pid: child.pid! }));
+  });
+}
+
+/** `vnoc ui <folder> --no-open`: the address it printed, and nothing else. */
+async function vnocUi(folder: string): Promise<{ url: string; pid: number; ms: number }> {
+  const asked = Date.now();
+  const { code, out: said, err, pid } = await vnoc([folder, "--no-open"]);
+  assert.deepEqual([code, err], [0, ""]);
+  const address = /^V-NOC is at (\S+\/enter\/\S+)\n$/.exec(said);
+  assert.ok(address, said);
+  remember();
+  return { url: (last = address[1]), pid, ms: Date.now() - asked };
+}
+
+async function vnocStop(): Promise<void> {
+  remember();
+  const { code, out: said, err } = await vnoc(["stop"]);
+  assert.deepEqual([code, said, err], [0, "V-NOC stopped.\n", ""]);
 }
 
 function watch(tab: Page): Page {
@@ -90,11 +131,13 @@ before(async () => {
   fs.rmSync(out, { recursive: true, force: true });
   fs.mkdirSync(out, { recursive: true });
   tmp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "vnoc-e2e-")));
-  const project = path.join(tmp, "project");
+  project = path.join(tmp, "project");
   other = path.join(tmp, "other");
+  rust = path.join(tmp, "calls");
   home = path.join(tmp, "home");
   makeProject(project, programs);
   makeOtherProject(other);
+  makeRustProject(rust);
   // a port of this run, so that the address is the same after a stop, and the person's own server is not in the way
   const probe = createServer();
   await new Promise<void>((resolve) => probe.listen(0, "127.0.0.1", resolve));
@@ -107,14 +150,22 @@ before(async () => {
   page = watch(await context.newPage());
 
   started = Date.now();
-  server = await vnocUi(project);
+  const server = await vnocUi(project);
   first = server.url;
+  console.log(`# vnoc ui with no server: ${server.ms} ms`);
 });
 
+// also when a test failed: the server is stopped, and what is left after that is ended here and fails the run
 after(async () => {
   await browser?.close();
-  for (const child of runs) if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
-  if (tmp) fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5 });
+  if (!tmp) return;
+  remember();
+  await vnoc(["stop"]);
+  let stayed: ReturnType<typeof left> = [];
+  for (const end = Date.now() + 5000; (stayed = left()).length > 0 && Date.now() < end; ) await new Promise((resolve) => setTimeout(resolve, 100));
+  for (const { pid } of stayed) if (alive(pid)) process.kill(pid, "SIGKILL");
+  fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5 });
+  assert.deepEqual(stayed, [], "no process of ours is left");
 });
 
 const sidebar = (tab = page) => tab.frameLocator("iframe.sidebar");
@@ -173,6 +224,7 @@ test("the tree and the canvas are drawn", async (t) => {
   await card("nested.py").waitFor();
   assert.match(page.url(), /\/p\/[0-9a-f]{12}\/$/, "the ticket is not the address any more");
   t.diagnostic(`from the command to the drawn canvas: ${Date.now() - started} ms`);
+  assert.equal((await page.getByRole("link", { name: "project" }).getAttribute("href")), "/");
   await sidebar().getByRole("treeitem", { name: /file nested\.py/ }).waitFor();
   await picture("01-tree-and-canvas");
 });
@@ -252,16 +304,14 @@ test("a reload is where it was, and the docs page closes", async () => {
   await page.locator("iframe.docs").waitFor({ state: "detached" });
 });
 
-test("a second `vnoc ui` in another folder ends by itself, and both projects work in two tabs", async (t) => {
-  const asked = Date.now();
-  const second = spawnSync(process.execPath, [launcher, "ui", other, "--no-open"], { env: environment(), encoding: "utf8", timeout: 30_000 });
-  assert.equal(second.status, 0, second.stderr);
-  assert.equal(second.stderr, "");
-  const url = /^V-NOC is at (\S+\/enter\/\S+)\n$/.exec(second.stdout)![1];
-  t.diagnostic(`the second vnoc ui ended ${Date.now() - asked} ms after it was started`);
+test("a second `vnoc ui` in another folder asks the server that runs, and both projects work in two tabs", async (t) => {
+  const running = serverFile();
+  const second = await vnocUi(other);
+  t.diagnostic(`vnoc ui with a server that runs: ${second.ms} ms`);
+  assert.equal(serverFile().pid, running.pid);
 
   const tab = watch(await context.newPage());
-  await tab.goto(url);
+  await tab.goto(second.url);
   await canvas(tab).locator('.react-flow__node[data-id="other.py"]').waitFor();
   await sidebar(tab).getByRole("treeitem", { name: /file other\.py/ }).waitFor();
   assert.equal(await tab.title(), "other · V-NOC");
@@ -285,7 +335,8 @@ test("a tab without the key does not take the project", async () => {
     if (key !== null) await stranger.addInitScript((wrong) => localStorage.setItem("vnoc:key", wrong), key);
     const tab = watch(await stranger.newPage());
     await tab.goto(page.url());
-    await tab.getByRole("alert").filter({ hasText: "Run `vnoc ui` in your project to open this page." }).waitFor();
+    await tab.getByRole("alert").filter({ hasText: "Run vnoc ui in your project to open this page." }).waitFor();
+    assert.equal(await tab.locator("code").textContent(), "vnoc ui", "a command is drawn as code");
     assert.equal(await tab.locator("iframe").count(), 0);
     assert.equal(await tab.title(), "V-NOC", "nothing says which project it is");
     if (key === null) await picture("15-no-key", tab);
@@ -309,16 +360,22 @@ test("the address of a ticket that was used", async () => {
 
 test("after a stop and a start the canvas is back, and a tab that was left open comes back by itself", async (t) => {
   const before = errors.length;
+  /** only the tries at a server that is not there may be errors */
+  const forgetTries = () => {
+    for (const error of errors.splice(before)) assert.match(error, /WebSocket connection to .* failed/);
+  };
   const key = await page.evaluate(() => localStorage.getItem("vnoc:key"));
-  await interrupt(server);
-  await page.getByRole("alert").filter({ hasText: "V-NOC does not answer" }).waitFor();
-  await picture("17-the-server-stopped");
+  await vnocStop();
+  await page.getByRole("alert").filter({ hasText: "V-NOC stopped. Run vnoc ui to start it again." }).waitFor();
+  forgetTries(); // the sentence comes after two of them have failed
+  await still(page);
+  await page.screenshot({ path: path.join(out, "17-the-server-stopped.png") });
 
   // run again, in the other folder: the first project's tab is not the one it opens
-  server = await vnocUi(other);
+  const again = await vnocUi(other);
   const back = Date.now();
   const tab = watch(await context.newPage());
-  await tab.goto(server.url);
+  await tab.goto(again.url);
   await canvas(tab).locator('.react-flow__node[data-id="other.py"]').waitFor();
   await page.getByRole("alert").waitFor({ state: "detached" });
   await card(USES).locator('[aria-selected="true"]').waitFor();
@@ -326,41 +383,191 @@ test("after a stop and a start the canvas is back, and a tab that was left open 
   await until("the calls again", async () => (await calls().count()) === 2);
   t.diagnostic(`the tab was back ${Date.now() - back} ms after the new address was opened`);
   assert.notEqual(await page.evaluate(() => localStorage.getItem("vnoc:key")), key, "a new key at each start");
-  // only the tries at a server that was not there may be errors
-  for (const error of errors.splice(before)) assert.match(error, /WebSocket connection to .* failed/);
+  forgetTries();
   await picture("18-back-after-a-start");
   await tab.close();
 });
 
-/** Every process below this one. */
-function below(pid: number): number[] {
-  const rows = execFileSync("ps", ["-A", "-o", "pid=,ppid="], { encoding: "utf8" }).trim().split("\n").map((row) => row.trim().split(/\s+/).map(Number));
-  const found = [pid];
-  for (let at = 0; at < found.length; at++) found.push(...rows.filter(([, parent]) => parent === found[at]).map(([child]) => child));
-  return found.slice(1);
-}
+const taken = (tab: Page) => tab.getByRole("alert").filter({ hasText: "This project is open in another tab." });
 
-const alive = (pid: number) => {
-  try {
-    return process.kill(pid, 0);
-  } catch {
-    return false;
+test("a second tab takes the project, and *Use Here* takes it back, each way", async () => {
+  const tab = watch(await context.newPage());
+  await tab.goto(page.url());
+  await canvas(tab).locator(`.react-flow__node[data-id="${USES}"]`).waitFor();
+  await taken(page).waitFor();
+  await picture("19-taken");
+
+  await taken(page).getByRole("button", { name: "Use Here" }).click();
+  await card(USES).locator('[aria-selected="true"]').waitFor();
+  await taken(tab).waitFor();
+  assert.equal(await page.getByRole("alert").count(), 0);
+  await picture("20-used-here");
+  await picture("21-the-other-tab-after-that", tab);
+
+  await taken(tab).getByRole("button", { name: "Use Here" }).click();
+  await canvas(tab).locator(`.react-flow__node[data-id="${USES}"]`).waitFor();
+  await taken(page).waitFor();
+  await picture("22-and-used-there-again", tab);
+  await tab.close();
+  await taken(page).getByRole("button", { name: "Use Here" }).click();
+  await card(USES).locator('[aria-selected="true"]').waitFor();
+});
+
+test("`vnoc ui` in a folder inside a project opens the project", async () => {
+  const rowsBefore = projectRows().length;
+  const { url } = await vnocUi(path.join(project, "bend"));
+  const stranger = await newContext();
+  const tab = watch(await stranger.newPage());
+  await tab.goto(url);
+  assert.equal(new URL(tab.url()).pathname, `/p/${idOf(project)}/`);
+  await canvas(tab).locator('.react-flow__node[data-id="nested.py"]').waitFor();
+  assert.equal(projectRows().length, rowsBefore, "no row for the folder inside");
+  await stranger.close();
+  await taken(page).getByRole("button", { name: "Use Here" }).click();
+  await card(USES).waitFor();
+});
+
+test("the list: from a project to it and back, a folder that is gone, and *Remove*", async () => {
+  const gone = path.join(tmp, "old-shop");
+  makeOtherProject(gone);
+  await vnocUi(gone);
+  fs.rmSync(gone, { recursive: true });
+
+  await page.getByRole("link", { name: "project" }).click();
+  const row = (name: string) => page.getByRole("listitem").filter({ hasText: name });
+  await row("old-shop").getByText("not found").waitFor();
+  await row("other").getByText("opened today").waitFor();
+  assert.equal(await page.title(), "V-NOC");
+  assert.equal(await page.getByRole("listitem").count(), 3);
+  assert.equal(await page.getByRole("button", { name: "Remove" }).count(), 1, "only on the row that is not found");
+  await picture("23-the-list");
+
+  // to a project, in this tab, and back
+  await row("other").getByRole("link").click();
+  await canvas().locator('.react-flow__node[data-id="other.py"]').waitFor();
+  assert.equal(await page.title(), "other · V-NOC");
+  await picture("24-a-project-from-the-list");
+  await page.getByRole("link", { name: "other" }).click();
+  await row("old-shop").waitFor();
+
+  await row("old-shop").getByRole("button", { name: "Remove" }).click();
+  await row("old-shop").waitFor({ state: "detached" });
+  assert.equal(await page.getByRole("listitem").count(), 2);
+  assert.ok(!projectRows().some((r) => r.path === gone));
+  await picture("25-removed");
+
+  await row("project").getByRole("link").click();
+  await card(USES).locator('[aria-selected="true"]').waitFor();
+});
+
+const TOP = "src/lib.rs::top";
+
+test("a Rust call tree is refused in a folder that is not trusted; no page can trust it; *Trust This Folder*, and the tree", async (t) => {
+  await page.goto("about:blank");
+  const { url } = await vnocUi(rust);
+  await page.goto(url);
+  await (await search("top", "top")).click();
+  await card(TOP).getByRole("button", { name: "Expand top" }).click();
+  const notice = page.locator('[data-notice="untrusted"]');
+  await notice.getByText("this folder is not trusted").waitFor();
+  const tree = () => canvas().locator(`.react-flow__node[data-id^='call:["${TOP}",']`);
+  assert.equal(await tree().count(), 0);
+  await picture("26-not-trusted");
+
+  // what a page posts is not a button of the shell
+  for (const frame of page.frames().filter((f) => f !== page.mainFrame())) {
+    await frame.evaluate(() => {
+      for (const message of [{ trust: true }, { tryAgain: true }]) window.parent.postMessage(message, location.origin);
+    });
   }
+  // an answer to something asked after that: what was posted has been read
+  await search("below", "below");
+  await sidebar().getByRole("combobox", { name: "Search nodes" }).fill("");
+  assert.equal(projectRows().find((r) => r.path === rust)!.trusted, false);
+  assert.equal(await notice.count(), 1);
+
+  // a tab that connects later is told what still holds
+  await page.reload();
+  await notice.waitFor();
+
+  const asked = Date.now();
+  await notice.getByRole("button", { name: "Trust This Folder" }).click();
+  await until("the call tree, with no other click", async () => (await tree().count()) === 1);
+  t.diagnostic(`from the click to the call tree: ${Date.now() - asked} ms`);
+  assert.equal(projectRows().find((r) => r.path === rust)!.trusted, true);
+  assert.equal(await notice.count(), 0);
+  await canvas().getByRole("button", { name: /fit view/i }).click();
+  await picture("27-trusted-the-tree");
+});
+
+/** The cores of the server: its own children. With one project open there is one. */
+const cores = () => {
+  const { pid } = serverFile();
+  return rows().filter((row) => row.parent === pid && row.args.includes("--stdio"));
 };
 
-test("Ctrl+C ends the server and its cores, no process is left, and no secret is in the log", { skip: process.platform === "win32" && "no process group to send it to" }, async (t) => {
-  const processes = below(server.child.pid!);
-  assert.ok(processes.length >= 2, `the cores and their drivers run: ${processes.length}`);
-  const file = path.join(home, "server.json");
-  const secrets = [JSON.parse(fs.readFileSync(file, "utf8")).token as string, (await page.evaluate(() => localStorage.getItem("vnoc:key")))!, server.url.split("/").pop()!];
+test("a core that was killed is started again; one that stays down is said, and *Try Again* brings it back", async () => {
+  // one project open, so that the core is known
+  await page.goto("about:blank");
+  await vnocStop();
+  const { url } = await vnocUi(project);
+  await page.goto(url);
+  await card(USES).waitFor();
+  await until("its core", async () => cores().length === 1);
+  remember();
+
+  const [{ pid: killed }] = cores();
+  process.kill(killed, "SIGKILL");
+  await until("another core", async () => cores().some((core) => core.pid !== killed));
+  // the search is the new core's answer. The canvas draws a call card for this node, so the pick selects that one
+  await (await search("helper", "helper")).click();
+  await calls().filter({ hasText: "helper" }).locator('[aria-selected="true"]').waitFor();
+  const notice = page.locator('[data-notice="coreStopped"]');
+  assert.equal(await notice.count(), 0, "one death says nothing");
+
+  await until("the core is given up", async () => {
+    for (const core of cores()) {
+      seen.add(core.pid);
+      try {
+        process.kill(core.pid, "SIGKILL");
+      } catch {
+        // it has just ended
+      }
+    }
+    return (await notice.count()) === 1;
+  });
+  await notice.getByText("stopped 5 times in the last 3 minutes").waitFor();
+  assert.deepEqual(cores(), []);
+  await picture("28-the-core-stays-down");
+
+  await notice.getByRole("button", { name: "Try Again" }).click();
+  await until("a core again", async () => cores().length === 1);
+  await notice.waitFor({ state: "detached" });
+  await (await search("uses_lib", "uses_lib")).click();
+  await card(USES).locator('[aria-selected="true"]').waitFor();
+  await picture("29-tried-again");
+});
+
+test("Ctrl+C in the terminal ends nothing; `vnoc ui stop` ends the server and its cores, no process is left, and no secret is in the log", { skip: process.platform === "win32" && "no `ps` and no process group" }, async (t) => {
+  const asked = await vnocUi(project);
+  const { pid, token } = serverFile();
+  // the terminal's Ctrl+C, and its closing, reach the processes of the command that was typed there
+  for (const signal of ["SIGINT", "SIGHUP"] as const) assert.throws(() => process.kill(-asked.pid, signal), /ESRCH/);
+  assert.ok(alive(pid));
+
+  remember();
+  const processes = [pid, ...below(pid)];
+  assert.ok(processes.length >= 3, `the server, a core and its drivers run: ${processes.length}`);
+  const secrets = [token, (await page.evaluate(() => localStorage.getItem("vnoc:key")))!, last.split("/").pop()!];
   // the browser leaves first: a page that loses its server says so in the console
   await page.goto("about:blank");
-  const asked = Date.now();
-  assert.deepEqual(await interrupt(server), { code: 0, signal: null });
-  t.diagnostic(`the server ended ${Date.now() - asked} ms after Ctrl+C, with ${processes.length} processes under it`);
-  await until("every process to end", async () => !processes.some(alive));
-  assert.ok(!fs.existsSync(file), "server.json goes with the server");
+  const before = Date.now();
+  await vnocStop();
+  t.diagnostic(`vnoc ui stop took ${Date.now() - before} ms, with ${processes.length} processes`);
+  await until("every process to end", async () => !processes.some(alive) && left().length === 0);
+  assert.ok(!fs.existsSync(path.join(home, "server.json")), "server.json goes with the server");
   const log = fs.readFileSync(path.join(home, "server.log"), "utf8");
-  for (const secret of secrets) assert.ok(!`${log}${server.err()}`.includes(secret));
+  const said = fs.readFileSync(path.join(home, "start.log"), "utf8");
+  for (const secret of secrets) assert.ok(!`${log}${said}`.includes(secret));
   for (const line of new Set(log.split("\n").map((l) => l.slice(l.indexOf(" ") + 1)).filter((l) => l.includes("not in the browser yet:") || l.includes("refused")))) t.diagnostic(line);
 });
