@@ -6,7 +6,8 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "typecheck": "tsc --noEmit -p . && tsc --noEmit -p tsconfig.shell.json",
-    "test": "node --test --experimental-strip-types \"test/*.test.ts\""
+    "test": "node --test --experimental-strip-types \"test/*.test.ts\"",
+    "e2e": "node --test --experimental-strip-types \"test/e2e/*.test.ts\""
   },
   "dependencies": {
     "@vnoc/host": "workspace:*",
