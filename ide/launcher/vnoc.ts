@@ -4,7 +4,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { findServer } from "../server/client.ts";
+import { findServer, openFolders } from "../server/client.ts";
 import { homeFolder } from "../server/home.ts";
 import { SERVER_COMMAND, openInServer, stopServer } from "./attach.ts";
 import { openBrowser } from "./browser.ts";
@@ -75,7 +75,8 @@ async function status(): Promise<void> {
     return say("V-NOC is not running.");
   }
   say(`V-NOC ${server.version} is at http://127.0.0.1:${server.port}/`);
-  say(server.open.length === 0 ? "No project is open." : `Open projects:\n${server.open.map((folder) => `  ${folder}`).join("\n")}`);
+  const open = await openFolders(server);
+  say(open.length === 0 ? "No project is open." : `Open projects:\n${open.map((folder) => `  ${folder}`).join("\n")}`);
 }
 
 async function stop(): Promise<void> {

@@ -209,6 +209,30 @@ test("a `server.json` that a crash left is no server: a new one starts", async (
   }
 });
 
+test("a program on the port of a crashed server gets neither the token nor the folder's path", async (t) => {
+  const { tmp, one, port, file, ui, cleanUp } = await setUp(t);
+  const heard: string[] = [];
+  let taken = 0;
+  // it says all that a V-NOC server says, but it cannot prove that it is ours
+  const other = http.createServer((request, response) => {
+    let body = "";
+    request.on("data", (part) => (body += part));
+    request.on("end", () => {
+      heard.push(`${request.method} ${request.url} ${JSON.stringify(request.headers)} ${body}`);
+      response.end(JSON.stringify({ name: "vnoc", version: VERSION, stopping: false, proof: "x".repeat(43), open: [], url: `http://127.0.0.1:${taken}/enter/${"y".repeat(43)}` }));
+    });
+  });
+  taken = await listening(other);
+  cleanUp(() => (other.closeAllConnections(), void other.close()));
+  const token = "c".repeat(43);
+  fs.writeFileSync(file, JSON.stringify({ port: taken, pid: 1, token, version: VERSION }));
+
+  const opened = await ui(one);
+  assert.ok(heard.length > 0, "it was asked");
+  for (const said of heard) assert.ok(!said.includes(token) && !said.includes(tmp), said);
+  assert.equal(opened.port, port, "a server of our own was started");
+});
+
 /** A pretend server on the settings' port, with its `server.json`: what an older V-NOC leaves. */
 async function pretend(setup: Awaited<ReturnType<typeof setUp>>, mode: string[] = []) {
   const { tmp, port, file, cleanUp } = setup;
@@ -231,7 +255,7 @@ test("a server of another version is asked to stop, and is waited for", async (t
   const old = await pretend(setup);
   assert.equal((await ui(one)).port, port, "the port was free when the new one started");
   assert.equal(old.child.exitCode, 0, "the old one has ended");
-  assert.deepEqual(old.asked(), ["GET /api/health token", "POST /api/stop token"]);
+  assert.deepEqual(old.asked(), ["GET /api/hello no token", "POST /api/stop token"]);
   assert.equal(read("server.json").version, VERSION);
 });
 
@@ -252,7 +276,7 @@ test("what is not V-NOC by its name is not asked to stop", async (t) => {
   const { one, port, ui } = setup;
   const other = await pretend(setup, ["stranger"]);
   assert.notEqual((await ui(one)).port, port);
-  assert.ok(other.asked().every((line) => line.startsWith("GET /api/health")), other.asked().join());
+  assert.ok(other.asked().every((line) => line === "GET /api/hello no token"), other.asked().join());
   assert.equal(other.child.exitCode, null);
 });
 
@@ -292,7 +316,7 @@ test("only an address of the server that answers is opened", async (t) => {
   });
   const port = await listening(fake);
   cleanUp(() => void fake.close());
-  const server = { port, pid: 1, token: "o".repeat(43), version: VERSION, stopping: false, open: [] };
+  const server = { port, pid: 1, token: "o".repeat(43), version: VERSION, stopping: false };
 
   const url = `http://127.0.0.1:${port}/enter/abc`;
   reply = { status: 200, body: { url } };

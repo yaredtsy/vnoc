@@ -7,7 +7,7 @@ import type { Programs } from "../launcher/programs.ts";
 import { createApi } from "./api.ts";
 import { findServer } from "./client.ts";
 import { ProcessLink } from "./coreLink.ts";
-import { createTickets, guard, isApi, secret, shown } from "./guard.ts";
+import { createTickets, guard, isApi, proofOf, secret, shown } from "./guard.ts";
 import { type Log, SERVER_FILE, homeFolder, isObject, isPort, isServerFile, openHome, openLog, peek } from "./home.ts";
 import { createHttp } from "./http.ts";
 import { type Projects, createProjects } from "./projects.ts";
@@ -93,6 +93,7 @@ export function serveOn(server: HttpServer, { dist, projects, token, key, log, f
   let ending = false;
   const serveFile = createHttp({ dist, key, use: (ticket) => tickets.use(ticket) });
   const serveApi = createApi({
+    prove: (number) => proofOf(token, at, number),
     health: () => ({ open: projects.openFolders(), stopping: ending }),
     open: (folder) => {
       if (ending) return null;

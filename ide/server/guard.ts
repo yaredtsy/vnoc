@@ -1,4 +1,4 @@
-import { randomBytes, timingSafeEqual } from "node:crypto";
+import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import type { IncomingMessage } from "node:http";
 
 // Who may connect (docs/38-standalone/03-the-server.md §3). The server can give out a person's code, and any website they visit can send requests to
@@ -26,6 +26,15 @@ export function hasToken(request: Pick<IncomingMessage, "headers">, token: strin
 }
 
 export const isApi = (url: string) => /^\/api(?:[/?]|$)/.test(url);
+
+/** Where a server says that it is ours: the one call of `/api/` with no token, because it is asked before the token is sent. */
+export const HELLO = "/api/hello";
+/** The header of `GET /api/hello` with the number to prove with: 32 bytes, base64url. */
+export const NUMBER_HEADER = "x-vnoc-number";
+export const isNumber = (value: unknown): value is string => typeof value === "string" && /^[A-Za-z0-9_-]{43}$/.test(value);
+
+/** What only a server that knows the token can answer, and only for its own port: so no answer is fetched from a server on another one. */
+export const proofOf = (token: string, port: number, number: string) => createHmac("sha256", token).update(`${number} ${port}`).digest("base64url");
 
 /** An address as the log may have it: without what follows `?`, and never with a ticket. */
 export function shown(url = ""): string {
@@ -63,7 +72,7 @@ export function guard(request: Pick<IncomingMessage, "method" | "url" | "headers
     const wrong = origin === undefined ? upgrade || !hasToken(request, token) : origin !== `http://${ours}`;
     if (wrong) return { status: 403, why: `the Origin is ${named(origin)}, not this server's address` };
   }
-  if (isApi(url) && !hasToken(request, token)) return { status: 401, why: "there is no token" };
+  if (isApi(url) && !(reading && url.split("?")[0] === HELLO) && !hasToken(request, token)) return { status: 401, why: "there is no token" };
   return null;
 }
 

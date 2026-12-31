@@ -9,7 +9,7 @@ import { type TestContext, test } from "node:test";
 import { until } from "@vnoc/host/pretend.ts";
 import { WebSocket } from "ws";
 
-import { ask, findServer } from "../server/client.ts";
+import { ask, findServer, openFolders } from "../server/client.ts";
 import { type ServeOptions, serve } from "../server/main.ts";
 import { projectId } from "../server/projects.ts";
 
@@ -188,11 +188,11 @@ test("the two times: a project with no tab closes, and then the server with noth
   await until("the project", () => got.length > 0);
   await sleep(600);
   assert.equal(done, false, "a tab keeps both");
-  assert.deepEqual((await findServer(home))!.open.length, 1);
+  assert.equal((await openFolders((await findServer(home))!)).length, 1);
 
   const left = Date.now();
   tab.close();
-  while ((await findServer(home))?.open.length !== 0) await sleep(10);
+  while ((await openFolders((await findServer(home))!)).length !== 0) await sleep(10);
   assert.equal(done, false);
   await server.done;
   assert.ok(Date.now() - left >= 390, "100 ms for the project, then 300 ms for the server");

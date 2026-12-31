@@ -2,10 +2,11 @@ import * as fs from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import * as path from "node:path";
 
+import { HELLO, NUMBER_HEADER, isNumber } from "./guard.ts";
 import { VERSION } from "./version.ts";
 
-// What `vnoc ui` asks of a server that runs: `GET /api/health`, `POST /api/open` and `POST /api/stop`. The guard has seen the token before anything comes
-// here.
+// What `vnoc ui` asks of a server that runs: `GET /api/hello` first, then `GET /api/health`, `POST /api/open` and `POST /api/stop`. The guard has seen the
+// token before anything but `hello` comes here.
 
 const BODY_BYTES = 64 * 1024;
 
@@ -46,6 +47,8 @@ function folderOf(body: string): { folder: string } | { error: string } {
 }
 
 export interface Api {
+  /** the proof that this server knows the token, for the number that was sent */
+  prove(number: string): string;
   health(): { open: string[]; stopping: boolean };
   /** adds the folder to the projects and gives the one-time address of its page; `null`: the server is ending */
   open(folder: string): string | null;
@@ -53,7 +56,7 @@ export interface Api {
   stop(): void;
 }
 
-const CALLS: Record<string, "GET" | "POST"> = { "/api/health": "GET", "/api/open": "POST", "/api/stop": "POST" };
+const CALLS: Record<string, "GET" | "POST"> = { [HELLO]: "GET", "/api/health": "GET", "/api/open": "POST", "/api/stop": "POST" };
 
 export function createApi(api: Api) {
   return async (request: IncomingMessage, response: ServerResponse): Promise<void> => {
@@ -63,6 +66,11 @@ export function createApi(api: Api) {
     const method = Object.hasOwn(CALLS, address) ? CALLS[address] : undefined;
     if (method === undefined) return send(404, { error: "There is no such call." });
     if (request.method !== method) return send(405, { error: "Not allowed." });
+    if (address === HELLO) {
+      const number = request.headers[NUMBER_HEADER];
+      if (!isNumber(number)) return send(400, { error: "The number is not 32 bytes in base64url." });
+      return send(200, { name: "vnoc", version: VERSION, stopping: api.health().stopping, proof: api.prove(number) });
+    }
     if (address === "/api/health") return send(200, { name: "vnoc", version: VERSION, ...api.health() });
     if (address === "/api/stop") {
       response.once("close", () => api.stop());

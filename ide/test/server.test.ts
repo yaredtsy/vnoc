@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHmac } from "node:crypto";
 import * as fs from "node:fs";
 import * as http from "node:http";
 import * as os from "node:os";
@@ -10,6 +11,7 @@ import { WebSocket } from "ws";
 import { createTickets, guard, same, secret, shown } from "../server/guard.ts";
 import { listen } from "../server/main.ts";
 import { projectId } from "../server/projects.ts";
+import { VERSION } from "../server/version.ts";
 import type { Lines } from "../server/socket.ts";
 import type { Projects } from "../server/projects.ts";
 import { GONE, NO_KEY, TAKEN, type ToServer, type ToShell, UNKNOWN } from "../wire.ts";
@@ -321,6 +323,26 @@ test("`/api/`: health, open and stop, with the token only", async (t) => {
   assert.equal((await post(JSON.stringify({ folder }))).status, 503);
   assert.equal(added.length, 2);
   assert.ok(logged.length > 0 && !logged.join("\n").includes(TOKEN) && !logged.join("\n").includes(KEY));
+});
+
+test("`/api/hello`: with no token, a server proves that it knows the token, for its own port; the open folders are not said", async (t) => {
+  const { url, get } = await open(t);
+  const number = secret();
+  const hello = await get("/api/hello", { "x-vnoc-number": number });
+  assert.equal(hello.status, 200);
+  const { proof, ...rest } = JSON.parse(hello.body);
+  assert.deepEqual(rest, { name: "vnoc", version: VERSION, stopping: false });
+  const expected = (port: string, of = number) => createHmac("sha256", TOKEN).update(`${of} ${port}`).digest("base64url");
+  assert.equal(proof, expected(url.port));
+  assert.notEqual(proof, expected(String(Number(url.port) + 1)), "an answer of another port proves nothing");
+
+  for (const wrong of [undefined, "", "a", number.slice(1), `${number}a`, `${number.slice(1)}+`, `${number.slice(1)}=`, `${number}, ${number}`]) {
+    assert.equal((await get("/api/hello", wrong === undefined ? {} : { "x-vnoc-number": wrong })).status, 400, String(wrong));
+  }
+  assert.equal((await get("/api/hello", { "x-vnoc-number": number, origin: url.origin, authorization: `Bearer ${TOKEN}` }, "POST")).status, 405);
+  assert.equal((await get("/api/hello", { "x-vnoc-number": number, host: `evil.example:${url.port}` })).status, 403);
+  // everything else under `/api/` still needs the token
+  for (const other of ["/api/health", "/api/hello/", "/api/hellos", "/api"]) assert.equal((await get(other, { "x-vnoc-number": number })).status, 401, other);
 });
 
 test("no answer has a CORS header", async (t) => {
