@@ -19,10 +19,11 @@ vnoc ui ──► server.json says where ──► the server, 127.0.0.1:4870
 | `settings.json` | `{ "port": 4870, "theme": "system", "openIn": "cursor" }` | always |
 | `server.json` | `{ "port", "pid", "token", "version" }`, mode `0600` | while the server runs |
 | `windows/<id>.json` | what VS Code calls the workspace state: the session, the drafts | until the project is removed |
-| `server.log` | the last run, cut at 5 MB | |
+| `server.log` | the last run. At 5 MB it becomes `server.log.old`, and a new one starts | |
+| `start.log` | what a server said that ended before it had a log | until the next start |
 
 - **Only the server writes them**, except `server.json`'s first write (§2). Each write goes to a temporary file beside it, then a rename.
-- A file that cannot be read is moved to `<name>.broken`, a line goes in the log, and the server goes on with an empty one. It is never written over.
+- A file that cannot be read is moved to `<name>.broken`, a line goes in the log, and the server goes on with an empty one. The last broken one is kept.
 - **`id`** is the first 12 hex digits of the SHA-256 of the folder's real path. Two git worktrees are two projects. A moved folder gets a new id,
   its docs move with it, and the old row says *not found*.
 
@@ -32,17 +33,23 @@ vnoc ui ──► server.json says where ──► the server, 127.0.0.1:4870
 
 1. asks the Rust program for the project's folder: **`vnoc root`**, a new command that prints it and starts no driver (S4);
 2. reads `server.json` and calls `GET /api/health` with the token. The right answer with **its own version** → step 4;
-3. no answer: starts the server as a background process, and waits up to 10 s for a `server.json` that answers. An answer with **another version**:
-   asks that server to stop, then starts its own;
+3. no answer: starts the server as a background process, and waits up to 10 s for a `server.json` that answers. None comes: it says so, with what is
+   in `start.log` and the path of `server.log`. An answer with **another version**: asks that server to stop (`POST /api/stop`), waits until it has
+   ended, then starts its own;
 4. `POST /api/open { folder }` with the token. The server adds the project, or sets `lastOpened`, and answers a one-time address (§3);
-5. opens the browser at it, and prints it too.
+5. opens the browser at it, prints it, and ends.
 
-**Two terminals at the same moment.** The port decides: the server binds it before it writes `server.json`. The one that fails to bind asks again
-whether a V-NOC server is there, for 5 s, and uses it.
+The server knows no folder when it starts: step 4 is the only way in, for the first project too. Its working folder is the home folder, so it holds no
+project's folder. Its cores have the environment of the terminal that started it.
 
-**The port is taken by something else.** The server takes a free one and writes it in `settings.json`, so the address stays the same the next time.
+**Two terminals at the same moment.** The port decides. The server binds it before it touches the home folder, so the one that fails has changed
+nothing: no log, no `server.json`. It asks for 5 s whether a V-NOC server is there by now, and ends if so.
 
-**Stopping.** `vnoc ui stop`, or after 30 minutes with no tab and no core. It stops every core, waits for their ends, and removes `server.json`. A
+**The port is taken by something else.** Nothing answered in those 5 s: the server takes a free one, asks once more, and writes it in `settings.json`,
+so the address stays the same the next time.
+
+**Stopping.** `vnoc ui stop`, or after 30 minutes with no tab and no open project. It is asked over `/api/stop`, because Windows has no signal for it. It writes what the
+windows remember, stops every core, waits for their ends, and removes `server.json`. A
 `server.json` left by a crash does no harm: step 2 gets no answer.
 
 ## 3. Who may connect
@@ -71,6 +78,17 @@ is not the token. Neither is ever in an address, on a screen or in the log.
 wrong one, or none within 5 s, closes the line with a code, and the shell says "Run `vnoc ui` in your project to open this page." It connects again by
 itself when the key in `localStorage` changes, so a tab that was left open comes back.
 
+**What it does not stop, and does not try to:**
+- a program of the same person on this computer. It can read the code itself.
+- another user of a shared computer who reads the list of processes in the moment the browser is started: the `/enter/` address is an argument of that
+  program. Whoever is first uses the ticket up, so the person sees "This address was used". The other way, a file that sends the browser on, does not
+  work everywhere: a browser from Snap or Flatpak cannot read hidden folders, and `.html` may open in an editor. `--no-open` starts no program.
+
+**Another window cannot hold ours.** The shell and `/enter/` have `Cross-Origin-Opener-Policy: same-origin`, so a site that opened them has no way to
+post to them or to their frames.
+
+**Through SSH** the tunnel needs the same port on both ends (`ssh -L 4870:127.0.0.1:4870`), because of `Host`.
+
 **The pages can reach nothing.** Their policy is VS Code's own today (`surfaces.ts`): `default-src 'none'`, scripts by nonce, styles, fonts and
 images from us. With no `connect-src`, a page cannot open a connection. Only the shell holds the WebSocket. An HTML doc runs in its sandboxed
 frame, as now, and has no origin at all. The shell takes a message only from the windows of its own frames (`event.source`), and never from a
@@ -88,12 +106,13 @@ A project starts when its page connects, and holds three things:
 - **a watcher** (§5);
 - **a window**: `createWindow(editor, link)` of `host/`.
 
-**The tab goes away:** the window stays, so a reload is where it was. After 10 minutes with no tab, the core and the watcher stop.
+**The tab goes away:** the window stays, so a reload is where it was. After 10 minutes with no tab, the project closes: what the window remembers is
+written, and the core, the watcher and the window go. The next tab opens it from `windows/<id>.json`, as after a start of the server.
 
-**A second tab:** the server tells the first one and closes its line. The first tab shows *Use Here*.
+**A second tab:** the server tells the first one and closes its line. The first tab shows *Use Here*, which takes it back.
 
 **Trust.** A person who typed `vnoc ui` in a folder has not said yet that its programs may run (docs/43 §4.2). So `trusted` starts as `false`, and only
-Rust call trees ask for it. *Trust This Folder* sets it and starts the core again.
+Rust call trees ask for it. *Trust This Folder* sets it and starts the core again. The button is the shell's: no page, and no doc in one, has a message that trusts.
 
 ## 5. Watching
 
@@ -115,6 +134,11 @@ drivers skip, a folder that appears) go to `host/` in S2, so that there is one l
 |---|---|---|
 | shell → server | `{ key, frames }` | the first message (§3), with the pages the shell has open, so that a docs page that comes back is told what to show |
 | server → shell | `{ project }` | the key was right: the project's name. The shell makes its frames now |
+| server → shell | `{ gone }` | the project's folder is not there: its path |
+| server → shell | `{ notice, text }` | `untrusted` or `coreStopped`, with the core's sentence |
+| shell → server | `{ trust }` `{ tryAgain }` | the button of that notice |
+| `/`: server → shell | `{ projects }` | the rows of the list, again after each change |
+| `/`: shell → server | `{ remove }` | the id of a row that is *not found* |
 | shell → server | `{ page, message }` | what a page posted, as it was |
 | shell → server | `{ front }` `{ closed }` | whether the browser's tab is in front; a page's frame is gone |
 | server → shell | `{ to, message }` | an answer to one page, or an event to all |
@@ -123,6 +147,9 @@ drivers skip, a folder that appears) go to `host/` in S2, so that there is one l
 | server → shell | `{ show, … }` | open a page, its place, an address, a text to copy |
 | server → shell | `{ state, … }` | the menus' keys, Needs Attention, the tour's item, the core's state |
 | shell → server | `{ command, argument }` | a menu entry was chosen |
+
+**The line of a project** is `/p/<id>/socket`, that of the list is `/socket`. Both begin with the key. **The codes of a close:** 4000 another tab has the project, 4001 no key,
+4002 the folder is gone, 4003 no such project.
 
 **Nothing is lost before a page listens.** The server keeps the events for a page until the first message from it, then sends them in order. (In VS
 Code an early event is lost: docs/28, `04-design.md` §2.)

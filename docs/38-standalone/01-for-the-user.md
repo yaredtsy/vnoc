@@ -7,7 +7,7 @@
 | `vnoc ui` | Opens this project in the browser. Starts the server if none runs |
 | `vnoc ui <folder>` | The same for another folder |
 | `vnoc ui --no-open` | Prints the address and opens nothing (SSH, a script) |
-| `vnoc ui status` | The address, the version, the projects that are open |
+| `vnoc ui status` | The address, the version, the projects that are open. Exit 1 when it does not run. (A folder with this name: `vnoc ui ./status`) |
 | `vnoc ui stop` | Stops the server and every core |
 | `npx @v-noc/ide` | The same as `vnoc ui`, with nothing installed |
 | `vnoc`, `vnoc status`, `vnoc show …` | As today. Bare `vnoc` prints the help: agents use it |
@@ -56,7 +56,8 @@ V-NOC
 ```
 
 - *Not found* is for a folder that was moved or deleted. It stays until the user removes it: the drive may just not be connected.
-- *Remove* takes it off the list, and touches nothing in the project.
+- *Remove* is only on a row that is *not found*. It takes the row off the list with what its window remembered.
+- A click on a row opens the project in this tab.
 
 ## When something is wrong
 
