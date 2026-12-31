@@ -7,22 +7,26 @@ import { fileURLToPath } from "node:url";
 import type { Programs } from "../launcher/programs.ts";
 import { ProcessLink } from "./coreLink.ts";
 import { refusal } from "./guard.ts";
+import { homeFolder, isObject, openHome, openLog } from "./home.ts";
 import { createHttp } from "./http.ts";
 import { createProject } from "./project.ts";
 import { type Front, createSocket } from "./socket.ts";
 
-/** The port that is tried first; taken, a free one. */
+/** The port of a first start, until `settings.json` names another. */
 export const PORT = 4870;
 
 export interface ServeOptions {
   /** the project's folder, its real path */
   folder: string;
   programs: Programs;
-  log(line: string): void;
+  /** to the terminal: an error a person can act on. All else is the log's, in the home folder */
+  tell(line: string): void;
+  env?: NodeJS.ProcessEnv;
 }
 
 export interface Server {
   url: string;
+  port: number;
   stop(): Promise<void>;
 }
 
@@ -68,13 +72,15 @@ export async function listen({ folder, dist, front, log, port = PORT }: ListenOp
       });
     });
   await start(port).catch((e: NodeJS.ErrnoException) => {
-    if (e.code !== "EADDRINUSE") throw e;
+    // `EACCES`: Windows keeps ranges of ports for itself
+    if (e.code !== "EADDRINUSE" && e.code !== "EACCES") throw e;
     return start(0);
   });
   at = (server.address() as AddressInfo).port;
 
   return {
     url: `http://127.0.0.1:${at}/p/${id}/`,
+    port: at,
     stop: () =>
       new Promise<void>((resolve) => {
         sockets.close();
@@ -84,12 +90,19 @@ export async function listen({ folder, dist, front, log, port = PORT }: ListenOp
   };
 }
 
-export async function serve({ folder, programs, log }: ServeOptions): Promise<Server> {
+const isPort = (value: unknown): value is number => Number.isInteger(value) && (value as number) > 0 && (value as number) < 65536;
+
+export async function serve({ folder, programs, tell, env = process.env }: ServeOptions): Promise<Server> {
   // the pages and the shell are beside the bundle this file is built into
   const dist = path.dirname(fileURLToPath(import.meta.url));
+  const at = homeFolder(env);
+  const home = openHome(at, (line) => file.line(line));
+  const file = openLog(path.join(at, "server.log"));
+  const log = (line: string) => file.line(line);
   const project = createProject({
     folder,
     log,
+    tell,
     link: () =>
       new ProcessLink({
         command: programs.core,
@@ -99,12 +112,19 @@ export async function serve({ folder, programs, log }: ServeOptions): Promise<Se
         log,
       }),
   });
-  const server = await listen({ folder, dist, log, front: project });
+  // keys of `settings.json` that are not ours to read stay as they are
+  const settings = home.read("settings.json", isObject) ?? {};
+  const wanted = isPort(settings.port) ? settings.port : PORT;
+  const server = await listen({ folder, dist, log, front: project, port: wanted });
+  // the port is something else's: the free one is kept, so that the address is the same the next time
+  if (server.port !== wanted) home.write("settings.json", { ...settings, port: server.port });
   return {
     url: server.url,
+    port: server.port,
     stop: async () => {
       await server.stop();
       await project.stop();
+      file.close();
     },
   };
 }

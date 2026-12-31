@@ -38,7 +38,7 @@ async function ui(args: string[], core: string, drivers: string[]): Promise<void
   if (!fs.existsSync(asked) || !fs.statSync(asked).isDirectory()) fail(`${asked} is not a folder.`, 2);
 
   const { serve } = await import("../server/main.ts");
-  const server = await serve({ folder: fs.realpathSync.native(asked), programs: { core, drivers }, log: (line) => process.stderr.write(`${line}\n`) });
+  const server = await serve({ folder: fs.realpathSync.native(asked), programs: { core, drivers }, tell: (line) => process.stderr.write(`${line}\n`) });
   process.stdout.write(`V-NOC is at ${server.url}\nPress Ctrl+C to stop it.\n`);
   if (!flags.includes("--no-open")) openBrowser(server.url);
 

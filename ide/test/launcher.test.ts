@@ -19,8 +19,10 @@ function programs(t: TestContext, script: string): string {
   return folder;
 }
 
-const run = (args: string[], VNOC_PROGRAMS: string, input?: string) =>
-  spawnSync(process.execPath, ["--experimental-strip-types", "--no-warnings", launcher, ...args], { env: { ...process.env, VNOC_PROGRAMS }, input, encoding: "utf8" });
+/** Never the person's own home folder: each test's is beside its programs, and goes with them. */
+const environment = (VNOC_PROGRAMS: string) => ({ ...process.env, VNOC_PROGRAMS, VNOC_HOME: path.join(VNOC_PROGRAMS, "home") });
+
+const run = (args: string[], folder: string, input?: string) => spawnSync(process.execPath, ["--experimental-strip-types", "--no-warnings", launcher, ...args], { env: environment(folder), input, encoding: "utf8" });
 
 test("without VNOC_PROGRAMS, or with no program there, a sentence says what to do", (t) => {
   assert.match((findPrograms({}) as { error: string }).error, /set VNOC_PROGRAMS/);
@@ -50,7 +52,7 @@ test("a command that is not `ui` is the program's: its arguments, streams and ex
 
 test("a signal that ends the program ends the launcher the same way", { skip: windows && "signals" }, async (t) => {
   const folder = programs(t, "echo ready; exec sleep 30");
-  const child = spawn(process.execPath, ["--experimental-strip-types", "--no-warnings", launcher, "status"], { env: { ...process.env, VNOC_PROGRAMS: folder }, stdio: ["ignore", "pipe", "inherit"] });
+  const child = spawn(process.execPath, ["--experimental-strip-types", "--no-warnings", launcher, "status"], { env: environment(folder), stdio: ["ignore", "pipe", "inherit"] });
   t.after(() => void child.kill("SIGKILL"));
   await new Promise((resolve) => child.stdout.once("data", resolve));
   const ended = new Promise((resolve) => child.once("exit", (_code, signal) => resolve(signal)));

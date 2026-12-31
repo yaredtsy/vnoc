@@ -1,0 +1,137 @@
+import * as fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
+
+// V-NOC's own folder, beside no project (docs/38-standalone/03-the-server.md §1): which projects there are, what each window remembers, where the server
+// listens, and the log of the last run. It holds drafts of a person's code and the token: only that person may read it.
+
+/** The log stops here. */
+const LOG_BYTES = 5 * 1024 * 1024;
+
+/** `VNOC_HOME`, else the system's place for a program's settings. */
+export function homeFolder(env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform): string {
+  if (env.VNOC_HOME) return path.resolve(env.VNOC_HOME);
+  if (platform === "win32") return path.join(env.APPDATA || path.join(os.homedir(), "AppData", "Roaming"), "vnoc");
+  // a relative XDG_CONFIG_HOME is not one (the XDG specification)
+  const config = env.XDG_CONFIG_HOME && path.isAbsolute(env.XDG_CONFIG_HOME) ? env.XDG_CONFIG_HOME : path.join(os.homedir(), ".config");
+  return path.join(config, "vnoc");
+}
+
+export interface Home {
+  folder: string;
+  /**
+   * A JSON file of the folder; `undefined`: there is none. One that cannot be read, or is not what `is` expects, is moved to `<name>.broken` and said in the
+   * log: it is never written over. `name` may be `windows/<id>.json`.
+   */
+  read<T>(name: string, is: (value: unknown) => value is T): T | undefined;
+  /** the same, and nothing is moved or said: for a process that is not the server */
+  peek<T>(name: string, is: (value: unknown) => value is T): T | undefined;
+  /** to a temporary file beside it, then a rename: a reader sees the old file or the new one, never a part */
+  write(name: string, value: unknown): void;
+  remove(name: string): void;
+}
+
+export const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
+
+const codeOf = (e: unknown) => (e as NodeJS.ErrnoException).code;
+
+/** Windows refuses a rename over a file that another program is just reading (a virus scanner): a few short tries. */
+function replace(from: string, to: string): void {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return fs.renameSync(from, to);
+    } catch (e) {
+      if (process.platform !== "win32" || attempt === 5 || !["EPERM", "EACCES", "EBUSY"].includes(codeOf(e)!)) throw e;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20 * attempt);
+    }
+  }
+}
+
+function makeFolder(folder: string): void {
+  fs.mkdirSync(folder, { recursive: true, mode: 0o700 });
+  fs.chmodSync(folder, 0o700); // one that was there already, or a umask that took more away
+}
+
+/** `rename`: a test stops a write between its two halves. */
+export function openHome(folder: string, log: (line: string) => void, rename: (from: string, to: string) => void = replace): Home {
+  makeFolder(folder);
+  const at = (name: string) => path.join(folder, name);
+
+  /** `why`: it is there and cannot be used. It never holds any of the file's text, which may be the token. */
+  function load<T>(name: string, is: (value: unknown) => value is T): { value?: T; why?: string } {
+    let text: string;
+    try {
+      text = fs.readFileSync(at(name), "utf8");
+    } catch (e) {
+      return codeOf(e) === "ENOENT" ? {} : { why: codeOf(e) ?? "not readable" };
+    }
+    try {
+      const value = JSON.parse(text) as unknown;
+      if (is(value)) return { value };
+    } catch {
+      // not JSON
+    }
+    return { why: "it is not what V-NOC wrote" };
+  }
+
+  return {
+    folder,
+    read(name, is) {
+      const { value, why } = load(name, is);
+      if (why === undefined) return value;
+      // if it cannot be moved aside this throws, and nothing is written over it
+      replace(at(name), `${at(name)}.broken`);
+      log(`${at(name)} could not be read (${why}): it is now ${path.basename(name)}.broken, and V-NOC goes on without it`);
+      return undefined;
+    },
+    peek: (name, is) => load(name, is).value,
+    write(name, value) {
+      const file = at(name);
+      makeFolder(path.dirname(file));
+      const temporary = `${file}.${process.pid}.tmp`;
+      try {
+        fs.rmSync(temporary, { force: true }); // one a crash left, whose mode is not ours to trust
+        // `wx` and the mode: only its owner can read it from the moment it is there
+        fs.writeFileSync(temporary, `${JSON.stringify(value, null, 2)}\n`, { flag: "wx", mode: 0o600 });
+        rename(temporary, file);
+      } catch (e) {
+        fs.rmSync(temporary, { force: true });
+        throw e;
+      }
+    },
+    remove: (name) => fs.rmSync(at(name), { force: true }),
+  };
+}
+
+export interface Log {
+  line(text: string): void;
+  close(): void;
+}
+
+/** `server.log`: the last run only, and no more than `bytes`. A log that cannot be written stops nothing. */
+export function openLog(file: string, bytes = LOG_BYTES): Log {
+  let handle: number | undefined = fs.openSync(file, "w", 0o600);
+  if (process.platform !== "win32") fs.fchmodSync(handle, 0o600); // the mode above is only for a new file
+  let written = 0;
+  const put = (text: string) => {
+    if (handle === undefined) return;
+    try {
+      written += fs.writeSync(handle, text);
+    } catch {
+      // the disk is full
+    }
+  };
+  const close = () => {
+    if (handle !== undefined) fs.closeSync(handle);
+    handle = undefined;
+  };
+  return {
+    line(text) {
+      const line = `${new Date().toISOString()} ${text}\n`;
+      if (written + Buffer.byteLength(line) <= bytes) return put(line);
+      put("the log is full: nothing more is written in this run\n");
+      close();
+    },
+    close,
+  };
+}

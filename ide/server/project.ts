@@ -24,13 +24,15 @@ export interface ProjectOptions {
   /** the line to a core, made when the first tab connects */
   link(): CoreLink;
   log(line: string): void;
+  /** to the terminal: what a person can act on */
+  tell?(line: string): void;
 }
 
 export interface Project extends Front {
   stop(): Promise<void>;
 }
 
-export function createProject({ folder, link, log }: ProjectOptions): Project {
+export function createProject({ folder, link, log, tell }: ProjectOptions): Project {
   const pages = new BrowserPages();
   let window: VnocWindow | undefined;
 
@@ -55,7 +57,10 @@ export function createProject({ folder, link, log }: ProjectOptions): Project {
       tourStatus: () => {},
       // *Trust This Folder* is S4; the card has the core's sentence already
       untrusted: log,
-      coreStopped: log,
+      coreStopped: (reason) => {
+        log(reason);
+        tell?.(`${folder}: ${reason}`);
+      },
     };
     const made = createWindow({ editor, link: link(), actions: notYet(log) });
     made.start();
