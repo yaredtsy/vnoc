@@ -17,7 +17,7 @@ import { type AttentionRow, goToProblem } from "./attentionView";
 import type { Core } from "./core";
 import type { Surfaces } from "./surfaces";
 import { type ContextId, type ContextState, MAIN } from "@vnoc/shared/session.ts";
-import type { SessionStore } from "./session";
+import type { SessionStore } from "@vnoc/host/session.ts";
 import { attachMissingHere, relinkMissing } from "./relink";
 import type { CliSetup } from "./cliSetup";
 import { writeId } from "./writeId";

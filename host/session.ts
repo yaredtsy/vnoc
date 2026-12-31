@@ -1,11 +1,12 @@
-import * as vscode from "vscode";
-
 import type { CallLookup } from "@vnoc/shared/calls.ts";
 import type { TreeNode } from "@vnoc/shared/messages";
 import { type ContextId, type Intent, type Session, reduce, restoreSession, toSaved } from "@vnoc/shared/session.ts";
 
+import type { Editor, Store } from "./editor.ts";
+import { Signal } from "./signal.ts";
+
 // The one copy of the session (docs/10-ui-rework/01-state.md). Everything that changes focus, selection, the canvas's open nodes, the cursor node
-// or a reveal does it through `dispatch`; the sidebar reads `get()`, and every webview is sent the new snapshot from `onChange`.
+// or a reveal does it through `dispatch`; the sidebar reads `get()`, and every page is sent the new snapshot from `onChange`.
 
 const SAVED_KEY = "vnoc.session.v1";
 /** What the version before the session kept: a plain array, the focus stack. Read once, then deleted. */
@@ -19,24 +20,33 @@ export interface Change {
 
 export class SessionStore {
   private state: Session;
-  private readonly emitter = new vscode.EventEmitter<Change>();
+  private readonly changes = new Signal<Change>();
   /** Fires with the session before and after, so a listener can do only what moved. */
-  readonly onChange = this.emitter.event;
+  readonly onChange = this.changes.on;
+  private readonly store: Store;
+  private readonly setKey: Editor["setKey"];
+  private readonly tree: () => TreeNode | undefined;
+  private readonly calls: CallLookup;
 
   constructor(
-    private readonly memento: vscode.Memento,
+    store: Store,
+    setKey: Editor["setKey"],
     /** the structure the intents are checked against; none before the first one arrives */
-    private readonly tree: () => TreeNode | undefined,
+    tree: () => TreeNode | undefined,
     /** what a call id points at, from the call trees the host holds (EXPLORE contexts open from calls) */
-    private readonly calls: CallLookup,
+    calls: CallLookup,
   ) {
-    const old = memento.get<unknown>(OLD_FOCUS_KEY);
-    this.state = restoreSession(memento.get<unknown>(SAVED_KEY), old);
+    this.store = store;
+    this.setKey = setKey;
+    this.tree = tree;
+    this.calls = calls;
+    const old = store.get<unknown>(OLD_FOCUS_KEY);
+    this.state = restoreSession(store.get<unknown>(SAVED_KEY), old);
     if (old !== undefined) {
-      void memento.update(SAVED_KEY, toSaved(this.state)); // the converted focus must not be lost if nothing is dispatched
-      void memento.update(OLD_FOCUS_KEY, undefined);
+      store.set(SAVED_KEY, toSaved(this.state)); // the converted focus must not be lost if nothing is dispatched
+      store.set(OLD_FOCUS_KEY, undefined);
     }
-    setContextKeys(undefined, this.state);
+    setContextKeys(setKey, undefined, this.state);
   }
 
   get(): Session {
@@ -51,14 +61,14 @@ export class SessionStore {
     if (next === prev) return;
     this.state = next;
     // the cursor, the highlight and a reveal are not saved: a cursor move must not write to disk
-    if (next.contexts !== prev.contexts || next.order !== prev.order || next.active !== prev.active) void this.memento.update(SAVED_KEY, toSaved(next));
-    setContextKeys(prev, next);
-    this.emitter.fire({ prev, next, intent });
+    if (next.contexts !== prev.contexts || next.order !== prev.order || next.active !== prev.active) this.store.set(SAVED_KEY, toSaved(next));
+    setContextKeys(this.setKey, prev, next);
+    this.changes.fire({ prev, next, intent });
   }
 }
 
 /** The context keys that menus and the view test: set only when the value moves. */
-function setContextKeys(prev: Session | undefined, next: Session) {
+function setContextKeys(setKey: Editor["setKey"], prev: Session | undefined, next: Session) {
   const keys = {
     "vnoc.focused": (s: Session) => s.contexts[s.active].focus.length > 0,
     "vnoc.hasSelection": (s: Session) => s.contexts[s.active].selected !== null,
@@ -66,6 +76,6 @@ function setContextKeys(prev: Session | undefined, next: Session) {
     "vnoc.activeIsExplore": (s: Session) => s.contexts[s.active].kind === "explore",
   };
   for (const [key, value] of Object.entries(keys)) {
-    if (!prev || value(prev) !== value(next)) void vscode.commands.executeCommand("setContext", key, value(next));
+    if (!prev || value(prev) !== value(next)) setKey(key, value(next));
   }
 }

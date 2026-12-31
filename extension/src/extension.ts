@@ -18,7 +18,8 @@ import { CANVAS, DOCS, Surfaces } from "./surfaces";
 import { callLookup } from "@vnoc/shared/calls.ts";
 import { slowdown } from "@vnoc/shared/slowdown.ts";
 import { createHandlers } from "@vnoc/host/relay.ts";
-import { SessionStore } from "./session";
+import { SessionStore } from "@vnoc/host/session.ts";
+import type { Editor, Store } from "@vnoc/host/editor.ts";
 import { Tours, tourContext, vnocIsAbove } from "@vnoc/host/tours.ts";
 import { stoppable } from "@vnoc/shared/tourWriting.ts";
 import { type Level, TourActions } from "@vnoc/host/tourActions.ts";
@@ -174,7 +175,9 @@ export function activate(ctx: vscode.ExtensionContext) {
   });
   // the doc panel's pencil (§8): a doc the other page has a draft of is `busy`, and the host is the only one that can say so
   const editStart = (p: EditStartParams) => (draftCopy.busy(p.path, p.page) ? Promise.resolve({ busy: true as const }) : commands.editStartDocOf(p.path, p.saveFirst === true));
-  const store = new SessionStore(ctx.workspaceState, () => c.tree, (call) => callLookup(callTrees.all())(call));
+  const remembered: Store = { get: (key) => ctx.workspaceState.get(key), set: (key, value) => void ctx.workspaceState.update(key, value) };
+  const setKey: Editor["setKey"] = (key, value) => void vscode.commands.executeCommand("setContext", key, value);
+  const store = new SessionStore(remembered, setKey, () => c.tree, (call) => callLookup(callTrees.all())(call));
   // the tours: the host asks the core, holds the open tour with its place, and sets the tour context's selection from it (`tours.ts`)
   // the status bar item (design 04 §6): `▶ Tour 3/10` while a tour is open, and a click shows the canvas with the tour active
   const tourItem = vscode.window.createStatusBarItem("vnoc.tour", vscode.StatusBarAlignment.Left, 50);
