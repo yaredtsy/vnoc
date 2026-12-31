@@ -5,8 +5,10 @@ import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import type { Programs } from "../launcher/programs.ts";
+import { ProcessLink } from "./coreLink.ts";
 import { refusal } from "./guard.ts";
 import { createHttp } from "./http.ts";
+import { createProject } from "./project.ts";
 import { type Front, createSocket } from "./socket.ts";
 
 /** The port that is tried first; taken, a free one. */
@@ -82,9 +84,27 @@ export async function listen({ folder, dist, front, log, port = PORT }: ListenOp
   };
 }
 
-export async function serve({ folder, log }: ServeOptions): Promise<Server> {
+export async function serve({ folder, programs, log }: ServeOptions): Promise<Server> {
   // the pages and the shell are beside the bundle this file is built into
   const dist = path.dirname(fileURLToPath(import.meta.url));
-  // nothing answers a page yet: the window comes next
-  return listen({ folder, dist, log, front: { connect: () => ({ receive: () => {}, gone: () => {} }) } });
+  const project = createProject({
+    folder,
+    log,
+    link: () =>
+      new ProcessLink({
+        command: programs.core,
+        args: ["--stdio"],
+        // as the extension's line says it; a person who typed `vnoc ui` has not said that the folder's programs may run (docs/43 §4.2)
+        initializationOptions: () => ({ drivers: programs.drivers, root: folder, trusted: false }),
+        log,
+      }),
+  });
+  const server = await listen({ folder, dist, log, front: project });
+  return {
+    url: server.url,
+    stop: async () => {
+      await server.stop();
+      await project.stop();
+    },
+  };
 }
