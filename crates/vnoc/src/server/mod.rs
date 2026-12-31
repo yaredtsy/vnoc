@@ -315,7 +315,10 @@ fn initialize(
     ));
     match option("root").map(|root| Project::open(&root)) {
         Some(Ok(project)) => {
-            let _ = core.state.project.set(project);
+            let _ = core
+                .state
+                .project
+                .set(project.with_trust(core.host.trust()));
         }
         Some(Err(e)) => {
             core.state

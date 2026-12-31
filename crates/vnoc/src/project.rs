@@ -5,8 +5,32 @@
 
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use vnoc_domain::{RepoPath, RepoPathError};
+
+/// Whether the opened folder may choose programs that are run (docs/43 §4.2): not, until somebody says so. A clone is the same answer: the project,
+/// which asks it before git, and the driver host, which asks it before a call tree, hold one between them.
+#[derive(Clone, Debug, Default)]
+pub struct Trust(Arc<AtomicBool>);
+
+impl Trust {
+    /// Said already: a person started a command in that folder.
+    pub fn given() -> Trust {
+        let trust = Trust::default();
+        trust.set(true);
+        trust
+    }
+
+    pub fn set(&self, trusted: bool) {
+        self.0.store(trusted, Ordering::Relaxed);
+    }
+
+    pub fn is_given(&self) -> bool {
+        self.0.load(Ordering::Relaxed)
+    }
+}
 
 #[derive(Clone, Debug)]
 pub struct Project {
@@ -15,6 +39,7 @@ pub struct Project {
     git_root: PathBuf,
     /// `open_dir` relative to `git_root`, `/`-separated, no trailing slash; empty when they are the same folder
     prefix: String,
+    trust: Trust,
 }
 
 impl Project {
@@ -40,7 +65,17 @@ impl Project {
             open_dir: dir.to_path_buf(),
             git_root: git_root.to_path_buf(),
             prefix,
+            trust: Trust::default(),
         })
+    }
+
+    /// The same folder, with whoever says whether it is trusted. A project as [`open`](Project::open) makes it is not.
+    pub fn with_trust(self, trust: Trust) -> Project {
+        Project { trust, ..self }
+    }
+
+    pub fn trusted(&self) -> bool {
+        self.trust.is_given()
     }
 
     pub fn open_dir(&self) -> &Path {

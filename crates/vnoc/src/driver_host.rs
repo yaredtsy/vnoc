@@ -9,7 +9,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -27,6 +27,8 @@ use vnoc_driver_protocol::{
     OutlineResult, PROTOCOL_VERSION, PlanFileIdParams, PlanFileIdResult, PlanIdsParams,
     PlanIdsResult, method,
 };
+
+use crate::project::Trust;
 
 /// How long the driver may take to answer `outline`, `planIds`, `planFileId` and the handshake before the request is given up (review C4).
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
@@ -697,8 +699,8 @@ pub struct DriverHost {
     slots: Mutex<Vec<Arc<Slot>>>,
     /// `None` until `start_all` has run for the current slots
     routes: Mutex<Option<Arc<Routes>>>,
-    /// whether the opened folder may choose programs that are run (docs/43 §4.2); not, until somebody says so
-    trusted: AtomicBool,
+    /// whether the opened folder may choose programs that are run; the project holds the same one
+    trust: Trust,
 }
 
 impl DriverHost {
@@ -714,7 +716,12 @@ impl DriverHost {
 
     /// Whether the person trusts the opened folder: the editor says what VS Code says, a command is run by a person in that folder.
     pub fn set_trusted(&self, trusted: bool) {
-        self.trusted.store(trusted, Ordering::Relaxed);
+        self.trust.set(trusted);
+    }
+
+    /// What [`set_trusted`](DriverHost::set_trusted) sets, for the project that is opened beside this host.
+    pub fn trust(&self) -> Trust {
+        self.trust.clone()
     }
 
     /// How the drivers given by the next `set_paths` are run.
@@ -981,7 +988,7 @@ impl DriverHost {
     /// Every call tree request the core makes passes here, so this is where a folder that is not trusted is refused (docs/43 §4.2): a driver that says
     /// `runsTools` is sent nothing.
     pub async fn call_tree(&self, params: &CallTreeParams) -> Result<CallTreeResult, HostError> {
-        let trusted = self.trusted.load(Ordering::Relaxed);
+        let trusted = self.trust.is_given();
         self.with_client(&params.file, |client| async move {
             if client.info.runs_tools && !trusted {
                 return Err(HostError::Untrusted);

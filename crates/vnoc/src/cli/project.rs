@@ -9,7 +9,7 @@ use std::sync::RwLock;
 use super::{Failure, Global};
 use crate::driver_host::{DriverHost, LanguageState, Mode};
 use crate::index::{Index, Touched, refresh};
-use crate::project::Project;
+use crate::project::{Project, Trust};
 
 /// Every driver to run (docs/23 §5), by the first rule that gives any:
 /// 1. `explicit`: paths named by the caller (`initializationOptions.drivers` or `driverPath`);
@@ -195,6 +195,8 @@ pub fn open_without_driver(global: &Global) -> Result<Project, Failure> {
     let cwd = std::env::current_dir()
         .map_err(|e| Failure::Environment(format!("the current folder is not known: {e}")))?;
     Project::open(&find_root(&cwd, global.root.as_deref()))
+        // a person started this command in that folder (docs/43 §4.2)
+        .map(|project| project.with_trust(Trust::given()))
         .map_err(|e| Failure::Usage(e.to_string()))
 }
 
@@ -208,8 +210,10 @@ pub static LOG_ASKED_FOR: std::sync::atomic::AtomicBool = std::sync::atomic::Ato
 /// One driver that does not start is not a failure here: its files are shown without definitions and `status` says why. When **none** started,
 /// there is nothing to read the code with: a failure that names each driver and its reason.
 pub async fn open(root: &Path, drivers: &[PathBuf]) -> Result<Opened, Failure> {
-    let project = Project::open(root).map_err(|e| Failure::Usage(e.to_string()))?;
     let host = DriverHost::default();
+    let project = Project::open(root)
+        .map_err(|e| Failure::Usage(e.to_string()))?
+        .with_trust(host.trust());
     // a command starts each driver once, and what a driver writes on stderr is kept for its failure: stderr stays empty when the command works
     // (`VNOC_LOG` given: the driver's stderr is shown, as the log is)
     host.set_mode(Mode {
