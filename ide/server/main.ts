@@ -218,12 +218,13 @@ export async function serve({ programs, env = process.env, idleProjectMs, idleSe
     tell: log,
     idleMs: idleProjectMs,
     closed: used,
-    link: (root) =>
+    link: (root, trusted) =>
       new ProcessLink({
         command: programs.core,
         args: ["--stdio"],
-        // as the extension's line says it; a person who typed `vnoc ui` has not said that the folder's programs may run (docs/43 §4.2)
-        initializationOptions: () => ({ drivers: programs.drivers, root, trusted: false }),
+        // as the extension's line says it; a person who typed `vnoc ui` has not said that the folder's programs may run (docs/43 §4.2), until
+        // *Trust This Folder*
+        initializationOptions: () => ({ drivers: programs.drivers, root, trusted: trusted() }),
         log: (line) => log(`[${path.basename(root)}] ${line}`),
       }),
   });

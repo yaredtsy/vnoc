@@ -3,10 +3,12 @@ import * as path from "node:path";
 
 import type { CoreLink } from "@vnoc/host/core.ts";
 import type { Editor } from "@vnoc/host/editor.ts";
+import { wordsOf } from "@vnoc/host/askAgain.ts";
 import { serve } from "@vnoc/host/relay.ts";
 import { type VnocWindow, createWindow } from "@vnoc/host/window.ts";
+import type { Notes, RequestMessage } from "@vnoc/shared/messages";
 
-import type { ToServer } from "../wire.ts";
+import type { Frame, NoticeKind, ToServer } from "../wire.ts";
 import { createDialogs } from "./editor/dialogs.ts";
 import { createFiles } from "./editor/files.ts";
 import { BrowserPages } from "./editor/pages.ts";
@@ -16,15 +18,18 @@ import { notYet } from "./notYet.ts";
 import type { Front } from "./socket.ts";
 
 // One open project: a core and a window of V-NOC over it (docs/38-standalone/03-the-server.md §4). The window is made when the first tab connects and
-// stays when the tab goes, so a reload is where it was.
+// stays when the tab goes, so a reload is where it was. What the person is told with a button (a folder that is not trusted, a core that stays down) is
+// held here, so that a tab that connects later is told it too.
 
 export interface ProjectOptions {
   /** the folder's real path */
   folder: string;
   /** what the window remembers */
   store: KeptStore;
-  /** the line to a core, made when the first tab connects */
+  /** the line to a core, made when the first tab connects, and again by *Try Again* */
   link(): CoreLink;
+  /** *Trust This Folder*: the folder's programs may run from the next start of its core on */
+  trust(): void;
   log(line: string): void;
 }
 
@@ -32,9 +37,22 @@ export interface Project extends Front {
   stop(): Promise<void>;
 }
 
-export function createProject({ folder, store, link, log }: ProjectOptions): Project {
+export function createProject({ folder, store, link, trust, log }: ProjectOptions): Project {
   const pages = new BrowserPages();
   let window: VnocWindow | undefined;
+  /** there is a tab */
+  let there = false;
+  /** what still holds */
+  const notices = new Map<NoticeKind, string>();
+  /** a start of the core that was asked for by a button */
+  let busy: Promise<void> = Promise.resolve();
+  let stopped = false;
+
+  const notice = (kind: NoticeKind, text: string) => {
+    log(text);
+    notices.set(kind, text);
+    pages.tell({ notice: kind, text });
+  };
 
   const open = (): VnocWindow => {
     const editor: Editor = {
@@ -55,23 +73,52 @@ export function createProject({ folder, store, link, log }: ProjectOptions): Pro
       copy: async (text) => pages.tell({ show: "copy", text }),
       // the foot is S5
       tourStatus: () => {},
-      // *Trust This Folder* is S4; the card has the core's sentence already
-      untrusted: log,
-      coreStopped: log,
+      untrusted: (message) => notice("untrusted", message),
+      coreStopped: (reason) => notice("coreStopped", reason),
     };
     const made = createWindow({ editor, link: link(), actions: notYet(log) });
     made.start();
     return made;
   };
 
-  function receive(vnoc: VnocWindow, message: ToServer): void {
+  /** The core is started again, and hears at `initialize` that the folder is trusted. The call tree that was refused is asked for again by itself. */
+  function trustFolder(): void {
+    if (!notices.delete("untrusted")) return;
+    notices.delete("coreStopped");
+    trust();
+    busy = window!.core.restart().catch((e) => notice("coreStopped", wordsOf(e)));
+  }
+
+  /** A new window, with a new core: what the old one remembers is in the store, and the shell loads its pages again. */
+  function tryAgain(): void {
+    if (!notices.delete("coreStopped")) return;
+    const old = window!;
+    busy = (async () => {
+      old.dispose();
+      await old.stop();
+      if (stopped) return;
+      window = open();
+      if (!there) return;
+      pages.anew();
+      pages.tell({ project: path.basename(folder) });
+    })().catch((e) => notice("coreStopped", wordsOf(e)));
+  }
+
+  function receive(message: ToServer): void {
+    const vnoc = window!;
+    // first, and whole: what a page posted is in `message`, whatever it names itself
+    if ("page" in message) return fromPage(vnoc, message.page, message.message);
     if ("front" in message) return pages.setFront(message.front);
     if ("closed" in message) {
       pages.closed(message.closed);
       if (message.closed !== "sidebar") vnoc.pageClosed(message.closed);
       return;
     }
-    const { page, message: said } = message;
+    if ("trust" in message) return trustFolder();
+    if ("tryAgain" in message) return tryAgain();
+  }
+
+  function fromPage(vnoc: VnocWindow, page: Frame, said: RequestMessage | Notes): void {
     pages.heard(page);
     if (said.type === "req") {
       const answer = pages.answerTo(page);
@@ -88,16 +135,24 @@ export function createProject({ folder, store, link, log }: ProjectOptions): Pro
   return {
     connect(send, frames) {
       pages.connect(send, frames);
-      const vnoc = (window ??= open());
+      there = true;
+      window ??= open();
+      for (const [kind, text] of notices) pages.tell({ notice: kind, text });
       return {
-        receive: (message) => receive(vnoc, message),
+        receive,
         gone: () => {
+          there = false;
           pages.gone();
-          vnoc.sidebarClosed();
+          window?.sidebarClosed();
         },
       };
     },
     async stop() {
+      stopped = true;
+      window?.dispose();
+      await window?.stop();
+      // a restart that was under way may have started a core after that
+      await busy;
       window?.dispose();
       await window?.stop();
       store.close();

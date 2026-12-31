@@ -23,7 +23,7 @@ export interface Row {
   path: string;
   /** ISO 8601 */
   lastOpened: string;
-  /** whether the folder's programs may run; *Trust This Folder* is S4b */
+  /** whether the folder's programs may run: *Trust This Folder* */
   trusted: boolean;
 }
 
@@ -49,8 +49,8 @@ const isFolder = (folder: string) => {
 
 export interface ProjectsOptions {
   home: Home;
-  /** the line to a core of this folder, made when its first tab connects */
-  link(folder: string): CoreLink;
+  /** the line to a core of this folder, made when its first tab connects. `trusted` is read at each start of the core */
+  link(folder: string, trusted: () => boolean): CoreLink;
   log(line: string): void;
   /** what a person could act on: a file of the home folder that cannot be written */
   tell(line: string): void;
@@ -113,6 +113,8 @@ export function createProjects({ home, link, log, tell, idleMs = IDLE_PROJECT_MS
     for (const watcher of watchers) watcher();
   };
 
+  const trust = (id: string) => save(rows().map((r) => (r.id === id ? { ...r, trusted: true } : r)));
+
   const front = (id: string, held: Held): Front => ({
     connect(send, frames) {
       clearTimeout(held.timer);
@@ -147,7 +149,14 @@ export function createProjects({ home, link, log, tell, idleMs = IDLE_PROJECT_MS
       let held = open.get(id);
       if (!held) {
         const store = createStore(home, `windows/${id}.json`, tell);
-        held = { folder: known.path, project: createProject({ folder: known.path, store, link: () => link(known.path), log: (line) => log(`[${path.basename(known.path)}] ${line}`) }) };
+        const project = createProject({
+          folder: known.path,
+          store,
+          link: () => link(known.path, () => row(id)?.trusted === true),
+          trust: () => trust(id),
+          log: (line) => log(`[${path.basename(known.path)}] ${line}`),
+        });
+        held = { folder: known.path, project };
         open.set(id, held);
         unseen(id, held);
       }

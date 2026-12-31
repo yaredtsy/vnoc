@@ -3,10 +3,10 @@ import "./shell.css";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 
-import type { Frame } from "../wire.ts";
+import type { Frame, NoticeKind } from "../wire.ts";
 import { type Line, type LineState, connect } from "./frames.ts";
 import { List } from "./list.tsx";
-import { NO_KEY_SENTENCE, Notice } from "./notice.tsx";
+import { NO_KEY_SENTENCE, Notice, STOPPED, Sentence } from "./notice.tsx";
 
 // The page around the pages (docs/38-standalone/04-the-shell.md): the sidebar, the canvas, and the docs page when it is opened, each in a frame. At `/`
 // the same bundle is the list of projects.
@@ -15,6 +15,8 @@ import { NO_KEY_SENTENCE, Notice } from "./notice.tsx";
 const HOME = location.pathname;
 /** that the docs page is open: a reload of the browser's tab is where it was */
 const DOCS_KEY = `vnoc:${HOME}docs`;
+/** the one button of each notice */
+const BUTTON: Record<NoticeKind, string> = { untrusted: "Trust This Folder", coreStopped: "Try Again" };
 
 function Shell() {
   const [state, setState] = useState<LineState>("connecting");
@@ -27,6 +29,8 @@ function Shell() {
   const docsOpen = useRef(docs !== null);
   const line = useRef<Line | null>(null);
   const [folder, setFolder] = useState("");
+  const [notices, setNotices] = useState<Partial<Record<NoticeKind, string>>>({});
+  const forget = (kind: NoticeKind) => setNotices(({ [kind]: _, ...rest }) => rest);
 
   useEffect(() => {
     line.current ??= connect(`ws://${location.host}${HOME}socket`, {
@@ -37,12 +41,15 @@ function Shell() {
       frames: () => (docsOpen.current ? ["sidebar", "canvas", "docs"] : ["sidebar", "canvas"]),
       project: (next) => {
         setState("open");
+        // what still holds comes after this
+        setNotices({});
         setName(next);
         document.title = `${next} · V-NOC`;
         setGeneration((n) => n + 1);
         // a docs page made again keeps its pin itself: what it was first opened with would take it back
         setDocs((query) => (query === null ? null : ""));
       },
+      notice: (kind, text) => setNotices((held) => ({ ...held, [kind]: text })),
       show: (message) => {
         if (message.show === "url") {
           if (/^https?:\/\//i.test(message.url)) window.open(message.url, "_blank", "noopener,noreferrer");
@@ -67,7 +74,7 @@ function Shell() {
     else sessionStorage.setItem(DOCS_KEY, "open");
   }, [docs]);
 
-  if (state === "taken") return <Notice text="This project is open in another tab." />;
+  if (state === "taken") return <Notice text="This project is open in another tab." button="Use Here" run={() => line.current?.useHere()} />;
   if (state === "refused") return <Notice text={NO_KEY_SENTENCE} />;
   if (state === "gone") return <Notice text={`\`${folder}\` is not there any more.`} />;
   return (
@@ -84,7 +91,22 @@ function Shell() {
           {docs !== null && <PageFrame key={`docs ${generation}`} page="docs" title={`${name}: docs`} query={docs} line={line} />}
         </main>
       )}
-      {state === "lost" && <Notice text="V-NOC does not answer. Trying again… If it was stopped, run `vnoc ui` to start it again." />}
+      <div className="notices">
+        {(Object.keys(notices) as NoticeKind[]).map((kind) => (
+          <div key={kind} className="box" role="status" data-notice={kind}>
+            <Sentence text={notices[kind]!} />
+            <button
+              onClick={() => {
+                line.current?.[kind === "untrusted" ? "trust" : "tryAgain"]();
+                forget(kind);
+              }}
+            >
+              {BUTTON[kind]}
+            </button>
+          </div>
+        ))}
+      </div>
+      {state === "lost" && <Notice text={STOPPED} />}
     </>
   );
 }

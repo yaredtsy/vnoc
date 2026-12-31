@@ -1,4 +1,4 @@
-import { type Frame, GONE, type Hello, KEY_ITEM, type ListRow, NO_KEY, type Remove, TAKEN, type ToServer, type ToShell, UNKNOWN } from "../wire.ts";
+import { type Frame, GONE, type Hello, KEY_ITEM, type ListRow, NO_KEY, type NoticeKind, type Remove, TAKEN, type ToServer, type ToShell, UNKNOWN } from "../wire.ts";
 
 // The line to the server, and what goes between it and the frames. It decides nothing about V-NOC.
 
@@ -10,6 +10,8 @@ export type LineState = "connecting" | "open" | "lost" | "taken" | "refused" | "
 
 /** How long before each new try; the last one from then on. */
 const RETRY_MS = [500, 1000, 2000, 5000];
+/** how many of them have failed before the person is told */
+const SAID_AFTER = 2;
 
 export interface LineEvents {
   /** `folder`: with `gone`, the one that is not there */
@@ -17,6 +19,8 @@ export interface LineEvents {
   /** the line of a project, the key was right: the frames are made now */
   project?(name: string): void;
   show?(message: Extract<ToShell, { show: string }>): void;
+  /** something to tell, with a button */
+  notice?(kind: NoticeKind, text: string): void;
   /** the pages the shell has open */
   frames?(): Frame[];
   /** the line of the list, the key was right */
@@ -32,6 +36,12 @@ export interface Line {
   close(page: Frame): void;
   /** on the list: takes a row away */
   remove(id: string): void;
+  /** *Use Here*: connects again, and the tab that has the project loses it */
+  useHere(): void;
+  /** *Trust This Folder* */
+  trust(): void;
+  /** *Try Again*, for a core that stays down */
+  tryAgain(): void;
 }
 
 export function connect(address: string, events: LineEvents): Line {
@@ -73,6 +83,7 @@ export function connect(address: string, events: LineEvents): Line {
     }
     if ("gone" in message) return events.state("gone", message.gone);
     if ("show" in message) return events.show?.(message);
+    if ("notice" in message) return events.notice?.(message.notice, message.text);
     frames.get(message.to)?.contentWindow?.postMessage(message.message, location.origin);
   };
 
@@ -81,10 +92,15 @@ export function connect(address: string, events: LineEvents): Line {
     idle = false;
     admitted = false;
     const key = localStorage.getItem(KEY_ITEM) ?? "";
-    socket = new WebSocket(address);
-    socket.onopen = () => socket.send(JSON.stringify({ key, frames: events.frames?.() ?? [] } satisfies Hello));
-    socket.onmessage = (e) => receive(JSON.parse(e.data as string) as ToShell);
-    socket.onclose = (e) => {
+    const mine = new WebSocket(address);
+    socket = mine;
+    // a line that another has replaced says nothing
+    mine.onopen = () => mine.send(JSON.stringify({ key, frames: events.frames?.() ?? [] } satisfies Hello));
+    mine.onmessage = (e) => {
+      if (socket === mine) receive(JSON.parse(e.data as string) as ToShell);
+    };
+    mine.onclose = (e) => {
+      if (socket !== mine) return;
       admitted = false;
       if (e.code === TAKEN) {
         frames.clear();
@@ -99,7 +115,8 @@ export function connect(address: string, events: LineEvents): Line {
         if (e.code !== GONE) events.state("refused");
         return;
       }
-      events.state("lost");
+      // a short break is not said; a server that does not come back is
+      if (tries >= SAID_AFTER) events.state("lost");
       timer = setTimeout(open, RETRY_MS[Math.min(tries++, RETRY_MS.length - 1)]);
     };
   };
@@ -117,5 +134,8 @@ export function connect(address: string, events: LineEvents): Line {
       if (frames.delete(page)) send({ closed: page });
     },
     remove: (id) => send({ remove: id }),
+    useHere: open,
+    trust: () => send({ trust: true }),
+    tryAgain: () => send({ tryAgain: true }),
   };
 }

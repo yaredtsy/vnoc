@@ -20,7 +20,17 @@ function open(t: TestContext) {
   const lines: string[] = [];
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "vnoc-project-"));
   const store = createStore(openHome(home, () => {}), "windows/000000000000.json", () => {});
-  const project = createProject({ folder: ROOT, store, link: () => link, log: (line) => lines.push(line) });
+  /** the cores that were made: `link` is the first */
+  const links = [link];
+  let made = 0;
+  let trusted = 0;
+  const project = createProject({
+    folder: ROOT,
+    store,
+    link: () => (made++ === 0 ? link : links[links.push(new PretendLink()) - 1]),
+    trust: () => trusted++,
+    log: (line) => lines.push(line),
+  });
   t.after(async () => {
     await project.stop();
     fs.rmSync(home, { recursive: true, force: true });
@@ -40,7 +50,7 @@ function open(t: TestContext) {
     const events = (page: Frame) => got.flatMap((m) => ("to" in m && m.to === page && m.message.type === "event" ? [m.message.name] : []));
     return { line, got, note, ask, events };
   };
-  return { link, lines, tab };
+  return { link, links, lines, tab, project, store, trusted: () => trusted };
 }
 
 test("a page asks and is answered, and hears what happens", async (t) => {
@@ -142,4 +152,91 @@ test("which page is open, runs and can be seen", async () => {
   assert.equal(done, false);
   waiting.sidebarDrew();
   await opened;
+});
+
+/** The calls of a function are refused for trust once a person opens it, and the tab is told. */
+async function refused(link: PretendLink, first: ReturnType<ReturnType<typeof open>["tab"]>) {
+  link.refuse = true;
+  await first.ask("canvas", "structure");
+  first.note("canvas", { type: "intent", context: "main", intent: { type: "expand", ids: [A] } });
+  await until("the notice", () => first.got.some((m) => "notice" in m));
+}
+
+const notices = (got: ToShell[]) => got.filter((m) => "notice" in m);
+
+test("a folder that is not trusted: the tab is told, a later one too, and *Trust This Folder* starts the core again", async (t) => {
+  const { link, tab, trusted } = open(t);
+  let restarts = 0;
+  const restart = link.restart.bind(link);
+  link.restart = () => (restarts++, (link.refuse = false), restart());
+  const first = tab();
+  await refused(link, first);
+  assert.deepEqual(notices(first.got), [{ notice: "untrusted", text: "Trust the folder to see its calls." }]);
+  first.line.gone();
+  const later = tab();
+  assert.deepEqual(notices(later.got), notices(first.got));
+
+  const asked = link.asked.length;
+  later.line.receive({ trust: true });
+  later.line.receive({ trust: true });
+  assert.deepEqual([trusted(), restarts], [1, 1], "a second click is nothing");
+  await until("the tree again, with no other click", () => link.asked.slice(asked).some((a) => a.method === "vnoc/callTree"));
+  later.line.gone();
+  assert.deepEqual(notices(tab().got), [], "it does not hold any more");
+});
+
+test("nothing that a page posts trusts a folder or starts a core", async (t) => {
+  const { link, links, tab, trusted } = open(t);
+  let restarts = 0;
+  link.restart = async () => void restarts++;
+  const first = tab();
+  await refused(link, first);
+  link.crash("The core stopped.");
+  for (const message of [{ trust: true }, { tryAgain: true }, { type: "trust", trust: true }, { type: "tryAgain" }]) {
+    for (const page of ["sidebar", "canvas", "docs"] as const) first.line.receive({ page, message } as never);
+  }
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.deepEqual([trusted(), restarts, links.length], [0, 0, 1]);
+});
+
+test("a core that stays down: the reason, to a later tab too, and *Try Again* makes a new core and new pages", async (t) => {
+  const { link, links, tab } = open(t);
+  let ended = 0;
+  link.stop = async () => void ended++;
+  const first = tab();
+  await first.ask("canvas", "structure");
+  first.note("canvas", { type: "intent", context: "main", intent: { type: "select", id: A } });
+  link.crash("The core stopped.");
+  assert.deepEqual(notices(first.got), [{ notice: "coreStopped", text: "The core stopped." }]);
+  first.line.gone();
+  const later = tab();
+  assert.deepEqual(notices(later.got), notices(first.got));
+
+  later.line.receive({ tryAgain: true });
+  await until("new pages", () => later.got.some((m, at) => "project" in m && at > 0));
+  assert.deepEqual([links.length, ended], [2, 1]);
+  // the new window has what the old one remembered
+  const session = (await later.ask("canvas", "session")).result!;
+  assert.equal(session.contexts.main.selected, A);
+  assert.ok((await later.ask("sidebar", "structure")).result);
+  assert.equal(links[1].asked.filter((a) => a.method === "vnoc/structure").length, 1, "the new core is asked");
+});
+
+test("a project that is stopped while its core starts again leaves no core", async (t) => {
+  const { link, tab, project } = open(t);
+  let running = false;
+  let release = () => {};
+  link.restart = () =>
+    new Promise<void>((resolve) => {
+      release = () => ((running = true), resolve());
+    });
+  link.stop = async () => void (running = false);
+  const first = tab();
+  await refused(link, first);
+  first.line.receive({ trust: true });
+  const stopping = project.stop();
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  release();
+  await stopping;
+  assert.equal(running, false);
 });

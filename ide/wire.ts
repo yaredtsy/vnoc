@@ -19,7 +19,10 @@ export type ToServer =
   /** whether the browser's tab is in front */
   | { front: boolean }
   /** the shell took this page's frame away */
-  | { closed: Frame };
+  | { closed: Frame }
+  /** the button of a notice. Only the shell's own buttons send these: what a page posts is always `{ page, message }` */
+  | { trust: true }
+  | { tryAgain: true };
 
 /** A row of the list of projects, at `/`. */
 export interface ListRow {
@@ -39,6 +42,8 @@ export interface Remove {
   remove: string;
 }
 
+export type NoticeKind = "untrusted" | "coreStopped";
+
 /** server → shell */
 export type ToShell =
   /** the key was right: the project's name. The shell makes its frames now */
@@ -55,6 +60,8 @@ export type ToShell =
   | { show: "copy"; text: string }
   /** the project's folder is not there; the line is closed after it */
   | { gone: string }
+  /** what a person can do something about, with the core's sentence: `untrusted` (Rust calls) or `coreStopped`. A tab that connects later is told it too */
+  | { notice: NoticeKind; text: string }
   /** the line of the list: its rows, at the start and after each change */
   | { projects: ListRow[] };
 

@@ -52,6 +52,11 @@ export class BrowserPages implements Pages {
     for (const page of Object.keys(this.frames) as Frame[]) this.closed(page);
   }
 
+  /** The same tab makes its pages again: those that were there are gone. */
+  anew(): void {
+    this.connect(this.send!, []);
+  }
+
   /** The shell took a page's frame away, or the tab is gone. */
   closed(page: Frame): void {
     const held = this.frames[page];

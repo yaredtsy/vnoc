@@ -78,6 +78,20 @@ iframe.docs {
   text-align: center;
 }
 
+/* at the bottom right, over the pages, which stay usable */
+.notices {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.notices .box {
+  box-shadow: 0 2px 12px rgb(0 0 0 / 50%);
+}
+
 .box {
   max-width: 420px;
   padding: 12px 20px;
