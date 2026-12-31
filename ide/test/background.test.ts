@@ -318,11 +318,11 @@ test("only an address of the server that answers is opened", async (t) => {
   cleanUp(() => void fake.close());
   const server = { port, pid: 1, token: "o".repeat(43), version: VERSION, stopping: false };
 
-  const url = `http://127.0.0.1:${port}/enter/abc`;
+  const url = `http://127.0.0.1:${port}/enter/${"a".repeat(43)}`;
   reply = { status: 200, body: { url } };
   assert.equal(await openFolder(server, one), url);
   assert.deepEqual(JSON.parse(bodies.at(-1)!), { folder: one });
-  for (const bad of ["http://evil.example/enter/abc", `http://127.0.0.1:${port}.evil.example/enter/abc`, "file:///etc/passwd"]) {
+  for (const bad of ["http://evil.example/enter/abc", `http://127.0.0.1:${port}.evil.example/enter/abc`, "file:///etc/passwd", `http://127.0.0.1:${port}/enter/abc`, `${url}" & more & "`, `${url}/..`]) {
     reply = { status: 200, body: { url: bad } };
     await assert.rejects(openFolder(server, one), /did not open the folder/);
   }

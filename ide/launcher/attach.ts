@@ -5,6 +5,7 @@ import * as path from "node:path";
 import { type Running, ask, findServer } from "../server/client.ts";
 import { isObject, makeFolder } from "../server/home.ts";
 import { VERSION } from "../server/version.ts";
+import { isEnterAddress } from "./browser.ts";
 
 // The server, from the terminal's side (docs/38-standalone/03-the-server.md §2): `vnoc ui` finds the one of this home folder, or starts it in the
 // background, and asks it to open a folder; `vnoc ui stop` asks it to end. Nothing is ever killed by the pid in `server.json`: that number may be
@@ -64,7 +65,7 @@ export async function openFolder(server: Running, folder: string): Promise<strin
   if (status === 503) return null;
   const answer = isObject(body) ? body : {};
   // only an address of that server is opened in the browser
-  if (status === 200 && typeof answer.url === "string" && answer.url.startsWith(`http://127.0.0.1:${server.port}/enter/`)) return answer.url;
+  if (status === 200 && typeof answer.url === "string" && isEnterAddress(answer.url, server.port)) return answer.url;
   throw new Error(`The V-NOC server that runs did not open the folder: ${typeof answer.error === "string" ? answer.error : `status ${status}`}`);
 }
 
