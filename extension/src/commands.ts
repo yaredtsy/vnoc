@@ -10,7 +10,7 @@ import { MISSING_PIN } from "@vnoc/shared/tree";
 import { addDoc } from "./addDoc";
 import type { DraftDocs } from "./draftDocs";
 import { dropsId } from "@vnoc/shared/idLine";
-import { SAVE_ANYWAY, afterLocate, answerForAlready, docLocate, firstStep, idQuestion, outcomeAfterApply, wholeRange, withDraft } from "./saveDraft";
+import { SAVE_ANYWAY, afterLocate, answerForAlready, docLocate, firstStep, idQuestion, outcomeAfterApply, wholeRange, withDraft } from "@vnoc/host/saveDraft.ts";
 import type { Docs } from "./docs";
 import type { CallTrees } from "./callTree";
 import { type AttentionRow, goToProblem } from "./attentionView";
@@ -23,7 +23,7 @@ import type { CliSetup } from "./cliSetup";
 import { writeId } from "./writeId";
 import { emptyTrash, removeAllMissing, removeMissing, restoreRemoved } from "./trash";
 import { absolute, selectionOf } from "./files";
-import { pickItem } from "./tours";
+import { pickItem } from "@vnoc/host/tours.ts";
 import type { ToursAnswer } from "@vnoc/shared/tours.ts";
 
 // Every `vnoc.*` command: what a sidebar row, a card's right-click menu, the Explorer and the editor's menu run. Each one turns its argument into a

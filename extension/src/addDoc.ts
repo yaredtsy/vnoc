@@ -4,8 +4,8 @@ import * as vscode from "vscode";
 import type { DocFormat } from "@vnoc/shared/docFormat.ts";
 import type { TreeNode } from "@vnoc/shared/messages";
 
-import { NEEDS_A_TITLE, addDocBox, otherKind, resolveTitle, startLine } from "./addDocBox";
-import { nodeName } from "./saveDraft";
+import { NEEDS_A_TITLE, addDocBox, otherKind, resolveTitle, startLine } from "@vnoc/host/addDocBox.ts";
+import { nodeName } from "@vnoc/host/saveDraft.ts";
 
 // "Add doc" (07-ui/02-design.md, docs/36-html-docs.md §3): ask for a title (and, with one button on the box, for a note or an HTML page), ask the once-per-project question, let the core attach, open the new doc.
 // The core does the work (an ID line in the code, then `.vnoc/`); this file is only the conversation with the user.

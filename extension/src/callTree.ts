@@ -5,9 +5,9 @@ import { CallScheduler } from "@vnoc/shared/callScheduler.ts";
 import { loadingLanguages, loadsFirst } from "@vnoc/shared/languages.ts";
 import type { CallTreeResult, TreeNode } from "@vnoc/shared/messages";
 import type { Session } from "@vnoc/shared/session.ts";
-import { askUntilAnswered, saysUntrusted, wordsOf } from "./askAgain.ts";
+import { askUntilAnswered, saysUntrusted, wordsOf } from "@vnoc/host/askAgain.ts";
 import type { Core } from "./core";
-import { TrustNotice } from "./trustNotice.ts";
+import { TrustNotice } from "@vnoc/host/trustNotice.ts";
 
 /** What happened to the call trees, for the window suite (`callTreeLog`): a state change, a tree, a reset. */
 export type CallLogEntry =

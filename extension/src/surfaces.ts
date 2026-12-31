@@ -2,7 +2,7 @@ import * as vscode from "vscode";
 
 import type { Events, Notes, Page, RequestMessage } from "@vnoc/shared/messages";
 
-import { type Handlers, event, serve } from "./relay";
+import { type Handlers, event, serve } from "@vnoc/host/relay.ts";
 import { SidebarSlot } from "./sidebarSlot";
 
 // The three webview surfaces: the canvas and the docs tab beside a code editor (one bundle; the mode tells the page which one it is), and the STRUCTURE

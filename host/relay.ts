@@ -3,7 +3,13 @@ import type { ContextId, Session } from "@vnoc/shared/session.ts";
 import type { AsWritten, Place, StopId, TourAskParams, TourCallsAnswer, TourHaltAnswer, TourId, TourMove, TourPinAnswer, TourPinParams, TourRow, TourUnreadable, TourView } from "@vnoc/shared/tours.ts";
 
 import { asksAgain } from "./askAgain.ts";
-import type { Docs } from "./docs";
+
+/** What the relay asks of the docs (`extension/src/docs.ts`). */
+export interface RelayDocs {
+  text(file: string): Promise<string>;
+  open(file: string): Promise<void>;
+  openLink(href: string, from: string): Promise<void>;
+}
 
 // What a webview may ask of the extension: one handler per request in `shared/messages.ts`. Leave one out and TypeScript says which.
 
@@ -16,7 +22,7 @@ export interface Deps {
   core<T>(method: string, params?: object): Promise<T>;
   /** the "Add doc" flow for a node; resolves to whether a doc was added */
   addDoc(key: string): Promise<boolean>;
-  docs: Docs;
+  docs: RelayDocs;
   /** a definition's text and its baseline, from VS Code's document; `saveFirst` saves a document with unsaved changes first */
   code(path: string, range: Range, saveFirst: boolean): Promise<CodeResult>;
   /** The doc panel's pencil: the baseline of the whole file, that the file has unsaved changes, or that the other page has the doc */
@@ -59,7 +65,7 @@ export interface Deps {
   showDocLink(params: Requests["showDocLink"]["params"]): Promise<void>;
   /** a button of the sidebar's states */
   command(name: "openFolder" | "refreshStructure"): Promise<void>;
-  /** the host's holder of tours (`extension/src/tours.ts`): the core's list, the open tour as the host holds it, a move */
+  /** the host's holder of tours (`host/tours.ts`): the core's list, the open tour as the host holds it, a move */
   tours: {
     list(params?: { on?: string; check?: TourId[] }): Promise<TourRow[]>;
     get(id: TourId): Promise<TourView | TourUnreadable>;

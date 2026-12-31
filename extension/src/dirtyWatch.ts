@@ -1,6 +1,6 @@
 import * as vscode from "vscode";
 
-import { dirtyPaths, nextDirtyFiles, type OpenDocument } from "./dirtyFiles";
+import { dirtyPaths, nextDirtyFiles, type OpenDocument } from "@vnoc/host/dirtyFiles.ts";
 
 /**
  * The set of files with unsaved changes, kept up to date and announced when it changes (the `dirtyFiles` event; a page that starts later asks for it).
