@@ -2,9 +2,9 @@
 
 import { Background, Controls, MiniMap, type Node, ReactFlow, useNodesState, useReactFlow, useStore, useStoreApi } from "@xyflow/react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { openOf } from "@vnoc/shared/open.ts";
 
 import { motionMs, prefersReducedMotion } from "../lib/motion.ts";
-import { NodeCard } from "../node-card/NodeCard.tsx";
 import { on, post } from "../host.ts";
 import { dispatch, useSession } from "../state/session.ts";
 import { useData } from "../state/data.ts";
@@ -19,8 +19,17 @@ import { DOCS_SETTLE_MS, docsJustOpened, followsReveal, needsFraming, pickedCard
 import { holderOf, pathEdges } from "./marks.ts";
 import { useSearchDim } from "./useSearchDim.ts";
 import { CARD_W, type Layout, type Placed, cardHeight } from "./layout.ts";
+import { INTRO_PAUSE_MS, type Watch, cardAt, initialWatch, introWanted, lineAt, planGrowth, stillBound, watchOpen } from "./growth.ts";
+import { GrowthContext, MotionEdge, MovingCard, type Running, useClock } from "./Growing.tsx";
 
-const nodeTypes = { card: NodeCard };
+const nodeTypes = { card: MovingCard };
+const edgeTypes = { motion: MotionEdge };
+const none: ReadonlySet<string> = new Set();
+
+// Which drawings this page has made: a drawing is a context and the root it shows. A drawing that comes again (back to a context, a refresh or a reload that makes the canvas anew) is not an opening, and neither is the
+// first one of the page (a restored window, a reload): `growth.ts` `introWanted`.
+const drawnBefore = new Set<string>();
+let pageHasDrawn = false;
 
 // the size is known from the layout, so a card off screen can be left out of the page before it was ever measured (`onlyRenderVisibleElements`)
 const toFlow = (laid: Layout): Node<Placed>[] => laid.nodes.map((p) => ({ id: p.id, type: "card", position: { x: p.x, y: p.y }, data: p, width: p.width, height: cardHeight(p) }));
@@ -206,7 +215,7 @@ export function Canvas({ laid, context, at }: { laid: Layout; context: string; a
   const edges = useMemo(() => {
     const onPath = root && drawnRoot ? pathEdges(root, drawnRoot, selected) : new Set<string>();
     // a call edge is dashed (03 §6); the way down to the selection is thicker, whichever kind the edge is
-    return laid.edges.map((e) => ({ id: e.id, source: e.source, target: e.target, className: [e.kind === "call" && "call", onPath.has(e.id) && "on-path", dimmed?.has(e.target) && "searched-out"].filter(Boolean).join(" ") || undefined }));
+    return laid.edges.map((e) => ({ id: e.id, type: "motion", source: e.source, target: e.target, className: [e.kind === "call" && "call", onPath.has(e.id) && "on-path", dimmed?.has(e.target) && "searched-out"].filter(Boolean).join(" ") || undefined }));
   }, [laid, root, drawnRoot, selected, dimmed]);
 
   // A closed card that holds the selection or the cursor shows a dot (the cards read these two ids from the view store).
@@ -222,37 +231,93 @@ export function Canvas({ laid, context, at }: { laid: Layout; context: string; a
   // Adjusted during the render, not in an effect (React's way to update state from a changed prop: no frame drawn with the old cards).
   // Only a new layout puts the cards back in their rows; a click changes no card (the session draws the ring), so it cannot move a dragged one.
   const [drawn, setDrawn] = useState(laid);
+  // How the tree grows (growth.ts): a layout that comes because a card was opened or closed makes a plan, drawn over the final places. The first drawing, a refresh, a context or Focus (a new canvas) make none.
+  const openList = useSession((s) => (s.contexts[context] ? openOf(s.contexts[context]) : null));
+  const open = useMemo<ReadonlySet<string>>(() => (openList ? new Set(openList) : none), [openList]);
+  const rowsOf = (l: Layout) => l.nodes.map((p) => ({ id: p.id, x: p.x, y: p.y, parentId: p.parentId }));
+  const first = laid.nodes[0];
+  const drawing = `${context}|${first?.id ?? ""}`;
+  // Focus (or Explore) on a function or a class, drawn for the first time: its calls connect from it, now or when they arrive. The camera is not part of it: it fits the final places, as always.
+  const [intro] = useState(() => first !== undefined && introWanted({ kind: first.kind, role: first.role, seenBefore: drawnBefore.has(drawing), pageHasDrawn }));
+  useEffect(() => {
+    drawnBefore.add(drawing);
+    pageHasDrawn = true;
+  }, [drawing]);
+  const [watch, setWatch] = useState<Watch>(() => initialWatch(open, first?.id ?? "", intro, rowsOf(laid)));
+  const [running, setRunning] = useState<Running | null>(() => {
+    if (!intro || !first) return null;
+    const plan = planGrowth({ seen: [{ id: first.id, x: first.x, y: first.y }], rows: rowsOf(laid), opened: new Set([first.id]), closed: false, reduced: prefersReducedMotion(), pause: INTRO_PAUSE_MS });
+    return plan ? { plan, t0: performance.now() } : null;
+  });
   if (drawn !== laid) {
     setDrawn(laid);
-    setNodes(toFlow(laid));
+    const rows = rowsOf(laid);
+    const answered = new Set(laid.nodes.filter((p) => p.callsFooter?.state === "nothing" || p.callsFooter?.state === "failed").map((p) => p.id));
+    const seen = watchOpen(watch, new Set([...open, first.id]), rows, answered);
+    setWatch(seen.watch);
+    const now = performance.now();
+    const held = new Set(nodes.filter((n) => n.dragging).map((n) => n.id));
+    // where the cards are drawn now: their places, or on the way to them
+    const where = nodes.map((n) => {
+      const spot = running ? cardAt(running.plan, n.id, now - running.t0) : null;
+      return { id: n.id, x: spot?.x ?? n.position.x, y: spot?.y ?? n.position.y, opacity: spot?.opacity ?? 1, line: running && spot ? lineAt(running.plan, n.id, now - running.t0) : 1 };
+    });
+    const plan = planGrowth({ seen: where, rows, opened: seen.opened, closed: seen.closed, held, reduced: prefersReducedMotion() });
+    // a later layout that is nobody's opening (the calls' footers settling, a probe) leaves a plan that is running alone, as long as the cards it moves are still going to the same places
+    if (plan) setRunning({ plan, t0: now });
+    else if (running && !stillBound(running.plan, rows)) setRunning(null);
+    // a card being dragged stays where the person has it
+    setNodes(toFlow(laid).map((n) => (held.has(n.id) ? { ...n, position: nodes.find((o) => o.id === n.id)!.position, dragging: true } : n)));
   }
+  // the clock runs while a plan does; when it is over (or the page was hidden for a while: frames do not come) the cards are where their rows are
+  useEffect(() => {
+    if (!running) return;
+    let frame = 0;
+    const end = () => setRunning((r) => (r === running ? null : r));
+    const tick = () => {
+      const now = performance.now();
+      useClock.setState({ now });
+      if (now - running.t0 >= running.plan.total) end();
+      else frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    const late = setTimeout(end, running.plan.total + 150);
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(late);
+    };
+  }, [running]);
   return (
-    <ReactFlow
-      nodes={nodes}
-      edges={edges}
-      nodeTypes={nodeTypes}
-      onNodesChange={onNodesChange}
-      onNodeClick={onNodeClick}
-      onNodeDoubleClick={onNodeDoubleClick}
-      onlyRenderVisibleElements // a card or edge off screen is not in the page (03 §6.1)
-      elementsSelectable={false} // the session decides what is selected, not React Flow
-      zoomOnDoubleClick={false}
-      nodesConnectable={false}
-      fitView={saved === null}
-      fitViewOptions={FIT_OPTIONS}
-      defaultViewport={saved ?? undefined}
-      onInit={(rf) => reportViewport(context, rf.getViewport())}
-      onMoveEnd={(_, viewport) => rememberViewport(context, at, viewport)}
-      className="min-w-0 flex-1"
-      minZoom={0.02}
-      proOptions={{ hideAttribution: true }}
-    >
-      <Background />
-      <Controls showInteractive={false} />
-      {minimap && <MiniMap pannable zoomable nodeColor={(node) => (node.id === selected ? "var(--card-selected)" : node.id === cursor ? "var(--card-cursor)" : "var(--muted-foreground)")} />}
-      <CenterOn laid={laid} context={context} />
-      <OnScreenReport laid={laid} selected={selected} />
-      <ViewCommands laid={laid} />
-    </ReactFlow>
+    <GrowthContext.Provider value={running}>
+      <ReactFlow
+        nodes={nodes}
+        edges={edges}
+        nodeTypes={nodeTypes}
+        edgeTypes={edgeTypes}
+        onNodeDragStart={() => setRunning(null)} // a card in the person's hand is theirs: nothing else moves under it
+        onNodesChange={onNodesChange}
+        onNodeClick={onNodeClick}
+        onNodeDoubleClick={onNodeDoubleClick}
+        onlyRenderVisibleElements={running === null} // a card or edge off screen is not in the page (03 §6.1); while the tree grows every card is, so a card gliding in from off screen, or out of it, is seen
+        elementsSelectable={false} // the session decides what is selected, not React Flow
+        zoomOnDoubleClick={false}
+        nodesConnectable={false}
+        fitView={saved === null}
+        fitViewOptions={FIT_OPTIONS}
+        defaultViewport={saved ?? undefined}
+        onInit={(rf) => reportViewport(context, rf.getViewport())}
+        onMoveEnd={(_, viewport) => rememberViewport(context, at, viewport)}
+        className="min-w-0 flex-1"
+        minZoom={0.02}
+        proOptions={{ hideAttribution: true }}
+      >
+        <Background />
+        <Controls showInteractive={false} />
+        {minimap && <MiniMap pannable zoomable nodeColor={(node) => (node.id === selected ? "var(--card-selected)" : node.id === cursor ? "var(--card-cursor)" : "var(--muted-foreground)")} />}
+        <CenterOn laid={laid} context={context} />
+        <OnScreenReport laid={laid} selected={selected} />
+        <ViewCommands laid={laid} />
+      </ReactFlow>
+    </GrowthContext.Provider>
   );
 }
