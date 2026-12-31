@@ -11,7 +11,7 @@ import { addDoc } from "./addDoc";
 import type { DraftDocs } from "./draftDocs";
 import { dropsId } from "@vnoc/shared/idLine";
 import { SAVE_ANYWAY, afterLocate, answerForAlready, docLocate, firstStep, idQuestion, outcomeAfterApply, wholeRange, withDraft } from "@vnoc/host/saveDraft.ts";
-import type { Docs } from "./docs";
+import type { Docs } from "@vnoc/host/docs.ts";
 import type { CallTrees } from "./callTree";
 import { type AttentionRow, goToProblem } from "./attentionView";
 import type { Core } from "./core";

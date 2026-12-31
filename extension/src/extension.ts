@@ -8,10 +8,10 @@ import { CallTrees } from "./callTree";
 import { type AskToDropId, Commands, type Locate } from "./commands";
 import { CliSetup } from "./cliSetup";
 import { Core, watchFiles } from "./core";
-import { DraftCopy, type Notify, showNotification } from "./draftCopy";
+import { DraftCopy, type Notify } from "@vnoc/host/draftCopy.ts";
 import { DirtyFiles } from "./dirtyWatch";
 import { DRAFT_SCHEME, DraftDocs } from "./draftDocs";
-import { Docs } from "./docs";
+import { Docs } from "@vnoc/host/docs.ts";
 import { coreStopped, facts, helpAndFeedback, reportIssue } from "./help";
 import { LogTee } from "./report";
 import { CANVAS, DOCS, Surfaces } from "./surfaces";
@@ -19,7 +19,7 @@ import { callLookup } from "@vnoc/shared/calls.ts";
 import { slowdown } from "@vnoc/shared/slowdown.ts";
 import { createHandlers } from "@vnoc/host/relay.ts";
 import { SessionStore } from "@vnoc/host/session.ts";
-import type { Editor, Store } from "@vnoc/host/editor.ts";
+import type { Dialogs, Editor, Files, Show, Store } from "@vnoc/host/editor.ts";
 import { Tours, tourContext, vnocIsAbove } from "@vnoc/host/tours.ts";
 import { stoppable } from "@vnoc/shared/tourWriting.ts";
 import { type Level, TourActions } from "@vnoc/host/tourActions.ts";
@@ -166,17 +166,32 @@ export function activate(ctx: vscode.ExtensionContext) {
     },
   });
   const draftDocs = new DraftDocs();
+  const remembered: Store = { get: (key) => ctx.workspaceState.get(key), set: (key, value) => void ctx.workspaceState.update(key, value) };
+  const setKey: Editor["setKey"] = (key, value) => void vscode.commands.executeCommand("setContext", key, value);
+  const files: Files = {
+    text: async (file) => (await vscode.workspace.openTextDocument(vscode.Uri.file(file))).getText(),
+    dirty: () => dirty.paths,
+  };
+  const dialogs: Dialogs = {
+    say: async (level, text, buttons = []) => (level === "info" ? vscode.window.showInformationMessage : level === "warn" ? vscode.window.showWarningMessage : vscode.window.showErrorMessage)(text, ...buttons),
+    progress: (title, run) => Promise.resolve(vscode.window.withProgress(title === null ? { location: { viewId: "vnoc.structure" } } : { location: vscode.ProgressLocation.Notification, title }, run)),
+  };
+  const show: Show = {
+    file: async (file, how) => {
+      if (how?.beside) await vscode.window.showTextDocument(vscode.Uri.file(file), { viewColumn: vscode.ViewColumn.Beside });
+      else await vscode.commands.executeCommand("vscode.open", vscode.Uri.file(file));
+    },
+    url: async (url) => void (await vscode.env.openExternal(vscode.Uri.parse(url))),
+  };
   // the host's copy of the canvas's drafts: fed by the page, acted on only when the canvas is closed or at start (docs/17 E6, §7)
   const tabOf = (viewType: string) => vscode.window.tabGroups.all.flatMap((g) => g.tabs).some((t) => t.input instanceof vscode.TabInputWebview && t.input.viewType.endsWith(viewType));
-  const draftCopy = new DraftCopy(ctx.workspaceState, {
+  const draftCopy = new DraftCopy(remembered, dialogs, {
     save: (params) => commands.editSaveOf(params),
     reopen: (page) => void (page === "canvas" ? panels.showCanvas() : panels.showDocs()),
     pageOpen: (page) => (page === "canvas" ? panels.canvas !== undefined || tabOf(CANVAS) : panels.docs !== undefined || tabOf(DOCS)),
   });
   // the doc panel's pencil (§8): a doc the other page has a draft of is `busy`, and the host is the only one that can say so
   const editStart = (p: EditStartParams) => (draftCopy.busy(p.path, p.page) ? Promise.resolve({ busy: true as const }) : commands.editStartDocOf(p.path, p.saveFirst === true));
-  const remembered: Store = { get: (key) => ctx.workspaceState.get(key), set: (key, value) => void ctx.workspaceState.update(key, value) };
-  const setKey: Editor["setKey"] = (key, value) => void vscode.commands.executeCommand("setContext", key, value);
   const store = new SessionStore(remembered, setKey, () => c.tree, (call) => callLookup(callTrees.all())(call));
   // the tours: the host asks the core, holds the open tour with its place, and sets the tour context's selection from it (`tours.ts`)
   // the status bar item (design 04 §6): `▶ Tour 3/10` while a tour is open, and a click shows the canvas with the tour active
@@ -323,7 +338,7 @@ export function activate(ctx: vscode.ExtensionContext) {
     if (typeof id !== "string") throw new Error("Pick a tour first.");
     return id;
   };
-  const docs = new Docs(() => c.gitRoot, (name, data) => panels.emit(name, data));
+  const docs = new Docs(() => c.gitRoot, files, show, (name, data) => panels.emit(name, data));
   // the files with unsaved changes: the cards that show their code mark it (docs/17-edit-in-canvas.md step 9.1)
   const dirty = new DirtyFiles((paths) => panels.emit("dirtyFiles", { paths }));
   // **Ask for a Tour…** is a dialog of the canvas page: the host tells it where it was chosen, and the canvas comes up if it was not open
@@ -483,7 +498,9 @@ export function activate(ctx: vscode.ExtensionContext) {
     vscode.commands.registerCommand("vnoc.reportIssue", () => reportIssue(help)),
     vscode.commands.registerCommand("vnoc.help", () => helpAndFeedback(help)),
     watchFiles(c, (fsPath) => docs.changed(fsPath)),
-    docs.watchEditors(),
+    // typing in an editor tab updates the doc panel (a change on disk comes through the file watcher, which calls `changed` too)
+    vscode.workspace.onDidChangeTextDocument((e) => docs.changed(e.document.uri.fsPath)),
+    { dispose: () => docs.dispose() },
     dirty.watch(),
     vscode.workspace.registerTextDocumentContentProvider(DRAFT_SCHEME, draftDocs),
     // every change of the session goes to the open webviews, whole: the canvas, the docs tab and the STRUCTURE view each draw what they need of it
@@ -723,7 +740,7 @@ export function activate(ctx: vscode.ExtensionContext) {
     /** the request the doc panel's pencil makes, with the busy rule */
     editStartRequest: (params: EditStartParams) => editStart(params),
     /** how the copy shows its notifications; a test answers them. No argument: VS Code's own */
-    setDraftNotify: (notify?: Notify) => void (draftCopy.notify = notify ?? showNotification),
+    setDraftNotify: (notify?: Notify) => draftCopy.setNotify(notify),
     /** the check made when the extension starts, run now */
     draftsAtStart: () => draftCopy.atStart(),
     /** the files with unsaved changes the host holds now (what the `dirtyFiles` event carries) */

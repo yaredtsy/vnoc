@@ -1,20 +1,19 @@
-import * as vscode from "vscode";
-
-import { type Copy, DISCARD, PAGES, SAVE_ALL, type SaveAnswer, busyWith, closeButtons, closeNotice, countingDrafts, countsOnClose, emptyCopy, failedNotice, isEmptyCopy, readCopy, reopenButton, savedAs, settle, sourceOf, startButtons, startNotice, withPage } from "@vnoc/shared/drafts";
+import { type Copy, DISCARD, PAGES, SAVE_ALL, type SaveAnswer, busyWith, closeButtons, closeNotice, countingDrafts, countsOnClose, emptyCopy, failedNotice, isEmptyCopy, readCopy, reopenButton, savedAs, settle, sourceOf, startButtons, startNotice, withPage } from "@vnoc/shared/drafts.ts";
 import type { Draft, EditSaveParams, EditSaveResult, Page } from "@vnoc/shared/messages";
+
+import type { Dialogs, Store } from "./editor.ts";
 
 // The host's copy of the drafts of the pages (docs/17-edit-in-canvas.md E6, §7, §8, 9.5c, 9.6): the canvas and the docs tab each hold their drafts and feed this copy as they change. A webview
 // panel cannot be dirty and cannot veto its own close, so VS Code cannot ask before it closes one: the host acts on the copy only when a page is closed or at start, to ask. Everything it
 // decides is `shared/drafts.ts`.
 
-/** The key of the copy in `workspaceState`: a list per page, replaced as a whole each time. */
+/** The key of the copy in the project's store: a list per page, replaced as a whole each time. */
 export const DRAFTS_KEY = "vnoc.drafts";
 
 /** A notification with buttons: the button pressed, or `undefined` when it was dismissed. A parameter of the copy, so a test can answer it. */
 export type Notify = (message: string, ...buttons: string[]) => Promise<string | undefined>;
-export const showNotification: Notify = async (message, ...buttons) => vscode.window.showInformationMessage(message, ...buttons);
 
-/** What the copy needs of the rest of the extension. */
+/** What the copy needs of the rest of the window. */
 export interface DraftCopyDeps {
   /** Save on a draft: every row of §6, the question about an ID included */
   save(params: EditSaveParams): Promise<EditSaveResult>;
@@ -27,13 +26,22 @@ export interface DraftCopyDeps {
 export class DraftCopy {
   private held: Copy;
   /** how a notification is shown; a test replaces it */
-  notify: Notify = showNotification;
+  private notify: Notify;
+  private readonly store: Store;
+  private readonly show: Notify;
+  private readonly deps: DraftCopyDeps;
 
-  constructor(
-    private readonly memento: vscode.Memento,
-    private readonly deps: DraftCopyDeps,
-  ) {
-    this.held = readCopy(memento.get(DRAFTS_KEY));
+  constructor(store: Store, dialogs: Pick<Dialogs, "say">, deps: DraftCopyDeps) {
+    this.store = store;
+    this.show = (message, ...buttons) => dialogs.say("info", message, buttons);
+    this.notify = this.show;
+    this.deps = deps;
+    this.held = readCopy(store.get(DRAFTS_KEY));
+  }
+
+  /** For a test: how the notifications are shown from now on. No argument: the editor's own dialog. */
+  setNotify(notify?: Notify): void {
+    this.notify = notify ?? this.show;
   }
 
   /** One page's drafts. */
@@ -62,7 +70,7 @@ export class DraftCopy {
 
   private set(next: Copy): void {
     this.held = next;
-    void this.memento.update(DRAFTS_KEY, isEmptyCopy(next) ? undefined : next);
+    this.store.set(DRAFTS_KEY, isEmptyCopy(next) ? undefined : next);
   }
 
   /**
