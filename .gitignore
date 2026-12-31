@@ -13,3 +13,6 @@ tools/media/out/
 vnoc-cli-*
 tools/agent-trial/runs/
 tools/agent-trial/__pycache__/
+ide/dist/
+ide/.programs/
+ide/test/e2e/out/

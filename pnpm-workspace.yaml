@@ -3,3 +3,4 @@ packages:
   - webview
   - shared
   - host
+  - ide
