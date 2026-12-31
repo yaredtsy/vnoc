@@ -53,13 +53,23 @@ WebSocket before anything else does:
 | Check | Stops |
 |---|---|
 | it listens on `127.0.0.1` only | other computers |
-| `Host` is `127.0.0.1:<port>` or `localhost:<port>` | a site whose name was pointed at 127.0.0.1 (DNS rebinding) |
-| `Origin`, on a WebSocket and on each `POST`, is our own address. Absent is right only with the token | another site, or another local server on another port, that uses the browser's cookie |
-| the cookie, or the token in `Authorization: Bearer` | everything else on this computer that has no right |
+| `Host` is `127.0.0.1:<port>`. A page asked for as `localhost:<port>` is sent on to it | a site whose name was pointed at 127.0.0.1 (DNS rebinding) |
+| `Origin`, on a WebSocket and on each `POST`, is our own address. Absent is right only with the token | another site, or another local server on another port |
+| the key, or the token, on everything that answers with data or does something | everything else on this computer that has no right |
 
-**How the browser gets the cookie.** `/api/open` answers `http://127.0.0.1:4870/enter/<ticket>`. The ticket works once, for 60 seconds. That page sets
-the cookie (`HttpOnly`, `SameSite=Strict`, random, not the token) and goes to `/p/<id>/`. So the token is never in an address, in the history or
-on a screen.
+**What needs the key.** Data goes over two ways only: the WebSocket, and `/api/`. The HTML of the shell and of a frame, the scripts, the styles and
+the fonts are the same for every project and name none: they need no key. The project's name comes over the WebSocket.
+
+**The key is not a cookie.** A browser sends a cookie of `127.0.0.1` to every port of it, so any other local server that a person opens would be given
+ours. The key is in `localStorage`, which belongs to one port.
+
+**How the browser gets it.** `/api/open` answers `http://127.0.0.1:4870/enter/<ticket>`. The ticket works once, for 60 seconds. That page puts the key
+in `localStorage` and goes to `/p/<id>/`, in place of itself, so the ticket is not in the history. The key is random, made when the server starts, and
+is not the token. Neither is ever in an address, on a screen or in the log.
+
+**The first message on the WebSocket is the key.** Until it was right, nothing is read, no core starts, and the tab that has the project keeps it. A
+wrong one, or none within 5 s, closes the line with a code, and the shell says "Run `vnoc ui` in your project to open this page." It connects again by
+itself when the key in `localStorage` changes, so a tab that was left open comes back.
 
 **The pages can reach nothing.** Their policy is VS Code's own today (`surfaces.ts`): `default-src 'none'`, scripts by nonce, styles, fonts and
 images from us. With no `connect-src`, a page cannot open a connection. Only the shell holds the WebSocket. An HTML doc runs in its sandboxed
@@ -103,7 +113,10 @@ drivers skip, a folder that appears) go to `host/` in S2, so that there is one l
 
 | Way | Shape | What |
 |---|---|---|
+| shell → server | `{ key, frames }` | the first message (§3), with the pages the shell has open, so that a docs page that comes back is told what to show |
+| server → shell | `{ project }` | the key was right: the project's name. The shell makes its frames now |
 | shell → server | `{ page, message }` | what a page posted, as it was |
+| shell → server | `{ front }` `{ closed }` | whether the browser's tab is in front; a page's frame is gone |
 | server → shell | `{ to, message }` | an answer to one page, or an event to all |
 | server → shell | `{ ask, kind, … }` | say, confirm, pick, input |
 | shell → server | `{ answer, value }` | what the person did. The tab closed: `undefined`, as a dialog that was dismissed |

@@ -47,15 +47,22 @@ note and an HTML doc are read, and a tour plays from its cover to its end. Playw
 
 ## S4. Many projects, one port, safe
 
-03 §1 to §4 whole: the home folder, the background server, attaching, tickets, the list at `/`, taking over, stopping. In Rust: `vnoc root`, and the sentence for `vnoc ui`.
+03 §1 to §4 whole, in two parts.
+
+**S4a, one server for many projects, and who may connect.** The home folder, the projects, a core and a window for each, tickets, the key, the token, the
+log in its file. The first `vnoc ui` is the server and runs until Ctrl+C. The next one, in another folder, asks it to open that folder, and ends.
+
+**S4b, in the background.** Starting and stopping by itself, another version, the list at `/`, *Use Here*, trust, what is not used stops. In Rust:
+`vnoc root`, and the sentence for `vnoc ui`.
 
 **Done when** a test does each row: two projects at once; two `vnoc ui` at the same moment, one server; a port that is taken; a `server.json` left by a crash; a
-server of an older version; a wrong `Host`, a wrong `Origin`, no cookie, a ticket used twice; a folder that is gone; a core that was killed; `stop` leaves no
+server of an older version; a wrong `Host`, a wrong `Origin`, no key, a ticket used twice; a folder that is gone; a core that was killed; `stop` leaves no
 process. And the guard has been read by a second session that did not write it (`/security-review`).
 
 ## S5. Menus and dialogs
 
-The rest of `host/commands/`, `host/attention.ts`, `shared/when.ts`. The shell gets the menu, the messages, the pick, the input, Needs Attention, the foot, and dividers that move. *Add Doc*, *Ask for a
+The rest of `host/commands/`, `host/attention.ts`, `shared/when.ts`. The shell gets the menu, the messages, the pick, the input, Needs Attention, the foot, and dividers that move.
+The canvas keeps its pan and zoom when its page is loaded again, in VS Code too. *Add Doc*, *Ask for a
 Tour*, *Pin*, *Relink*, *Write ID*, *Remove* and *Restore* work.
 
 **Done when** the window suite passes, unchanged, and in the browser every entry of the node, call, tour and empty-space menus does what its name says. A test lists the
