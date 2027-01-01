@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import * as path from "node:path";
 import { type TestContext, test } from "node:test";
 
-import { CHANGE_DEBOUNCE_MS, watchGlob, watchRules } from "./watchRules.ts";
+import { CHANGE_DEBOUNCE_MS, isWatched, watchGlob, watchRules } from "./watchRules.ts";
 
 const root = path.join(path.sep, "work", "project");
 const at = (...parts: string[]) => path.join(root, ...parts);
@@ -18,6 +18,31 @@ function watched(t: TestContext) {
 test("the glob: the extensions the core reads, and the files that change what is in scope", () => {
   assert.equal(watchGlob([]), "**/{.gitignore,.vnoc-id,.vnoc/**}");
   assert.equal(watchGlob([".py", ".rs"]), "**/{*.py,*.rs,.gitignore,.vnoc-id,.vnoc/**}");
+});
+
+// `watchGlob` read as VS Code reads it, for the three forms it has: `**/` is any folders, `*x` is a name that ends in x (one with a dot in front too), and
+// `x/**` is x and all below it.
+function globMatches(glob: string, file: string): boolean {
+  const forms = /^\*\*\/\{(.*)\}$/.exec(glob)![1].split(",");
+  const literal = (text: string) => text.replace(/[.+?^${}()|[\]\\]/g, "\\$&");
+  const source = forms.map((form) => (form.endsWith("/**") ? `${literal(form.slice(0, -3))}(?:/.*)?` : form.split("*").map(literal).join("[^/]*")));
+  return new RegExp(`(?:^|/)(?:${source.join("|")})$`).test(file.replaceAll("\\", "/"));
+}
+
+const PATHS = [
+  "a.py", "pkg/a.py", ".hidden.py", "pkg/.venv/a.py", ".git/hooks/a.py", "a.pyc", "a.PY", "a.py.bak", "a.rs", "a.d.ts", "a.ts", "x.tsx", "py", "pkg/.py",
+  ".gitignore", "pkg/.gitignore", ".gitignore.bak", "my.gitignore", ".vnoc-id", "pkg/.vnoc-id", "a.vnoc-id", ".vnoc", ".vnoc/nodes/n/note.md", "pkg/.vnoc/x",
+  ".vnocx/a", "x.vnoc/a", ".vnoc-old/a.md", "README.md", "pkg", "Makefile",
+];
+
+test("isWatched says what the glob says, for the same paths", () => {
+  for (const extensions of [[], [".py"], [".py", ".d.ts", ".rs"]]) {
+    const glob = watchGlob(extensions);
+    for (const file of PATHS.flatMap((p) => [p, `/work/project/${p}`, `C:\\work\\${p.replaceAll("/", "\\")}`])) {
+      assert.equal(isWatched(file, extensions), globMatches(glob, file), `${file} with ${glob}`);
+    }
+  }
+  assert.ok(isWatched("/work/project/a.py", [".py"]) && !isWatched("/work/project/README.md", [".py"]), "the two do not merely agree on no");
 });
 
 test("a file is told at once, and reported once after a burst has been quiet for 200 ms", (t) => {
