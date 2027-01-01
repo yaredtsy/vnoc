@@ -24,7 +24,7 @@ main() {
   REPO="yaredtsy/vnoc"
   BASE="${VNOC_BASE_URL:-https://github.com/$REPO/releases/download}"
   BASE="${BASE%/}"
-  TARGETS="darwin-arm64, darwin-x64, linux-x64, win32-x64"
+  TARGETS="darwin-arm64, darwin-x64, linux-x64, linux-arm64, win32-x64"
 
   say() { printf '%s\n' "$*"; }
   fail() {
@@ -55,6 +55,7 @@ main() {
       if [ "$(sysctl -n sysctl.proc_translated 2>/dev/null || true)" = "1" ]; then target=darwin-arm64; else target=darwin-x64; fi
       ;;
     "Linux x86_64") target=linux-x64 ;;
+    "Linux aarch64" | "Linux arm64") target=linux-arm64 ;;
     *) fail "no vnoc build for $os $arch; the releases have $TARGETS" ;;
   esac
 

@@ -2,7 +2,7 @@
 //   vnoc-<target>.vsix                  the extension, with vnoc and every driver inside
 //   vnoc-cli-<target>.tar.gz            (win32-x64: .zip) the same programs, flat, with LICENSE and THIRD_PARTY_NOTICES.md: what scripts/install.sh unpacks
 // The drivers are the folders of drivers/ (scripts/drivers.mjs): no language is named here.
-// Usage: node scripts/package.mjs [--target darwin-arm64|darwin-x64|linux-x64|win32-x64] [--pre-release]
+// Usage: node scripts/package.mjs [--target darwin-arm64|darwin-x64|linux-x64|linux-arm64|win32-x64] [--pre-release]
 import { execFileSync } from "node:child_process";
 import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -19,6 +19,7 @@ const triples = {
   "darwin-arm64": "aarch64-apple-darwin",
   "darwin-x64": "x86_64-apple-darwin",
   "linux-x64": "x86_64-unknown-linux-gnu",
+  "linux-arm64": "aarch64-unknown-linux-gnu",
   "win32-x64": "x86_64-pc-windows-msvc",
 };
 const triple = triples[target];

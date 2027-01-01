@@ -1,4 +1,4 @@
-# The four VSIX files, and beside each the command-line archive (vnoc-cli-<target>), one runner each (docs/19-ci-cd.md §4). Called only: by ci.yml on main, by publish.yml on a tag.
+# The five VSIX files, and beside each the command-line archive (vnoc-cli-<target>), one runner each (docs/19-ci-cd.md §4). Called only: by ci.yml on main, by publish.yml on a tag.
 # No `concurrency:` here: called from one release, it would compute the caller's group and block itself (docs/18 §3.1).
 name: package
 on:
@@ -19,6 +19,7 @@ jobs:
           - { target: darwin-arm64, os: macos-latest }
           - { target: darwin-x64, os: macos-latest, cross: x86_64-apple-darwin } # cross-built: packaged, not tested (doc 13 §5)
           - { target: linux-x64, os: ubuntu-22.04 } # the older glibc (doc 13 §5)
+          - { target: linux-arm64, os: ubuntu-22.04-arm } # built on ARM itself, same glibc
           - { target: win32-x64, os: windows-latest }
     defaults: { run: { shell: bash } }
     steps:
