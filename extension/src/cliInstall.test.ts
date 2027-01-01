@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { addToPath, cliDir, cliInstalled, type Facts, inExtensionFolder, isVnocBinary, linkPath, onPath, parseWrapper, type Place, planInstall, planMove, planUninstall, removeFromPath, wrapperText } from "./cliInstall.ts";
+import { addToPath, cliDir, cliInstalled, type Facts, inExtensionFolder, isVnocBinary, linkPath, onPath, parseWrapper, type Place, planInstall, planMove, planUninstall, removeFromPath, windowsProgram, wrapperText } from "./cliInstall.ts";
 
 // *Install `vnoc` Command in PATH*: the pure part, on each platform, for each state of the place the command goes and each mode (07 §3).
 
@@ -229,4 +229,10 @@ test("the wrapper is one line that runs the program and passes the arguments on,
   assert.equal(parseWrapper(text.replace(/\r/g, "")), "C:\\Users\\ann\\ext\\bin\\vnoc.exe");
   assert.equal(parseWrapper("@echo off\r\npython %*\r\n"), undefined);
   assert.equal(parseWrapper(""), undefined);
+});
+
+test("Windows' programs are named by their full paths, under `C:\\Windows` when `SystemRoot` does not name a folder", () => {
+  assert.equal(windowsProgram("reg", "D:\\WinNT"), "D:\\WinNT\\System32\\reg.exe");
+  assert.equal(windowsProgram("powershell", "D:\\WinNT"), "D:\\WinNT\\System32\\WindowsPowerShell\\v1.0\\powershell.exe");
+  for (const root of [undefined, "", "Windows", ".\\Windows", "C:Windows", "\\Windows"]) assert.equal(windowsProgram("reg", root), "C:\\Windows\\System32\\reg.exe", String(root));
 });

@@ -82,6 +82,13 @@ export function linkPath(f: Pick<Facts, "platform" | "home" | "env">): { link: s
   return { dir: where.dir, link: pathOf(f).join(where.dir, isWindows(f) ? "vnoc.cmd" : "vnoc") };
 }
 
+/** A program of Windows by its full path: a bare name is looked for in other folders too. `systemRoot` is `%SystemRoot%`; without one that starts at a drive it is `C:\\Windows`. */
+export function windowsProgram(name: "reg" | "powershell", systemRoot: string | undefined): string {
+  const root = systemRoot && /^[a-z]:[\\/]/i.test(systemRoot) ? systemRoot : "C:\\Windows";
+  const file = name === "reg" ? ["reg.exe"] : ["WindowsPowerShell", "v1.0", "powershell.exe"];
+  return nodePath.win32.join(root, "System32", ...file);
+}
+
 /** What `vnoc.cmd` holds: it runs the program and hands every argument over. */
 export const wrapperText = (binary: string): string => `@"${binary}" %*\r\n`;
 
