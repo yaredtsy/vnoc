@@ -14,7 +14,7 @@ import { MENU } from "../../server/notYet.ts";
 
 // The menus, the messages and questions, Needs Attention, the foot and the dividers in a real browser: every entry the browser draws is chosen once, and
 // what it did is looked at, on the disk where it writes. A picture for each part is in `out/menus/`. It needs what `ui.test.ts` needs, and waits for
-// things, never for a time. There is no watcher yet (S6): after a file is changed by hand, *Refresh Structure* is chosen.
+// things, never for a time. After a file is changed by hand, *Refresh Structure* is chosen here: what the watcher does alone is `files.test.ts`.
 
 declare const document: {
   querySelectorAll(selector: string): Iterable<{ style: { transform: string } }>;
@@ -637,7 +637,7 @@ test("*Show Tours* and *Ask for a Tour…*", async () => {
   first = tour(TOUR, [["app.py::uses", "It takes a number and hands it on."], ["app.py::helper", "The helper keeps it."], ["lib.py::inc", "And inc comes from lib."]]);
   // made now too: the core lists it when it is started again by the trust below, and it is the one to *Pin* later
   second = tour(SECOND, [["app.py::helper", "It gives back what it is given."]]);
-  // a tour that somebody else wrote is counted on the rows when the structure changes: there is no watcher yet (S6)
+  // a tour that somebody else wrote is counted on the rows when the structure changes
   write(`${app()}\r\n\r\ndef extra():\r\n    return 2\r\n`);
   await refresh();
   await row("function", "extra").waitFor();
@@ -747,7 +747,6 @@ test("*Write IDs for Its Stops*, *Commit and Pin…*, *Pin* and *Delete*", async
   await message("This is not in the browser yet.").waitFor();
   await picture("18-ids-written");
   await closeMessages();
-  // there is no watcher yet (S6)
   await refresh();
 
   const commits = () => git("rev-list", "--count", "HEAD").trim();
