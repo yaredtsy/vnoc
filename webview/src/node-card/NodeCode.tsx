@@ -58,12 +58,14 @@ export function NodeCode({ node }: { node: Placed }) {
     };
   }, [node.id, node.key, node.path, node.range, dirty, hasDraft, written]); // a new range (the code above moved, or the index changed) reads the code again, and so does a write, a save or a revert of the file, and a Discard
   // the card is as wide and its code view as tall as the code it read (not as the draft types: the size would follow each keystroke; a draft that grows scrolls inside the view)
-  const read = state && "text" in state ? dedent(state.text, state.prefix) : undefined;
+  // A card with a draft reads nothing: one that is drawn with its draft already is as large as the text the draft started from.
+  const read = state && "text" in state ? dedent(state.text, state.prefix) : draft ? dedent(draft.base, draft.prefix) : undefined;
   const first = node.line ?? 1;
   useEffect(() => {
     if (read !== undefined) setCodeSize(node.id, { columns: codeColumns(read, first), lines: read.split("\n").length });
   }, [node.id, read, first]);
-  useEffect(() => () => setCodeSize(node.id, null), [node.id]);
+  // **The size stays when the card goes.** A card off screen is taken out of the page; were its size forgotten then, it would be as tall as the tallest, which moves the
+  // cards, which brings it or another back, which reads and is small again: the canvas jumped for as long as it was left so.
   useEffect(() => () => setBaseline(node.id, null), [node.id]); // a card that hides its code (or leaves the page) has no baseline to start a draft from
   useEffect(() => {
     fileStateChanged(node.id, dirty); // a "written, not saved" line has nothing left to wait for once the file is saved or reverted
