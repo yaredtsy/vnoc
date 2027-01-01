@@ -41,9 +41,31 @@ fs.renameSync(${JSON.stringify(said)} + ".part", ${JSON.stringify(said)});
   await assert.rejects(startProgram(path.join(folder, "no-such-program"), [], process.env));
 });
 
+test("a program that ends with an error at once could not be started; one that goes on, or ends well, was", async (t) => {
+  const folder = temporary(t);
+  const script = (name: string, body: string) => put(path.join(folder, name), body);
+  const run = (file: string, failsMs: number) => startProgram(process.execPath, [file], process.env, failsMs);
+  await assert.rejects(run(script("fails.mjs", "process.exit(3);"), 10_000), /^Error: it ended with exit code 3$/);
+  if (process.platform !== "win32") await assert.rejects(run(script("killed.mjs", 'process.kill(process.pid, "SIGKILL");'), 10_000), /^Error: it was ended by SIGKILL$/);
+  await run(script("ends.mjs", ""), 10_000);
+  // still running when the time is over; it ends by itself soon after
+  const before = Date.now();
+  await run(script("goes-on.mjs", "setTimeout(() => process.exit(1), 1500);"), 200);
+  assert.ok(Date.now() - before < 1400, "the end of the program was not waited for");
+});
+
+test("an editor that fails at once is not the one used last", { skip: process.platform === "win32" }, async (t) => {
+  const tmp = temporary(t);
+  const home = openHome(path.join(tmp, "home"), () => {});
+  const program = put(path.join(tmp, "bin", "code"), "#!/bin/sh\nexit 1\n");
+  const openIn = createOpenIn(home, { env: {}, platform: process.platform, applications: "" });
+  await assert.rejects(openIn.open({ id: "vscode", name: "VS Code", program }, tmp, undefined, 1), /exit code 1/);
+  assert.equal(openIn.last(), undefined);
+});
+
 test("each editor is given the folder, and the file at its line", () => {
   const args = (id: string, file?: string) => EDITORS.find((kind) => kind.id === id)!.args("/p", file, 7);
-  for (const id of ["vscode", "cursor", "windsurf"]) assert.deepEqual(args(id, "/p/a.py"), ["/p", "--goto", "/p/a.py:7"]);
+  for (const id of ["vscode", "cursor"]) assert.deepEqual(args(id, "/p/a.py"), ["/p", "--goto", "/p/a.py:7"]);
   for (const id of ["zed", "sublime"]) assert.deepEqual(args(id, "/p/a.py"), ["/p", "/p/a.py:7"]);
   assert.deepEqual(args("idea", "/p/a.py"), ["/p", "--line", "7", "/p/a.py"]);
   for (const kind of EDITORS) assert.deepEqual(args(kind.id), ["/p"]);
@@ -57,9 +79,9 @@ test("the editors that are on the PATH or among the applications, and never a pr
   const code = put(path.join(bin, "code"));
   put(path.join(bin, "subl"), "", 0o644);
   put(path.join(project, "node_modules", ".bin", "cursor"));
-  put(path.join(project, "own", "windsurf"));
+  put(path.join(project, "own", "zed"));
   // one that leads into the project
-  fs.symlinkSync(path.join(project, "own", "windsurf"), path.join(bin, "windsurf"));
+  fs.symlinkSync(path.join(project, "own", "zed"), path.join(bin, "zed"));
   const zed = put(path.join(applications, "Zed.app", "Contents", "MacOS", "cli"));
   put(path.join(applications, "Visual Studio Code.app", "Contents", "Resources", "app", "bin", "code"));
   const places: Places = { env: { PATH: ["node_modules/.bin", path.join(project, "node_modules", ".bin"), bin].join(":") }, platform: "darwin", applications };
@@ -77,7 +99,7 @@ test("on Windows an editor is its `.exe`: never the `.cmd` that is on the PATH",
   put(path.join(tmp, "cursor", "resources", "app", "bin", "cursor.cmd"));
   const cursor = put(path.join(tmp, "cursor", "Cursor.exe"));
   // a `.cmd` with no `.exe` of ours
-  put(path.join(tmp, "other", "windsurf.cmd"));
+  put(path.join(tmp, "other", "zed.cmd"));
   const subl = put(path.join(tmp, "ProgramFiles", "Sublime Text", "subl.exe"));
   const folders = [path.join(tmp, "Microsoft VS Code", "bin"), path.join(tmp, "cursor", "resources", "app", "bin"), path.join(tmp, "other")];
   // `;` parts them there; with one folder each nothing here depends on the system's own

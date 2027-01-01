@@ -31,7 +31,6 @@ const suffix: Kind["args"] = (folder, file, line) => (file === undefined ? [fold
 export const EDITORS: readonly Kind[] = [
   { id: "vscode", name: "VS Code", commands: ["code"], mac: ["Visual Studio Code.app/Contents/Resources/app/bin/code"], exe: "Code.exe", windows: ["Microsoft VS Code"], args: goto },
   { id: "cursor", name: "Cursor", commands: ["cursor"], mac: ["Cursor.app/Contents/Resources/app/bin/cursor"], exe: "Cursor.exe", windows: ["cursor"], args: goto },
-  { id: "windsurf", name: "Windsurf", commands: ["windsurf"], mac: ["Windsurf.app/Contents/Resources/app/bin/windsurf"], exe: "Windsurf.exe", windows: ["Windsurf"], args: goto },
   { id: "zed", name: "Zed", commands: ["zed", "zeditor"], mac: ["Zed.app/Contents/MacOS/cli"], exe: "Zed.exe", windows: ["Zed"], args: suffix },
   { id: "sublime", name: "Sublime Text", commands: ["subl"], mac: ["Sublime Text.app/Contents/SharedSupport/bin/subl"], exe: "subl.exe", windows: ["Sublime Text"], args: suffix },
   {
@@ -111,19 +110,28 @@ export async function findEditors(folder: string, places: Places = here): Promis
   return found;
 }
 
+/** How long a program has to end with an error and be one that could not be started. One that still runs after it, or ended with none, was started. */
+export const FAILS_MS = 3000;
+
 /**
  * Starts a program with these arguments, without a shell. It goes on when the server stops, and has nothing of ours: no pipe, no folder, and none of what says that
- * a program runs inside VS Code, which would make VS Code's own run as Node.
+ * a program runs inside VS Code, which would make VS Code's own run as Node. Resolves when it was started, which takes `failsMs` for one that goes on; only the
+ * message to the person waits for that. Rejects when it could not be started, or ended with an error before then.
  */
-export function startProgram(program: string, args: string[], env: NodeJS.ProcessEnv): Promise<void> {
+export function startProgram(program: string, args: string[], env: NodeJS.ProcessEnv, failsMs = FAILS_MS): Promise<void> {
   const clean = Object.fromEntries(Object.entries(env).filter(([name]) => !/^(ELECTRON_RUN_AS_NODE$|VSCODE_)/i.test(name)));
   return new Promise((resolve, reject) => {
     const child = spawn(program, args, { shell: false, detached: true, stdio: "ignore", env: clean, cwd: os.homedir() });
-    child.once("error", reject);
-    child.once("spawn", () => {
+    let timer: NodeJS.Timeout | undefined;
+    const settle = (error?: Error) => {
+      clearTimeout(timer);
       child.unref();
-      resolve();
-    });
+      if (error) reject(error);
+      else resolve();
+    };
+    child.once("error", settle);
+    child.once("exit", (code, signal) => settle(code === 0 ? undefined : new Error(code === null ? `it was ended by ${signal}` : `it ended with exit code ${code}`)));
+    child.once("spawn", () => (timer = setTimeout(() => settle(), failsMs)));
   });
 }
 
