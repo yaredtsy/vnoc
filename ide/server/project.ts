@@ -99,7 +99,7 @@ export function createProject({ folder, store, link, trust, trusted, log, logTex
     void dialogs.say("error", unwatched.words);
   };
 
-  /** The file that the code editor shows may be other now: it reads it again. For what no watcher says. */
+  /** The file that the code editor shows may be other now: it reads it again. */
   const codeChanged = () => {
     if (drawn) pages.toCode("codeChanged", { path: drawn.path });
   };
@@ -139,7 +139,12 @@ export function createProject({ folder, store, link, trust, trusted, log, logTex
     };
     const files = watch({
       folder,
-      touched: (file) => vnoc.docs.changed(file),
+      touched: (file) => {
+        vnoc.docs.changed(file);
+        // The code editor hears of a write at once, each time: its wait for the index starts over, so a read that still waits from the write before never takes the
+        // new file by the old lines, which would lose the cursor and the scroll. The other pages are told with `written`, below.
+        if (drawn && file === path.join(folder, drawn.path)) codeChanged();
+      },
       // a core that stays down reads the folder when it is started again
       report: (paths) => {
         void vnoc.core

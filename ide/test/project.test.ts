@@ -531,13 +531,18 @@ test("the code editor: opened by what asks for code, not by a click; a click is 
   assert.deepEqual(said("codeChanged"), [], "no page was given that file");
   watchers[0].options.report([path.join(folder, "app.py")]);
   await until("the write", () => said("codeChanged").length === 1);
+  // the code editor hears of it again at each write itself, not only after the core was told: its wait starts over
+  watchers[0].options.touched!(path.join(folder, "other.py"));
+  assert.equal(said("codeChanged").length, 1, "another file");
+  watchers[0].options.touched!(path.join(folder, "app.py"));
+  assert.equal(said("codeChanged").length, 2, "at once");
   first.line.receive({ codeFront: true });
-  assert.deepEqual(said("codeChanged"), [{ path: "app.py" }, { path: "app.py" }]);
+  assert.deepEqual(said("codeChanged"), [{ path: "app.py" }, { path: "app.py" }, { path: "app.py" }]);
 
   first.line.receive({ closed: "code" });
   await first.ask("sidebar", "rowClick", { context: "main", id: A });
   first.line.receive({ codeFront: true });
-  assert.deepEqual([opened().length, said("showCode").length, said("codeChanged").length], [2, 3, 2], "closed, it is told nothing");
+  assert.deepEqual([opened().length, said("showCode").length, said("codeChanged").length], [2, 3, 3], "closed, it is told nothing");
 });
 
 test("*Open in …*: looked for with the code editor; only the shell starts one, on a file of the project", { skip: process.platform === "win32" }, async (t) => {
