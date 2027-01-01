@@ -23,8 +23,8 @@ export interface Deps {
   /** the "Add doc" flow for a node; resolves to whether a doc was added */
   addDoc(key: string): Promise<boolean>;
   docs: RelayDocs;
-  /** a definition's text and its baseline, from VS Code's document; `saveFirst` saves a document with unsaved changes first */
-  code(path: string, range: Range, saveFirst: boolean): Promise<CodeResult>;
+  /** a definition's text and its baseline, from VS Code's document (`range: null`: the whole file); `saveFirst` saves a document with unsaved changes first */
+  code(path: string, range: Range | null, saveFirst: boolean): Promise<CodeResult>;
   /** The doc panel's pencil: the baseline of the whole file, that the file has unsaved changes, or that the other page has the doc */
   editStart(params: EditStartParams): Promise<EditStartResult>;
   /** Save on a draft: checks the document against what the draft started from, writes it re-indented into the range */

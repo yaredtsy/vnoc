@@ -212,6 +212,15 @@ test("the code of a card: the range's text, its version, what is before it on th
   assert.deepEqual(await w.vnoc.handlers.code({ path: "app.py", range: { start: { line: 0, character: 4 }, end: { line: 0, character: 5 } } }), { text: "1", version: 2, prefix: "a = ", eol: "\n", dirty: false });
 });
 
+test("the code of a whole file: all of it; one that is gone or not text says so in a sentence", async (t) => {
+  const w = open(t);
+  w.documents.set(APP, { content: SOURCE, version: 7, dirty: false });
+  assert.deepEqual(await w.vnoc.handlers.code({ path: "app.py", range: null }), { text: SOURCE, version: 7, prefix: "", eol: "\r\n", dirty: false });
+  w.documents.set(APP, { content: "a\0b", version: 1, dirty: false });
+  await assert.rejects(w.vnoc.handlers.code({ path: "app.py", range: null }), { message: "app.py is not a text file." });
+  await assert.rejects(w.vnoc.handlers.code({ path: "../outside", range: null }), /outside the opened folder/);
+});
+
 test("the code of a card with `saveFirst`: a dirty file is saved first, and one that cannot be saved says so", async (t) => {
   const w = open(t);
   w.documents.set(APP, { content: SOURCE, version: 7, dirty: true });

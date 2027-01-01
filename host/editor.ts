@@ -36,7 +36,8 @@ export interface Files {
   text(path: string): Promise<string>;
   /** the files with unsaved changes. Always [] where there is no editor */
   dirty(): string[];
-  open(path: string): Promise<Doc>;
+  /** `atMost`: a file of more bytes is refused (`EFBIG`), where the side can tell before it reads it */
+  open(path: string, atMost?: number): Promise<Doc>;
   exists(path: string): Promise<boolean>;
   kind(path: string): Promise<"file" | "folder" | undefined>;
   /** all of them, or none. Nothing is written over */

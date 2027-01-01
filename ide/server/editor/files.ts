@@ -66,7 +66,12 @@ export function createFiles(roots: () => Promise<string[]>, vnocFolder: () => Pr
     if (!(await roots()).some((root) => real === root || real.startsWith(root + path.sep))) throw new Error(`${file} leads outside the project`);
     return real;
   }
-  const open = async (file: string): Promise<Doc> => ({ ...textDoc(await fs.readFile(await inside(file), "utf8")), uri: pathToFileURL(file).href });
+  const open = async (file: string, atMost?: number): Promise<Doc> => {
+    const real = await inside(file);
+    // asked before it is read: a file of any size may be there
+    if (atMost !== undefined && (await fs.stat(real)).size > atMost) throw Object.assign(new Error(`${file} has more than ${atMost} bytes`), { code: "EFBIG" });
+    return { ...textDoc(await fs.readFile(real, "utf8")), uri: pathToFileURL(file).href };
+  };
 
   /** One move of `move`: both ends in V-NOC's folder, and nothing written over. */
   async function rename(vnoc: string, from: string, to: string): Promise<[from: string, to: string]> {

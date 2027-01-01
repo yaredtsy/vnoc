@@ -340,8 +340,10 @@ export interface Requests {
   /**
    * A card's code and its baseline (see `CodeResult`), from VS Code's document (so unsaved edits show). `saveFirst` saves a document with unsaved changes first (the card's **Save** in
    * "Save `<file>` to edit here"): the range is the one the card sent, which is stale until the index has read the save, so the card waits for it before it trusts the answer.
+   *
+   * `range: null` is the whole file, for the code editor of the browser: it is refused when the file is gone, is not text, or has more than 5 MB.
    */
-  code: { params: { path: string; range: Range; saveFirst?: boolean }; result: CodeResult };
+  code: { params: { path: string; range: Range | null; saveFirst?: boolean }; result: CodeResult };
   /**
    * The doc panel's pencil (§8): the host opens the doc. Dirty (and no `saveFirst`): `{ dirty: true }`, nothing else; the other page has a draft of it: `{ busy: true }`. Otherwise
    * the baseline of the whole file. `saveFirst` saves a dirty document first ("Save and Edit"); there is no range to wait for, so it answers at once. A function's code has no such
@@ -484,6 +486,16 @@ export interface Events {
   callTreeDropped: { key: string };
   /** the core was restarted: every call tree the host held is gone, and so must be the page's (revisions before and after cannot be compared) */
   callTreesReset: Record<string, never>;
+  /**
+   * The code editor of the browser shows this file at this place (docs/38-standalone/04-the-shell.md §5), whatever is selected: it does not change the selection. `path`: below the
+   * opened folder; `range`: a place in the file, `null` for none (a whole file)
+   */
+  showCode: { path: string; range: Range | null };
+  /**
+   * This file, which the code editor may show, was written to on disk: it reads it again. The index says nothing of a change that moves no function, so this is the
+   * only word of one
+   */
+  codeChanged: { path: string };
   /** the docs tab beside an editor is already open: show this node and stay on it (pinned); `path`: and show this doc of it (a search pick) */
   showNode: { id: string; path?: string };
   /** the set of files with unsaved changes changed: `paths` are all of them, relative to the opened folder, sorted (the whole set, as the session is: nothing to get out of step). A card marks its code while its file is in it */
@@ -514,6 +526,7 @@ export type Notes =
   | { type: "draftsDrawn"; count: number; label: string } // the bar's "N unsaved drafts" chip changed (`count` 0, `label` "": no chip): the extension's test suite uses it
   | { type: "warned"; level: "none" | "warning" | "error"; text: string } // the bar's ⚠ changed: the extension's test suite uses it
   | { type: "sidebarRendered"; context: string; rows: number; selected: string | null; inView: boolean; drawn: boolean; height: number } // one panel of the STRUCTURE view drew (`context`: whose panel): how many rows, which one is selected (the active context's, or null), whether the list is scrolled to it (`inView`: read from the element), whether its row is in the page (`drawn`: the virtualizer put it there; a different fact), and how high the list is in px (0: the view is hidden or not laid out, and nothing can be in view). The extension's test suite uses it
+  | { type: "codeDrawn"; node: string | null; path: string; firstLine: number; line: number } // the code editor of the browser shows this (`node`: the node's id, null for a file that has no node; `path`: below the opened folder; `firstLine`: the file line its first line is, from 1; `line`: the file line of the cursor): *Open in …* starts at it
   | { type: "codeShown"; key: string; dirty: boolean; text: string } // a card drew the code it read (`key`: the card's id; `text`: as Monaco shows it, the first line's indent taken off the others; `dirty`: whether the card showed its "unsaved in editor" mark when it drew): the extension's test suite uses it
   | { type: "editState"; key: string; state: "closed" | "reading" | "editing" | "saving" | "conflict" | "gone"; elsewhere: boolean; mark: string | null } // a card's code is in this state (`key`: the card's id; posted when it shows its code and whenever the state or `elsewhere` changes; `elsewhere`: the card says "Being edited in another card", or the doc panel "Already being edited in the canvas"; `mark`: which line is above the code, `saveFirst`, `saving`, `elsewhere`, `state`, `notice`, `refusal`, `busy`, or null): the extension's test suite uses it
   | { type: "htmlDocState"; key: string; state: "ready" } // an HTML doc's page (`key`: the doc's path) loaded in its frame and the viewer's runtime inside it said so (`ready`), each time it loads, a new text included: the extension's test suite uses it

@@ -47,6 +47,15 @@ test("a file of the project is read; one outside it is not", async (t) => {
   await assert.rejects(files.text(path.join(project, "gone")));
 });
 
+test("a file that is larger than asked for is not read", async (t) => {
+  const { project, files } = folders(t);
+  const file = path.join(project, "src", "a.py");
+  assert.equal((await files.open(file, 6)).line(0), "a = 1");
+  await assert.rejects(files.open(file, 5), { code: "EFBIG" });
+  await assert.rejects(files.open(path.join(project, "gone"), 5), { code: "ENOENT" });
+  await assert.rejects(files.open(path.join(project, "src"), 1 << 20), { code: "EISDIR" });
+});
+
 test("a link in the project that points outside it is refused", async (t) => {
   const { project, outside, files } = folders(t);
   // a junction needs no right to make on Windows
