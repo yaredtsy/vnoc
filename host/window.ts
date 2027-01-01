@@ -1,9 +1,10 @@
 import { callLookup } from "@vnoc/shared/calls.ts";
-import { loadingLanguages } from "@vnoc/shared/languages.ts";
+import { languageExtensions, loadingLanguages } from "@vnoc/shared/languages.ts";
 import type { EditStartParams, EditStartResult, Notes, Page } from "@vnoc/shared/messages";
 import type { Intent } from "@vnoc/shared/session.ts";
 import type { TourId } from "@vnoc/shared/tours.ts";
 
+import { Attention } from "./attention.ts";
 import { CallTrees } from "./callTree.ts";
 import { createCommands } from "./commands/index.ts";
 import { Core, type CoreLink } from "./core.ts";
@@ -173,6 +174,20 @@ export function createWindow({ editor: side, link: line, actions, trail }: Windo
     tours,
   });
 
+  const attention = new Attention();
+  /**
+   * The files whose menus carry V-NOC's entries, and those whose drivers have call trees (Show Calls is offered only there): both come from the core, which says them once it has read its
+   * drivers' handshakes, and again after a restart. No file is a V-NOC file until then.
+   */
+  let extensions = { extensions: [] as string[], callTreeExtensions: [] as string[] };
+  const setExtensions = (languages: Parameters<typeof languageExtensions>[0]) => {
+    const { all, callTree } = languageExtensions(languages);
+    extensions = { extensions: all, callTreeExtensions: callTree };
+    editor.setKey("vnoc.extensions", all);
+    editor.setKey("vnoc.callTreeExtensions", callTree);
+  };
+  setExtensions([]);
+
   // every change of the session goes to the open pages, whole: the canvas, the docs tab and the sidebar each draw what they need of it
   session.onChange(({ next, intent }) => {
     if (ended) return; // `tours.sync()` would start its timers again
@@ -189,6 +204,11 @@ export function createWindow({ editor: side, link: line, actions, trail }: Windo
     wantCalls();
     tours.recheck(); // the git root is known now: is `.vnoc/` above the opened folder?
   });
+  core.onStructure((structure) => {
+    if (!attention.update(structure)) return;
+    editor.setKey("vnoc.hasAttention", attention.hasAttention);
+    editor.setKey("vnoc.hasMissing", attention.hasMissing);
+  });
   // every call tree came from the old core, and its revisions mean nothing against the new one: drop them all, fetch what is open again
   core.onRestarted(() => {
     callTrees.restarted();
@@ -198,6 +218,7 @@ export function createWindow({ editor: side, link: line, actions, trail }: Windo
   core.onLanguages((languages) => {
     emit("loadingLanguages", loadingLanguages(languages));
     wantCalls();
+    setExtensions(languages);
   });
 
   return {
@@ -209,6 +230,9 @@ export function createWindow({ editor: side, link: line, actions, trail }: Windo
     tours,
     handlers,
     commands,
+    attention,
+    /** what `vnoc.extensions` and `vnoc.callTreeExtensions` hold now */
+    languageContexts: () => extensions,
     onTourAnnounced: announced.on,
     openAsk,
 

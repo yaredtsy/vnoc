@@ -1,7 +1,6 @@
 import * as vscode from "vscode";
 
-import { languageExtensions } from "@vnoc/shared/languages.ts";
-import type { Draft, EditSaveParams, EditStartParams, Events, LanguageInfo, Notes, Page, Range } from "@vnoc/shared/messages";
+import type { Draft, EditSaveParams, EditStartParams, Events, Notes, Page, Range } from "@vnoc/shared/messages";
 import type { ContextState, Intent } from "@vnoc/shared/session.ts";
 import { AttentionView } from "./attentionView";
 import { type AskToDropId, Commands, type Locate } from "./commands";
@@ -133,7 +132,6 @@ export function activate(ctx: vscode.ExtensionContext) {
   // the channel is wrapped so the last lines of the log can be copied into a bug report (the API cannot read a channel back)
   const output = new LogTee(vscode.window.createOutputChannel("V-NOC"));
   let panels: Surfaces;
-  const attention = new AttentionView();
   let commands: Commands;
 
   const link = new LanguageClientLink(ctx, output);
@@ -300,7 +298,7 @@ export function activate(ctx: vscode.ExtensionContext) {
         const code = how?.follow ? vscode.window.visibleTextEditors.find((e) => e.viewColumn !== undefined && e.viewColumn !== canvas?.viewColumn) : undefined;
         if (how?.follow && !code) return;
         // Go to Code and a call site: with the canvas in front, the column beside it, so that it is not covered
-        const viewColumn = code ? code.viewColumn : !how?.glance && canvas?.active ? vscode.ViewColumn.Beside : undefined;
+        const viewColumn = code ? code.viewColumn : !how?.glance && !how?.here && canvas?.active ? vscode.ViewColumn.Beside : undefined;
         await vscode.window.showTextDocument(vscode.Uri.file(file), {
           ...(range ? { selection: vsRange(range) } : {}),
           ...(viewColumn === undefined ? {} : { viewColumn }),
@@ -394,7 +392,7 @@ export function activate(ctx: vscode.ExtensionContext) {
   // drafts a canvas left in a window that was reloaded or closed (§7): asked once, a moment after the start
   const startCheck = setTimeout(() => void draftCopy.atStart(), START_CHECK_MS);
 
-  const attentionTree = vscode.window.createTreeView("vnoc.attention", { treeDataProvider: attention });
+  const attentionTree = vscode.window.createTreeView("vnoc.attention", { treeDataProvider: new AttentionView(vnoc.attention) });
 
   // Registered synchronously, before anything is awaited: on restart VS Code waits for these serializers (S1).
   ctx.subscriptions.push(
@@ -475,15 +473,9 @@ export function activate(ctx: vscode.ExtensionContext) {
     vscode.workspace.onDidChangeTextDocument((e) => docs.changed(e.document.uri.fsPath)),
     dirty.watch(),
     vscode.workspace.registerTextDocumentContentProvider(DRAFT_SCHEME, draftDocs),
-    // VS Code's side listens after the window: the stage actions of the test api that wait, Needs Attention and the cursor
+    // VS Code's side listens after the window: the stage actions of the test api that wait, and the cursor
     store.onChange(() => cancelWaitingActions(tours.openId(), "the tour's context closed before its stage listened")),
-    core.onStructure((structure) => {
-      if (attention.update(structure)) {
-        void vscode.commands.executeCommand("setContext", "vnoc.hasAttention", attention.hasAttention);
-        void vscode.commands.executeCommand("setContext", "vnoc.hasMissing", attention.hasMissing);
-      }
-      commands.syncCursor();
-    }),
+    core.onStructure(() => commands.syncCursor()),
     // the core was told at `initialize` that the folder is not trusted: it starts again to hear that it is
     vscode.workspace.onDidGrantWorkspaceTrust(() => void link.trustGranted().catch((e) => output.appendLine(`the core was not started again: ${String(e)}`))),
     { dispose: () => vnoc.dispose() }, // the core is told the tour is not shown any more, before it is stopped
@@ -494,18 +486,6 @@ export function activate(ctx: vscode.ExtensionContext) {
 
   // the command in PATH follows this version, and `vnoc.cliInstalled` and `vnoc.agentsSetUp` are set (they wait for the core: they never hold up the start)
   void cli.activate();
-
-  // The files whose menus carry the V-NOC submenu, and those whose drivers have call trees (Show Calls is offered only there): both come from the core,
-  // which says them once it has read its drivers' handshakes, and again after a restart. No file is a V-NOC file until then.
-  let contexts = { extensions: [] as string[], callTreeExtensions: [] as string[] };
-  const setExtensions = (languages: LanguageInfo[]) => {
-    const { all, callTree } = languageExtensions(languages);
-    contexts = { extensions: all, callTreeExtensions: callTree };
-    void vscode.commands.executeCommand("setContext", "vnoc.extensions", all);
-    void vscode.commands.executeCommand("setContext", "vnoc.callTreeExtensions", callTree);
-  };
-  setExtensions([]);
-  ctx.subscriptions.push(core.onLanguages(setExtensions));
 
   // A stage action of the test api: numbered, sent, and its promise kept (with the number) when the page says `handled`. The limit is the suite's (`util.ts`: 10 s times its slowdown).
   // With a tour open it is sent when that tour's stage listens (`stageListens`): an event sent to a page before it listens is lost. Until then it waits, in order, inside the limit;
@@ -570,7 +550,7 @@ export function activate(ctx: vscode.ExtensionContext) {
     /** what the next window restart would read back */
     saved: () => ctx.workspaceState.get<{ contexts: Record<string, ContextState> }>("vnoc.session.v1"),
     /** the rows of NEEDS ATTENTION: the Missing IDs and the Problems */
-    attention: () => attention.snapshot(),
+    attention: () => vnoc.attention.snapshot(),
     /** the call trees the host holds, by entry key */
     callTrees: () => callTrees.all(),
     /** the probes held (how many call cards opening each function would show), by key */
@@ -592,7 +572,7 @@ export function activate(ctx: vscode.ExtensionContext) {
       offerAfterFirstAttach: () => cli.offerAfterFirstAttach(),
     },
     /** the extensions the menus' context keys `vnoc.extensions` and `vnoc.callTreeExtensions` hold now */
-    languageContexts: () => contexts,
+    languageContexts: () => vnoc.languageContexts(),
     /** the run of the core: one more after each restart */
     coreEpoch: () => core.epoch,
     /** what the tour holder holds: the open tour's view as the pages were last sent it (null: none open), and the plain list */

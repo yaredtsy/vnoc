@@ -101,9 +101,9 @@ export interface Show {
   url(url: string): Promise<void>;
   /**
    * Code, with `range` selected. `glance`: a click in the tree, which takes neither the keyboard nor a tab for good. `follow`: only where code is in view
-   * beside the canvas already. `keepFocus`: the keyboard stays where it is. Without `glance` and `follow` it opens beside a canvas that is in front.
+   * beside the canvas already. `keepFocus`: the keyboard stays where it is. `here`: where the person is, over a canvas too. Without `glance`, `follow` and `here` it opens beside a canvas that is in front.
    */
-  code(path: string, range: Range | null, how?: { glance?: boolean; follow?: boolean; keepFocus?: boolean }): Promise<void>;
+  code(path: string, range: Range | null, how?: { glance?: boolean; follow?: boolean; keepFocus?: boolean; here?: boolean }): Promise<void>;
   /** a folder, where the side shows folders */
   folder(path: string): Promise<void>;
   /** a doc that was just made, to write in: an editor at that line, or the docs page */

@@ -4,6 +4,7 @@ import type { Editor } from "../editor.ts";
 import type { SessionStore } from "../session.ts";
 import { codeCommands } from "./code.ts";
 import { docCommands } from "./docs.ts";
+import { missingCommands } from "./missing.ts";
 import { nodeCommands } from "./nodes.ts";
 import { tourCommands } from "./tours.ts";
 
@@ -21,5 +22,5 @@ export type Commands = ReturnType<typeof createCommands>;
 
 /** The table: name → function. */
 export function createCommands(pieces: Pieces) {
-  return { ...nodeCommands(pieces), ...codeCommands(pieces), ...docCommands(pieces), ...tourCommands(pieces) };
+  return { ...nodeCommands(pieces), ...codeCommands(pieces), ...docCommands(pieces), ...tourCommands(pieces), ...missingCommands(pieces) };
 }

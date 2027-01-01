@@ -175,8 +175,8 @@ export interface Show {
   /** a file, to read or edit. `beside`: next to the canvas */
   file(path: string, how?: { beside?: boolean }): Promise<void>;                 // S2
   url(url: string): Promise<void>;                                               // S2
-  /** code, with `range` selected. `glance`: a click in the tree, which takes neither the keyboard nor a tab for good. `follow`: only where code is in view beside the canvas already. `keepFocus`: the keyboard stays where it is. Without `glance` and `follow` it opens beside a canvas that is in front */
-  code(path: string, range: Range | null, how?: { glance?: boolean; follow?: boolean; keepFocus?: boolean }): Promise<void>;   // S3a
+  /** code, with `range` selected. `glance`: a click in the tree, which takes neither the keyboard nor a tab for good. `follow`: only where code is in view beside the canvas already. `keepFocus`: the keyboard stays where it is. `here`: where the person is, over a canvas too (a Problem's click, S5a). Without `glance`, `follow` and `here` it opens beside a canvas that is in front */
+  code(path: string, range: Range | null, how?: { glance?: boolean; follow?: boolean; keepFocus?: boolean; here?: boolean }): Promise<void>;   // S3a, `here` S5a
   /** a folder, where the side shows folders */
   folder(path: string): Promise<void>;                                           // S3a
   /** two texts beside each other */

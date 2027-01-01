@@ -283,3 +283,17 @@ test("Reveal Root in Main: the tour stays, MAIN is asked to show its first stop;
   assert.deepEqual(w.opened, [{ page: "canvas" }, { page: "canvas" }]);
   await assert.rejects(w.vnoc.commands.revealTourRoot(null), { message: "That tour's first stop is not in the structure any more." });
 });
+
+test("the rows of Needs Attention are the window's: it says what is Missing and sets the menus' keys", async (t) => {
+  const w = open(t);
+  assert.deepEqual([w.keys.get("vnoc.extensions"), w.keys.get("vnoc.hasAttention")], [[], undefined]);
+  let drawn = 0;
+  w.vnoc.attention.onChange(() => drawn++);
+  await w.vnoc.handlers.structure(undefined);
+  assert.deepEqual([w.keys.get("vnoc.hasAttention"), w.keys.get("vnoc.hasMissing"), drawn], [true, true, 1]);
+  assert.deepEqual(w.vnoc.attention.snapshot().groups, { "Missing (1)": ["gone"] });
+  await until("the languages", () => (w.keys.get("vnoc.extensions") as string[]).length > 0);
+  assert.deepEqual([w.keys.get("vnoc.extensions"), w.keys.get("vnoc.callTreeExtensions")], [[".py"], [".py"]]);
+  await w.vnoc.handlers.structure(undefined);
+  assert.equal(drawn, 1, "the same rows are not drawn again");
+});

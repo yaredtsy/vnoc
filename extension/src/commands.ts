@@ -14,7 +14,7 @@ import { SAVE_ANYWAY, afterLocate, answerForAlready, docLocate, firstStep, idQue
 import type { Docs } from "@vnoc/host/docs.ts";
 import { fileIn } from "@vnoc/host/commands/inFolder.ts";
 import type { CallTrees } from "@vnoc/host/callTree.ts";
-import { type AttentionRow, goToProblem } from "./attentionView";
+import type { AttentionRow } from "@vnoc/host/attention.ts";
 import type { Core } from "@vnoc/host/core.ts";
 import type { Surfaces } from "./surfaces";
 import { type ContextId, type ContextState, MAIN } from "@vnoc/shared/session.ts";
@@ -155,7 +155,7 @@ export class Commands {
       // the NEEDS ATTENTION rows (a row is `{ row: "missing" | "problem", … }`; nothing here changes the session)
       on("vnoc.openMissingDocs", (arg) => (isAttentionRow(arg, "missing") ? this.panels.showDocs(MISSING_PIN + arg.node.id) : undefined)),
       on("vnoc.openNotRead", (arg) => (isAttentionRow(arg, "notRead") && arg.item.kind === "file" ? this.shared.openAt(arg.item.path, { start: { line: 0, character: 0 }, end: { line: 0, character: 0 } }) : undefined)),
-      on("vnoc.openProblem", (arg) => (isAttentionRow(arg, "problem") ? goToProblem(arg.problem) : undefined)),
+      on("vnoc.openProblem", (arg) => (isAttentionRow(arg, "problem") ? this.shared.openProblem(arg.problem) : undefined)),
       on("vnoc.relink", async (arg) => {
         if (!isAttentionRow(arg, "missing")) return;
         const tree = this.core.tree ?? (await this.core.loadStructure()).root;
