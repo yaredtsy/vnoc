@@ -70,7 +70,7 @@ ide/                           package @vnoc/ide, private. What is published is 
     project.ts                 one open project: a core, a watcher, a window
     coreLink.ts                starts `vnoc --stdio`, restarts it
     watch.ts                   files that changed → the core
-    notYet.ts                  what a page can ask for and the browser cannot do yet. Gone after S7
+    notYet.ts                  what a page can ask for and the browser cannot do yet. Gone after S10
     editor/                    host/editor.ts, for a browser: files.ts dialogs.ts show.ts store.ts pages.ts
   shell/                       the page around the pages (React)
     main.tsx  frames.ts  menu.tsx  dialogs.tsx  attention.tsx  projects.tsx  theme.css
@@ -229,8 +229,12 @@ export interface CoreLink {                                                     
 ```
 
 **A rule of `Doc` that must not be lost.** Save reads the version and the text, then writes, with no `await` between (`commands.ts`, `editSaveOf`).
-The function moves to `host/commands/edit.ts` as it is, in S7. In VS Code `replace` is `applyEdit`. On disk, `replace` reads the file again, compares,
+The function is `host/commands/edit.ts`, for both sides. In VS Code `replace` is `applyEdit`. On disk, `replace` reads the file again, compares,
 and writes, all with the synchronous calls, and answers `false` when the text is not what was read.
+
+**A file on disk is written as `write_atomic` of the core does it:** a temporary file beside it, then a rename over it. So a full disk or a crash leaves the old file whole. A link stays a link, and the
+permissions stay. Nothing but the node's own lines changes: not a line ending, not a byte order mark, not the last line's end. A file that is not UTF-8 can be read and not edited, because what could not be
+read would be written back wrong.
 
 ## What each file of `extension/src/` becomes
 

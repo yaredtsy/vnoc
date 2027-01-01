@@ -7,7 +7,7 @@ S3   the first page in a browser                 ─┐ you can see it
 S4   many projects, one port, safe               ─┘
 S5   menus and dialogs (S5a, S5b)                ─┐
 S6   it follows the files; colours; code (S6a, S6b) │ you can use it
-S7   edit and save                               ─┘
+S7   edit and save (S7a, S7b)                    ─┘
 S8   packages, tested on five systems            ─┐ anyone can install it: the first release
 S9   published                                   ─┘
 S10  the rest                                    ── all that the extension does
@@ -76,7 +76,7 @@ folder is not, and a click on it asks with the sentence of 03 §4. In Rust: the 
 | Left out | Until |
 |---|---|
 | *Go to Code* (a node, a call, a stop), *Go to Call Site…* | S6b, the code editor |
-| *Edit in Card* | S7 |
+| *Edit in Card* | S7a |
 | *Export as JSON…*, *Open as JSON*, *Help and Feedback…* | S10 |
 | *Reveal in Explorer*, *Open Canvas* | never: the browser has no Explorer, and its canvas is always there |
 
@@ -92,16 +92,18 @@ number; the VSIX is no larger than before.
 
 ## S7. Edit and save
 
-`files.ts` writes. Cards and the code editor take typing. The editor gets tabs and the rest of the keys of 04 §5. Drafts, conflict, *gone*, the question about a lost ID,
-Show Diff. The browser cannot ask to save when a tab closes, so the drafts are kept and the next visit offers them, as VS Code does after a reload (`drafts.atStart()`, which each side calls).
+**S7a, a file is written.** Save moves to `host/commands/edit.ts` (02), and `files.ts` writes. With that the cards of the canvas and the docs take typing in the browser as they do in VS Code: drafts, conflict, *gone*,
+the question about a lost ID, Show Diff. The browser cannot ask to save when a tab closes, so the drafts are kept, and the next visit has them again, where they were.
 
 **Done when:**
 
-- the table of `saveDraft.test.ts` passes against real files on disk, on the three systems, with `\r\n` too;
-- a function edited in the editor changes only its own lines in the file, and a card that shows it says it is being edited;
+- the table of docs/17 §6 passes against real files on disk, on the three systems, with `\r\n` too, and the window suite passes, unchanged;
+- a function edited in a card changes only its own lines in the file, byte for byte;
 - a file that another program changes between the read and the write is never written over;
-- a browser tab closed with a draft offers it at the next visit;
-- each key in the table of 04 §5 has a test that presses it, on a Mac and on Linux. Undo is also pressed after a visit to another node, and after a save.
+- a browser tab closed with a draft has it at the next visit, and a second tab never brings an old one back.
+
+**S7b, typing in the code editor.** Tabs, and the rest of the keys of 04 §5. One draft for each node, across the cards, the docs and the editor. **Done when** a function edited in the editor is saved as a card saves it,
+and a card that shows it says it is being edited; each key in the table of 04 §5 has a test that presses it, on a Mac and on Linux. Undo is also pressed after a visit to another node, and after a save.
 
 *Here the user tries it on a project of their own, with its work committed, before it is packed.*
 

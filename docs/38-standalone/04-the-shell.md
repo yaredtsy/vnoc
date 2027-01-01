@@ -38,12 +38,12 @@ calls `acquireVsCodeApi()` once.
 | the progress line | the same thin line, above the sidebar. With a title: a message that stays until it is done | S5 |
 | the status bar item of a tour, *Restricted Mode* | the foot | S5 |
 | the clipboard | the browser's. If it refuses, the box shows the text with a *Copy* button | S5 |
-| Go to Code, the editor | our code editor (§5), with *Open in …* | S6b, S7 |
+| Go to Code, the editor | our code editor (§5), with *Open in …* | S6b, S7b |
 | the theme | `theme.css` | S6a |
 | the output channel, Show Log | the project's last 200 lines, in a dialog with *Copy* | S6a |
 | a file with unsaved changes in a tab | there is none: the files on disk are the only copy | |
 | a menu of the editor, the cursor's node, the Explorer | nothing. These are VS Code's | |
-| Show Diff, a file against the last commit | a dialog with Monaco's diff | S7, S10 |
+| Show Diff, a file against the last commit | a dialog with Monaco's diff | S7a, S10 |
 | save and open dialogs (a tour as JSON) | a download, a file chooser | S10 |
 | JSON tab of a tour with its marks | the file chooser, and the refusals as a list | S10 |
 
@@ -117,14 +117,14 @@ card's code is Monaco with our colours, line numbers and drafts (`webview/src/no
 | go to line | `⌃G` | our own box, see below | S6b |
 | fold | the arrow beside the line | a part | S6b |
 | the matching bracket, the same word marked | none | a part, and the language's settings | S6b |
-| undo, redo | `⌘Z` `⇧⌘Z` | nothing: it is in Monaco | S7 |
-| replace | `⌥⌘F` | a part | S7 |
-| comment a line | `⌘/` | a part, and the language's settings | S7 |
-| move, copy, delete a line | `⌥↑↓` `⇧⌥↑↓` `⇧⌘K` | a part | S7 |
-| several cursors | `⌘D` `⌥⌘↑↓` | a part | S7 |
-| indent | `Tab` `⌘]` `⌘[` | a part | S7 |
-| the closing bracket or quote is typed for you | none | the language's settings | S7 |
-| save | `⌘S` | ours | S7 |
+| undo, redo | `⌘Z` `⇧⌘Z` | nothing: it is in Monaco | S7b |
+| replace | `⌥⌘F` | a part | S7b |
+| comment a line | `⌘/` | a part, and the language's settings | S7b |
+| move, copy, delete a line | `⌥↑↓` `⇧⌥↑↓` `⇧⌘K` | a part | S7b |
+| several cursors | `⌘D` `⌥⌘↑↓` | a part | S7b |
+| indent | `Tab` `⌘]` `⌘[` | a part | S7b |
+| the closing bracket or quote is typed for you | none | the language's settings | S7b |
+| save | `⌘S` | ours | S7b |
 
 On Windows and Linux they are VS Code's keys there. Monaco has them; they were not tried.
 
@@ -136,20 +136,20 @@ On Windows and Linux they are VS Code's keys there. Monaco has them; they were n
   new text from the disk goes in as an edit of the part that differs.
 - **Go to line is ours.** Monaco's box counts from the top of the node ("1 to 4"). A person types the line of the file, as an error message gives it. A line outside the node
   opens the file there.
-- **The browser keeps some keys.** A page cannot take `⌘W`, `⌘T` or `⌘N`, so `⌘W` closes the browser's tab, not a node's. The drafts are kept (S7).
+- **The browser keeps some keys.** A page cannot take `⌘W`, `⌘T` or `⌘N`, so `⌘W` closes the browser's tab, not a node's. The drafts are kept (S7a).
 
 - **Saving is what a card does** (docs/17 §6): the draft is checked against the file, and only the node's own lines are written.
 - **One draft for each node.** The card and the editor never both hold one. The rule exists between the canvas and the docs page (`busyWith` in `shared/drafts.ts`), for docs;
   it grows to a third page, and to code.
-- **Tabs come with typing (S7):** a click reuses one tab, with its name in italics. Typing, or a double click, keeps it. A node with a draft keeps its tab.
+- **Tabs come with typing (S7b):** a click reuses one tab, with its name in italics. Typing, or a double click, keeps it. A node with a draft keeps its tab.
 - **Not here:** completions, errors under the code, rename. They need a language server for each language.
 
 *Open in …* is for those. It starts a program on the computer, so:
 
-- what it can start is a list in the code (VS Code, Cursor, Windsurf, Zed, Sublime Text, IntelliJ IDEA). Offered are the ones that are found: on the PATH, and where each puts itself (`/Applications` on a Mac).
+- what it can start is a list in the code (VS Code, Cursor, Zed, Sublime Text, IntelliJ IDEA). Offered are the ones that are found: on the PATH, and where each puts itself (`/Applications` on a Mac).
   The one used last is the button, the others are in its list. With none found there is no button;
 - the path goes as one argument, never through a shell. On Windows that means the `.exe`, not the `.cmd` that is on the PATH;
 - **only the shell's button starts it.** A page says what it shows, and can start nothing. The server takes the file from what the page said, and checks as ever that it is inside the project.
 
-**`shared/messages.ts` gets three things:** `code` with `range: null` for a whole file; the event `showCode`, a file and a place in it; the note `codeDrawn`, what the editor shows now. In VS Code
-nothing changes: *Go to Code* opens VS Code's own editor.
+**Four messages are for this editor** (`shared/messages.ts`): `code` with `range: null` for a whole file; the event `showCode`, a file and a place in it; the note `codeDrawn`, what the editor shows now; the event
+`codeChanged`, a file that was written on disk. The index says nothing of a change that moves no function, so `codeChanged` is the only word of one, for the cards too. In VS Code *Go to Code* opens VS Code's own editor.
