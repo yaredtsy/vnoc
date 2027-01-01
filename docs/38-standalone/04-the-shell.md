@@ -103,7 +103,7 @@ Here the editor holds that function and nothing else.
 - **The path at the top is the way out.** A click on `OrderService` or `orders.py` shows and selects that node, so the class or the whole file is one click away. That is
   how an import is added, or a new function.
 - **Docs and code share the right side.** While the code is open, two tabs are above them, and *✕* closes the one in front. With the docs alone there are no tabs.
-- **The line numbers are the file's**, and the indent of the first line is taken off the others, as in a card.
+- **The line numbers are the file's**, and the definition's indent is taken off the lines below the first, as in a card.
 - **The lines come from the index.** When the file changes, the core says where the node is now, and the editor reads it again. When the node is gone it says so, and offers the file.
 - **A file that is not in the tree** (a README that a doc links to) is shown whole. It is read again when its tab comes to the front.
 
@@ -148,9 +148,21 @@ On Windows and Linux they are VS Code's keys there. Monaco has them; they were n
   save, as if it was lost. The editor says so in a line, with *Show the File*.
 - **A function renamed by its own save** keeps its tab: the tab goes on with the node that starts on that line now.
 
-**Comments at the end belong to the function.** The core ends a Python function at its last statement. A comment typed after it is saved, and was then not shown any more, in a card of VS Code too. So the host adds to
-the range what a reader takes for the function's: the comment behind the last statement, and the comment lines after it that are indented deeper than the `def`. Python and Bend only: elsewhere a bracket ends
-a function. It is one function in `host/`, for what is shown and for what a save looks up. The core's own range stays, because docs and tours are checked against it.
+**The indent of a definition** is the spaces and tabs at the start of the line the definition itself is on; in Bend, of the first line of the range that is not a comment and not empty. A card and the editor
+take it off the lines below the first, and a save puts it in front of each new line. It is not the text before the range: for `  return function inner() {` that is `  return `, which a save wrote in front of every new
+line. A draft that an older version kept may still hold such text, so a save puts only its leading spaces and tabs in front of a line.
+
+**Comments at the end belong to the definition.** The core ends a definition at its last statement, or at its closing bracket. A comment typed after that is saved, and was then not shown any more, in a card of VS Code
+too. So the host adds to the range what a reader takes for the definition's. It is one function in `host/`, for what is shown and for what a save looks up. The core's own range stays, because docs and tours are
+checked against it.
+
+- **On the same line**, in Python, Bend, TypeScript, JavaScript and Rust: the comment behind the end of the range, when nothing but spaces is between the two and the comment ends the line. So `m = () => {}, n = …`
+  and `get() {}, post…` take nothing. In Rust `///`, `//!`, `/** */` and `/*! */` are left out: they say something of what follows (for `pub fn j() {} /// doc of i` the driver already starts `i` at the `///`).
+- **The lines below**, in Python and Bend only: the comment lines after it that are indented deeper than the `def`, with the empty lines between them.
+- **In Bend** a block of comment lines that a line of code follows directly, with no empty line between, stays with what follows: its `ID:` line is written there, and the driver already counts the block to the next
+  definition. A block with an empty line after it belongs to the definition above, if it is indented deeper than its `def`.
+- So two definitions overlap only when one is inside the other. A test reads the ranges of the real drivers and checks it.
+- **A known limit, not built:** a comment typed behind the last `}` of a definition that has code after it on the same line (`get() {} // note,`) comments that code out.
 
 **One draft for the same lines.** The host tells each page which nodes the other pages have a draft of. A node that has one elsewhere takes no typing, and a line says where it is being edited; a click on it goes there.
 The same holds for a node **inside** it or **around** it: with an import typed in `orders.py` and not saved, its functions wait, or the second of the two saves would be a conflict that the person made with
