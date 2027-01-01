@@ -114,7 +114,8 @@ computer that has never seen V-NOC.
 
 ## S10. The rest
 
-A tour as JSON, out and in. *Commit and Pin…* with a file against the last commit. *Set Up Coding Agents* and *Report Issue* in the browser. The Tasks page, when it is on `main`.
+A tour as JSON, out and in. *Commit and Pin…* with a file against the last commit. *Set Up Coding Agents*, *Report Issue* and *Empty Trash* in the browser (in VS Code they are in the command palette,
+which the browser does not have). The Tasks page, when it is on `main`.
 
 **Done when** 04 §2 has no row without an answer.
 
