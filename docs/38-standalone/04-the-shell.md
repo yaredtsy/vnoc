@@ -10,7 +10,7 @@ shell  /p/<id>/
 ├── frame  sidebar   assets/sidebar.js     as VS Code loads it
 ├── frame  canvas    assets/index.js       data-mode="canvas"
 ├── frame  docs      assets/index.js       data-mode="docs"     made when it is first opened
-└── frame  code      assets/code.js        our code editor      new, S6
+└── frame  code      assets/code.js        our code editor      made when *Go to Code* first asks for it
 ```
 
 Frames, and not one large app, because each page is written as the only one in its window: it takes the whole height, listens to the window's keys, and
@@ -38,7 +38,7 @@ calls `acquireVsCodeApi()` once.
 | the progress line | the same thin line, above the sidebar. With a title: a message that stays until it is done | S5 |
 | the status bar item of a tour, *Restricted Mode* | the foot | S5 |
 | the clipboard | the browser's. If it refuses, the box shows the text with a *Copy* button | S5 |
-| Go to Code, the editor | our code editor (§5), with *Open in …* | S6, S7 |
+| Go to Code, the editor | our code editor (§5), with *Open in …* | S6b, S7 |
 | the theme | `theme.css` | S6a |
 | the output channel, Show Log | the project's last 200 lines, in a dialog with *Copy* | S6a |
 | a file with unsaved changes in a tab | there is none: the files on disk are the only copy | |
@@ -82,7 +82,8 @@ It looks and feels like VS Code's, with one difference: **it shows the node, not
 Here the editor holds that function and nothing else.
 
 ```
-│ orders.py › OrderService › reserve_stock              Open in Cursor  ✕ │
+│ Docs │ Code                                           Open in Cursor ▾  ✕ │   the shell
+│ orders.py › OrderService › reserve_stock                                │   the page
 │ 138   def reserve_stock(self, order):                                   │
 │ 139       """Holds the items for 15 minutes."""                         │
 │ 140       for item in order.items:                                      │
@@ -96,11 +97,14 @@ Here the editor holds that function and nothing else.
 | a file | the whole file. It is a node too |
 | a folder | what it showed before |
 
-- **It follows the selection** while it is open, from the tree, a card or a search. *Go to Code* opens it. A click never opens it by itself.
-- **The path at the top is the way out.** A click on `OrderService` or `orders.py` selects that node, so the class or the whole file is one click away. That is
+- **It follows the selection** while it is open, from the tree, a card or a search. A call card is the function it calls. *Go to Code* opens it. A click never opens it by itself.
+- **It can show what is not selected.** *Go to Call Site…* shows the function that makes the call, with the call marked, and a link in a doc shows its file. The selection stays. The next click is followed again.
+- **The path at the top is the way out.** A click on `OrderService` or `orders.py` shows and selects that node, so the class or the whole file is one click away. That is
   how an import is added, or a new function.
+- **Docs and code share the right side.** While the code is open, two tabs are above them, and *✕* closes the one in front. With the docs alone there are no tabs.
 - **The line numbers are the file's**, and the indent of the first line is taken off the others, as in a card.
-- **The lines come from the index.** When the file changes, the core says where the node is now, and the editor reads it again. When the node is gone it says so.
+- **The lines come from the index.** When the file changes, the core says where the node is now, and the editor reads it again. When the node is gone it says so, and offers the file.
+- **A file that is not in the tree** (a README that a doc links to) is shown whole. It is read again when its tab comes to the front.
 
 **Monaco, not CodeMirror.** Monaco is VS Code's own editor, so the keys, the cursors, the selection and the find box are the ones people know. We ship it already: a
 card's code is Monaco with our colours, line numbers and drafts (`webview/src/node-card/CodeEditor.tsx`). CodeMirror is smaller, but we would have two editors.
@@ -109,10 +113,10 @@ card's code is Monaco with our colours, line numbers and drafts (`webview/src/no
 
 | What | Keys on a Mac | What it needs | Step |
 |---|---|---|---|
-| find | `⌘F` | a part | S6 |
-| go to line | `⌃G` | our own box, see below | S6 |
-| fold | the arrow beside the line | a part | S6 |
-| the matching bracket, the same word marked | none | a part, and the language's settings | S6 |
+| find | `⌘F` | a part | S6b |
+| go to line | `⌃G` | our own box, see below | S6b |
+| fold | the arrow beside the line | a part | S6b |
+| the matching bracket, the same word marked | none | a part, and the language's settings | S6b |
 | undo, redo | `⌘Z` `⇧⌘Z` | nothing: it is in Monaco | S7 |
 | replace | `⌥⌘F` | a part | S7 |
 | comment a line | `⌘/` | a part, and the language's settings | S7 |
@@ -125,11 +129,11 @@ card's code is Monaco with our colours, line numbers and drafts (`webview/src/no
 On Windows and Linux they are VS Code's keys there. Monaco has them; they were not tried.
 
 - **A part** is a file under `monaco-editor/esm/vs/editor/contrib/`. A card uses Monaco without them, so none is in our bundle today. The editor is a page with a bundle of
-  its own, `assets/code.js`: the parts add about 0.3 MB to it, the canvas does not grow, and the VSIX leaves the file out.
+  its own, `assets/code.js`: the parts add about 0.3 MB to it, and the canvas does not grow. It is built into a folder of its own, not into `extension/media/`, so it cannot get into the VSIX.
 - **The language's settings** say what a comment and a bracket are. Monaco has them for Python, TypeScript, JavaScript and Rust (`conf` in `esm/vs/languages/definitions/`).
   Only `conf` is used: the colours stay ours. Bend has none, so we write its own.
-- **Undo belongs to a node.** Each open node has its own Monaco model, so going to another node and back keeps its undo. `setValue` forgets every step (tried), so
-  new text from the disk goes in as an edit.
+- **Undo belongs to a node.** Each open node has its own Monaco model, so going to another node and back keeps its undo, its place and its folds. `setValue` forgets every step (tried), so
+  new text from the disk goes in as an edit of the part that differs.
 - **Go to line is ours.** Monaco's box counts from the top of the node ("1 to 4"). A person types the line of the file, as an error message gives it. A line outside the node
   opens the file there.
 - **The browser keeps some keys.** A page cannot take `⌘W`, `⌘T` or `⌘N`, so `⌘W` closes the browser's tab, not a node's. The drafts are kept (S7).
@@ -140,8 +144,12 @@ On Windows and Linux they are VS Code's keys there. Monaco has them; they were n
 - **Tabs come with typing (S7):** a click reuses one tab, with its name in italics. Typing, or a double click, keeps it. A node with a draft keeps its tab.
 - **Not here:** completions, errors under the code, rename. They need a language server for each language.
 
-*Open in …* is for those. It starts a program on the computer, so what it can start is a list in the code (VS Code, Cursor, Windsurf, Zed, Sublime Text, IntelliJ), of which
-the ones on the PATH are offered. The path goes as one argument, never through a command line.
+*Open in …* is for those. It starts a program on the computer, so:
 
-The page asks for its text with `code`, the request a card uses. For a file its `range` is `null`: the whole file. That is the one change in `shared/messages.ts`. In VS Code
+- what it can start is a list in the code (VS Code, Cursor, Windsurf, Zed, Sublime Text, IntelliJ IDEA). Offered are the ones that are found: on the PATH, and where each puts itself (`/Applications` on a Mac).
+  The one used last is the button, the others are in its list. With none found there is no button;
+- the path goes as one argument, never through a shell. On Windows that means the `.exe`, not the `.cmd` that is on the PATH;
+- **only the shell's button starts it.** A page says what it shows, and can start nothing. The server takes the file from what the page said, and checks as ever that it is inside the project.
+
+**`shared/messages.ts` gets three things:** `code` with `range: null` for a whole file; the event `showCode`, a file and a place in it; the note `codeDrawn`, what the editor shows now. In VS Code
 nothing changes: *Go to Code* opens VS Code's own editor.

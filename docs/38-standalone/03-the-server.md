@@ -141,7 +141,8 @@ is one list of rules and two watchers.
 
 - `.git/`, the skipped folders, and a folder that is tagged as a cache (`CACHEDIR.TAG`, as Cargo's `target/`) are given to the watcher as `ignore`, so that `node_modules` costs nothing.
 - The skipped folders are known once the core has said its languages. The watcher starts then, and the core is told once, so that what changed before is not missed.
-- **When the system lost events** (it says so after a very large burst), the structure is read again.
+- **When the system lost events** (it says so after a very large burst), the structure is read again, and so are the tours and the docs that are shown. The same at the first start. Linux never says that it
+  lost events: there *Refresh Structure* reads the tree again, and loading the page again reads the rest.
 - `.vnoc/` above the opened folder cannot happen here: the project is the folder that `find_root` found.
 - **When the system has no watches left** (Linux, large projects): say so once, with the command that raises the limit. *Refresh Structure* still works.
 

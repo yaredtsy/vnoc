@@ -75,7 +75,7 @@ folder is not, and a click on it asks with the sentence of 03 §4. In Rust: the 
 
 | Left out | Until |
 |---|---|
-| *Go to Code* (a node, a call, a stop), *Go to Call Site…* | S6, the code editor |
+| *Go to Code* (a node, a call, a stop), *Go to Call Site…* | S6b, the code editor |
 | *Edit in Card* | S7 |
 | *Export as JSON…*, *Open as JSON*, *Help and Feedback…* | S10 |
 | *Reveal in Explorer*, *Open Canvas* | never: the browser has no Explorer, and its canvas is always there |
@@ -86,8 +86,9 @@ folder is not, and a click on it asks with the sentence of 03 §4. In Rust: the 
 doc changed by an agent changes on the page; a tour that `vnoc tour start` makes is in TOURS at once and grows while it is written; `git checkout` of another branch ends in the right tree. In both themes a
 picture of each page has no colour of the other.
 
-**S6b, code to read.** The code editor (04 §5), *Go to Code*, *Go to Call Site…*, *Open in …*. **Done when** a click on a function shows its code and no other line, with the file's line numbers; a click on the
-file's name shows the file; `⌘F` finds, and *Go to Line* takes the file's number.
+**S6b, code to read.** The code editor (04 §5), *Go to Code*, *Go to Call Site…*, a link of a doc to a file, *Open in …*. **Done when**, with the editor open, a click on a function shows its code and no other
+line, with the file's line numbers; a click on the file's name shows the file; a function changed on disk changes in the editor and its reader stays where they were; `⌘F` finds, and *Go to Line* takes the file's
+number; the VSIX is no larger than before.
 
 ## S7. Edit and save
 
