@@ -37,6 +37,7 @@ test("*Add Doc* writes the ID line on disk: the core takes the document as the s
     trust: () => {},
     trusted: () => false,
     log: (line) => lines.push(line),
+    logText: () => lines.join("\n"),
   });
   t.after(async () => {
     await project.stop();

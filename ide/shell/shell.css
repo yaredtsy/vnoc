@@ -200,6 +200,10 @@ iframe.docs {
   margin-top: 10px;
 }
 
+.box > button + button {
+  margin-left: 8px;
+}
+
 code {
   padding: 0 4px;
   border-radius: 3px;
@@ -457,6 +461,21 @@ button.icon:hover {
   border-top: 1px solid var(--card-border);
   border-radius: 0;
   cursor: default;
+}
+
+/* the project's log: wider than a question, and its lines scroll */
+.modal.log {
+  width: min(900px, 100%);
+}
+
+.modal.log pre {
+  min-height: 120px;
+  overflow: auto;
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: 12px/1.5 var(--editor-font);
+  user-select: text;
 }
 
 .progress .codicon {

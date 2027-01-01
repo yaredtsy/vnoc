@@ -77,6 +77,8 @@ export type ToServer =
   /** the button of a notice. Only the shell's own buttons send these: what a page posts is always `{ page, message }` */
   | { trust: true }
   | { tryAgain: true }
+  /** *Show Log* of a notice */
+  | { showLog: true }
   /** a menu entry was chosen: its name, and what the page said of the thing that was clicked */
   | { command: string; argument?: unknown }
   /** only the shell answers: what a page posts is always `{ page, message }` */
@@ -118,6 +120,8 @@ export type ToShell =
   | { show: "url"; url: string }
   /** a text for the clipboard */
   | { show: "copy"; text: string }
+  /** the project's log: its last lines */
+  | { show: "log"; text: string }
   /** the project's folder is not there; the line is closed after it */
   | { gone: string }
   /** what a person can do something about, with the core's sentence: `untrusted` (Rust calls) or `coreStopped`. A tab that connects later is told it too */

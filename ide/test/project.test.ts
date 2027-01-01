@@ -10,6 +10,7 @@ import type { Notes, Requests } from "@vnoc/shared/messages";
 import { BrowserPages } from "../server/editor/pages.ts";
 import { createStore } from "../server/editor/store.ts";
 import { openHome } from "../server/home.ts";
+import { logLines } from "../server/logLines.ts";
 import { NOT_YET } from "../server/notYet.ts";
 import { createProject } from "../server/project.ts";
 import type { WatcherOptions } from "../server/watch.ts";
@@ -29,13 +30,15 @@ function open(t: TestContext) {
   const watchers: { options: WatcherOptions; asked: [string[], string[]][]; stopped: boolean }[] = [];
   /** what ended, in order */
   const ended: string[] = [];
+  const kept = logLines();
   const project = createProject({
     folder: ROOT,
     store,
     link: () => (made++ === 0 ? link : links[links.push(new PretendLink()) - 1]),
     trust: () => trusted++,
     trusted: () => trusted > 0,
-    log: (line) => lines.push(line),
+    log: (line) => (lines.push(line), kept.add(line)),
+    logText: kept.text,
     watch: (options) => {
       const held = { options, asked: [] as [string[], string[]][], stopped: false };
       watchers.push(held);
@@ -404,4 +407,20 @@ test("the watcher ends before its core, at the end and at *Try Again*", async (t
   assert.deepEqual(ended, ["watcher", "core"]);
   await project.stop();
   assert.deepEqual(ended.slice(2), ["watcher"]);
+});
+
+test("*Show Log*, of a page and of the shell, sends the project's lines; nothing a page posts does", async (t) => {
+  const { link, tab } = open(t);
+  const first = tab();
+  await first.ask("canvas", "structure");
+  await until("the language line", () => link.asked.some((a) => a.method === "vnoc/languages"));
+  first.note("canvas", { type: "error", message: "boom" });
+  const shown = () => first.got.flatMap((m) => ("show" in m && m.show === "log" ? [m.text] : []));
+  assert.equal((await first.ask("sidebar", "showLog")).error, undefined);
+  assert.match(shown()[0], /python 1: \.py/);
+  assert.match(shown()[0], /^\d\d:\d\d:\d\d a V-NOC page crashed while drawing: boom$/m);
+  first.line.receive({ showLog: true });
+  assert.equal(shown().length, 2);
+  first.line.receive({ page: "canvas", message: { showLog: true } } as never);
+  assert.equal(shown().length, 2);
 });

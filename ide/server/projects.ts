@@ -8,6 +8,7 @@ import type { CoreLink } from "@vnoc/host/core.ts";
 import type { ListRow } from "../wire.ts";
 import { createStore } from "./editor/store.ts";
 import { type Home, isObject } from "./home.ts";
+import { type LogLines, logLines } from "./logLines.ts";
 import { type Project, createProject } from "./project.ts";
 import type { Front, Lines } from "./socket.ts";
 
@@ -49,8 +50,8 @@ const isFolder = (folder: string) => {
 
 export interface ProjectsOptions {
   home: Home;
-  /** the line to a core of this folder, made when its first tab connects. `trusted` is read at each start of the core */
-  link(folder: string, trusted: () => boolean): CoreLink;
+  /** the line to a core of this folder, made when its first tab connects. `trusted` is read at each start of the core; `log` is the project's */
+  link(folder: string, trusted: () => boolean, log: (line: string) => void): CoreLink;
   log(line: string): void;
   /** what a person could act on: a file of the home folder that cannot be written */
   tell(line: string): void;
@@ -78,6 +79,8 @@ export function createProjects({ home, link, log, tell, idleMs = IDLE_PROJECT_MS
     timer?: NodeJS.Timeout;
   }
   const open = new Map<string, Held>();
+  /** what each project has said, by id: kept when it is closed, for when it opens again */
+  const logs = new Map<string, LogLines>();
   /** those that are being closed */
   const closing = new Map<string, Promise<void>>();
 
@@ -149,13 +152,20 @@ export function createProjects({ home, link, log, tell, idleMs = IDLE_PROJECT_MS
       let held = open.get(id);
       if (!held) {
         const store = createStore(home, `windows/${id}.json`, tell);
+        const kept = logs.get(id) ?? logLines();
+        logs.set(id, kept);
+        const said = (line: string) => {
+          kept.add(line);
+          log(`[${path.basename(known.path)}] ${line}`);
+        };
         const project = createProject({
           folder: known.path,
           store,
-          link: () => link(known.path, () => row(id)?.trusted === true),
+          link: () => link(known.path, () => row(id)?.trusted === true, said),
           trust: () => trust(id),
           trusted: () => row(id)?.trusted === true,
-          log: (line) => log(`[${path.basename(known.path)}] ${line}`),
+          log: said,
+          logText: kept.text,
         });
         held = { folder: known.path, project };
         open.set(id, held);
@@ -175,6 +185,7 @@ export function createProjects({ home, link, log, tell, idleMs = IDLE_PROJECT_MS
       close(id);
       await closing.get(id);
       if (isFolder(known.path)) return;
+      logs.delete(id);
       home.remove(`windows/${id}.json`);
       save(rows().filter((r) => r.id !== id));
       log(`removed ${known.path} from the list`);

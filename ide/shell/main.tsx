@@ -12,6 +12,7 @@ import { type Line, type LineState, connect } from "./frames.ts";
 import { isSearchKey, onMac } from "./keys.ts";
 import { Icon } from "./icon.tsx";
 import { List } from "./list.tsx";
+import { Log } from "./log.tsx";
 import { Menu, type OpenMenu } from "./menu.tsx";
 import { NO_KEY_SENTENCE, Notice, STOPPED, Sentence } from "./notice.tsx";
 import { DEFAULTS, type Widths, readWidths } from "./widths.ts";
@@ -70,6 +71,9 @@ function Shell() {
     forget("untrusted");
     setTrusting(false);
   };
+  /** the lines of the log, while it is shown */
+  const [log, setLog] = useState<string | null>(null);
+  const closeLog = useCallback(() => setLog(null), []);
   /** goes up each time a page asks for Needs Attention */
   const [askedAttention, setAskedAttention] = useState(0);
 
@@ -110,6 +114,7 @@ function Shell() {
         asks.clear();
         setMenu(null);
         setTrusting(false);
+        setLog(null);
         if (gone !== undefined) setFolder(gone);
       },
       frames: () => (docsOpen.current ? ["sidebar", "canvas", "docs"] : ["sidebar", "canvas"]),
@@ -120,6 +125,7 @@ function Shell() {
         asks.clear();
         setMenu(null);
         setTrusting(false);
+        setLog(null);
         setUi(NOTHING);
         setName(next);
         document.title = `${next} · V-NOC`;
@@ -142,6 +148,9 @@ function Shell() {
         } else if (message.show === "copy") {
           // `?.`: a page that is not at 127.0.0.1 or https has no clipboard at all
           navigator.clipboard?.writeText(message.text).catch(() => asks.copyBy(message.text));
+        } else if (message.show === "log") {
+          setMenu(null);
+          setLog(message.text);
         } else if (message.show === "attention") {
           setAskedAttention((n) => n + 1);
         } else if (message.show === "close") {
@@ -235,6 +244,7 @@ function Shell() {
         </div>
       )}
       {menu !== null && <Menu menu={menu} choose={run} close={closeMenu} />}
+      {log !== null && <Log text={log} close={closeLog} />}
       {trusting && <Question text={UNTRUSTED} button="Trust This Folder" run={trust} cancel={() => setTrusting(false)} />}
       <Modal entries={asks.entries} answer={asks.answer} send={send} />
       <div className="notices">
@@ -250,6 +260,11 @@ function Shell() {
             >
               {BUTTON[kind]}
             </button>
+            {kind === "coreStopped" && (
+              <button className="secondary" onClick={() => line.current?.showLog()}>
+                Show Log
+              </button>
+            )}
           </div>
         ))}
         <Messages entries={asks.entries} answer={asks.answer} />

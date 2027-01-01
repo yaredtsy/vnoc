@@ -55,6 +55,8 @@ export interface Line {
   tourStatus(): void;
   /** *Try Again*, for a core that stays down */
   tryAgain(): void;
+  /** *Show Log* of that notice: the server sends the project's lines */
+  showLog(): void;
 }
 
 export function connect(address: string, events: LineEvents): Line {
@@ -157,5 +159,6 @@ export function connect(address: string, events: LineEvents): Line {
     trust: () => send({ trust: true }),
     tourStatus: () => send({ tourStatus: true }),
     tryAgain: () => send({ tryAgain: true }),
+    showLog: () => send({ showLog: true }),
   };
 }

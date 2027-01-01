@@ -41,7 +41,8 @@ export function withNotYet(handlers: Handlers, log: (line: string) => void, say:
   return { ...handlers, ...Object.fromEntries(Object.entries(REQUESTS).map(([name, words]) => [name, refuse(log, say, name, words)])) };
 }
 
-export function notYet(log: (line: string) => void, say: Say): WindowActions {
+/** What the window asks of its side and the browser has not; the project adds what it has. */
+export function notYet(log: (line: string) => void, say: Say): Omit<WindowActions, "showLog"> {
   const no = (name: string) => refuse(log, say, name, NOT_YET);
   return {
     docAdded: () => {},
@@ -49,7 +50,6 @@ export function notYet(log: (line: string) => void, say: Say): WindowActions {
     editSave: no("editSave"),
     editDiff: no("editDiff"),
     focusAttention: no("focusAttention"),
-    showLog: no("showLog"),
     reportIssue: no("reportIssue"),
     openChange: no("openChange"),
     command: no("command"),

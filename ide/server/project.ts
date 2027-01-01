@@ -36,6 +36,8 @@ export interface ProjectOptions {
   /** whether they may already */
   trusted(): boolean;
   log(line: string): void;
+  /** the lines of this project's log, for *Show Log* */
+  logText(): string;
   /** a test stands in for the watcher of the files */
   watch?: typeof createWatcher;
 }
@@ -44,9 +46,10 @@ export interface Project extends Front {
   stop(): Promise<void>;
 }
 
-export function createProject({ folder, store, link, trust, trusted, log, watch = createWatcher }: ProjectOptions): Project {
+export function createProject({ folder, store, link, trust, trusted, log, logText, watch = createWatcher }: ProjectOptions): Project {
   const pages = new BrowserPages();
   const tellState = (state: State) => pages.tell({ state });
+  const showLog = () => pages.tell({ show: "log", text: logText() });
   const dialogs = createDialogs({ tell: (message) => pages.tell(message), there: () => pages.hasTab(), log, busy: (busy) => tellState({ busy }) });
   /** the menus' keys, as the window has set them */
   const keys = new Map<string, unknown>();
@@ -135,7 +138,7 @@ export function createProject({ folder, store, link, trust, trusted, log, watch 
       untrusted: (message) => notice("untrusted", message),
       coreStopped: (reason) => notice("coreStopped", reason),
     };
-    const actions = notYet(log, dialogs.say);
+    const actions = { ...notYet(log, dialogs.say), showLog: async () => showLog() };
     const noCommand = actions.command;
     // the button of the sidebar's states; there is always a folder here, so *Open Folder* is never asked
     actions.command = async (name) => {
@@ -203,6 +206,7 @@ export function createProject({ folder, store, link, trust, trusted, log, watch 
     }
     if ("trust" in message) return trustFolder();
     if ("tryAgain" in message) return tryAgain();
+    if ("showLog" in message) return showLog();
   }
 
   function fromPage(vnoc: VnocWindow, page: Frame, said: RequestMessage | Notes): void {

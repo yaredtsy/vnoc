@@ -114,7 +114,7 @@ export function Messages({ entries, answer }: { entries: Entry[]; answer: Answer
 // ── one question, list or box at a time ──────────────────────────────────────────────────────────────────────────────
 
 /** Takes the keyboard while it is there, and gives it back to where it came from: a frame, or a part of the shell. */
-function useKeyboard(first: RefObject<HTMLElement | null>): void {
+export function useKeyboard(first: RefObject<HTMLElement | null>): void {
   useEffect(() => {
     const from = document.activeElement as HTMLElement | null;
     first.current?.focus();
@@ -126,7 +126,7 @@ function useKeyboard(first: RefObject<HTMLElement | null>): void {
 }
 
 /** Escape closes; Tab stays in it. */
-function keys(dismiss: () => void) {
+export function keys(dismiss: () => void) {
   return (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.key === "Escape") {
       e.preventDefault();
@@ -134,7 +134,7 @@ function keys(dismiss: () => void) {
       return dismiss();
     }
     if (e.key !== "Tab") return;
-    const all = [...e.currentTarget.querySelectorAll<HTMLElement>("input, button")];
+    const all = [...e.currentTarget.querySelectorAll<HTMLElement>("input, button, [tabindex]")];
     const at = all.indexOf(document.activeElement as HTMLElement);
     e.preventDefault();
     all[(at + (e.shiftKey ? -1 : 1) + all.length) % all.length]?.focus();

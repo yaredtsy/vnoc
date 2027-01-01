@@ -46,8 +46,9 @@ function setUp(t: TestContext) {
       log: () => {},
       tell: () => {},
       idleMs,
-      link: (folder) => {
+      link: (folder, _trusted, log) => {
         const link = new PretendLink();
+        log(`a core of ${path.basename(folder)}`);
         const core = { folder, link, stopped: false };
         link.stop = async () => {
           await ending;
@@ -272,4 +273,20 @@ test("the list: the newest first, *not found* for a folder that is gone, and *Re
   off();
   projects.add(two);
   assert.equal(changes, 3);
+});
+
+test("each project keeps its own log, when it is closed and opened again too", async (t) => {
+  const { one, two, start } = setUp(t);
+  const projects = start();
+  const [first, second] = [projects.add(one).id, projects.add(two).id];
+  const log = async (project: ReturnType<typeof tab>) => {
+    await project.ask("showLog");
+    return project.got.flatMap((m) => ("show" in m && m.show === "log" ? [m.text] : [])).at(-1)!;
+  };
+  const mine = tab(projects, first);
+  const other = tab(projects, second);
+  assert.match(await log(mine), /a core of one/);
+  assert.match(await log(other), /a core of two/);
+  assert.doesNotMatch(await log(mine), /two/);
+  assert.doesNotMatch(await log(other), /one/);
 });
