@@ -136,10 +136,12 @@ one careful writer of ID lines, in Rust, and the index follows by itself.
 VS Code tells the core which files changed (`vnoc/filesChanged`). Here the server does, with **`@parcel/watcher`**, the watcher VS Code itself uses. It is
 the only package that must be installed beside ours, because it has a native part, built for every system we have.
 
-`watch.ts` does what `watchFiles` in `extension/src/core.ts` does. The rules in it (which files count, the 200 ms it collects, the folders that
-drivers skip, a folder that appears) go to `host/` in S2, so that there is one list of rules and two watchers.
+`ide/server/watch.ts` does what `extension/src/watch.ts` does. The rules (which files count, the 200 ms they are collected, the folders that drivers skip, a folder that appears) are `host/watchRules.ts`'s, so there
+is one list of rules and two watchers.
 
-- `.git/` and the skipped folders are given to the watcher as `ignore`, so that `node_modules` costs nothing.
+- `.git/`, the skipped folders, and a folder that is tagged as a cache (`CACHEDIR.TAG`, as Cargo's `target/`) are given to the watcher as `ignore`, so that `node_modules` costs nothing.
+- The skipped folders are known once the core has said its languages. The watcher starts then, and the core is told once, so that what changed before is not missed.
+- **When the system lost events** (it says so after a very large burst), the structure is read again.
 - `.vnoc/` above the opened folder cannot happen here: the project is the folder that `find_root` found.
 - **When the system has no watches left** (Linux, large projects): say so once, with the command that raises the limit. *Refresh Structure* still works.
 
@@ -162,9 +164,10 @@ drivers skip, a folder that appears) go to `host/` in S2, so that there is one l
 | server → shell | `{ ask, kind, … }` | say, confirm, pick, input; `ask` is a number. The same number again: what is open has other words |
 | shell → server | `{ typing, value, choice }` `{ active, value }` | the text of the box while it is typed, with the number of its `ask`; the row the person is on |
 | shell → server | `{ answer, value }` | what the person did. The tab closed: `undefined`, as a dialog that was dismissed |
-| server → shell | `{ show, … }` | open a page, its place, an address, a text to copy |
-| server → shell | `{ state }` | what changed of: the menus' keys, the names of the table, Needs Attention, the tour's item, whether the folder is trusted, whether something is read. All of it to a tab that connects |
+| server → shell | `{ show, … }` | open a page, its place, an address, a text to copy, Needs Attention, the log |
+| server → shell | `{ state }` | what changed of: the menus' keys, the names of the table, Needs Attention, the tour's item, whether the folder is trusted, whether something is read, the theme. All of it to a tab that connects |
 | shell → server | `{ command, argument }` | a menu entry was chosen |
+| shell → server | `{ tourStatus }` `{ theme }` `{ showLog }` | the tour's item or the colours at the foot was clicked; *Show Log* of a notice |
 
 **The line of a project** is `/p/<id>/socket`, that of the list is `/socket`. Both begin with the key. **The codes of a close:** 4000 another tab has the project, 4001 no key,
 4002 the folder is gone, 4003 no such project.

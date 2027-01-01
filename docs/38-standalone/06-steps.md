@@ -6,7 +6,7 @@ S2   a window that does not know where it runs   ─┘
 S3   the first page in a browser                 ─┐ you can see it
 S4   many projects, one port, safe               ─┘
 S5   menus and dialogs (S5a, S5b)                ─┐
-S6   it follows the files; code, colours          │ you can use it
+S6   it follows the files; colours; code (S6a, S6b) │ you can use it
 S7   edit and save                               ─┘
 S8   packages, tested on five systems            ─┐ anyone can install it: the first release
 S9   published                                   ─┘
@@ -82,11 +82,12 @@ folder is not, and a click on it asks with the sentence of 03 §4. In Rust: the 
 
 ## S6. It follows the files; code, colours
 
-The watcher, the code editor to read in (04 §5), *Open in …*, both themes, Show Log.
+**S6a, it follows the files, and the colours.** The watcher (03 §5), both themes (04 §4), Show Log. **Done when**, with the page open: a function renamed in another editor moves in the tree within a second; a
+doc changed by an agent changes on the page; a tour that `vnoc tour start` makes is in TOURS at once and grows while it is written; `git checkout` of another branch ends in the right tree. In both themes a
+picture of each page has no colour of the other.
 
-**Done when**, with the page open: a function renamed in another editor moves in the tree within a second; a doc changed by an agent changes on the page; a tour that
-`vnoc tour start` makes appears while it is written; `git checkout` of another branch ends in the right tree. A click on a function shows its code and no other line, with
-the file's line numbers; a click on the file's name shows the file; `⌘F` finds, and *Go to Line* takes the file's number. In both themes a picture of each page has no colour of the other.
+**S6b, code to read.** The code editor (04 §5), *Go to Code*, *Go to Call Site…*, *Open in …*. **Done when** a click on a function shows its code and no other line, with the file's line numbers; a click on the
+file's name shows the file; `⌘F` finds, and *Go to Line* takes the file's number.
 
 ## S7. Edit and save
 

@@ -39,8 +39,8 @@ calls `acquireVsCodeApi()` once.
 | the status bar item of a tour, *Restricted Mode* | the foot | S5 |
 | the clipboard | the browser's. If it refuses, the box shows the text with a *Copy* button | S5 |
 | Go to Code, the editor | our code editor (§5), with *Open in …* | S6, S7 |
-| the theme | `theme.css` | S6 |
-| the output channel, Show Log | the last 200 lines, in a dialog with *Copy* | S6 |
+| the theme | `theme.css` | S6a |
+| the output channel, Show Log | the project's last 200 lines, in a dialog with *Copy* | S6a |
 | a file with unsaved changes in a tab | there is none: the files on disk are the only copy | |
 | a menu of the editor, the cursor's node, the Explorer | nothing. These are VS Code's | |
 | Show Diff, a file against the last commit | a dialog with Monaco's diff | S7, S10 |
@@ -73,7 +73,8 @@ VS Code's theme files do not have them all: the rest are in its code. So:
   webview, and writes `ide/shell/theme.css`. Run by hand when VS Code's look changes;
 - a test compares the names in `webview/src/**` with the names in `theme.css`, in both themes. A new token with no colour fails it.
 
-The theme follows the computer. The button at the foot changes it, and `settings.json` keeps it.
+**The theme follows the computer.** The button at the foot asks *Same as the Computer*, *Dark* or *Light*, and `settings.json` keeps it, for every project. The server writes the choice into the HTML of the shell
+and of each page; the shell tells its frames when it changes. `tokens.css` reads the values on `<html>`, so they are set there, and `<body>` gets the class of VS Code that the pages read.
 
 ## 5. The code editor
 
