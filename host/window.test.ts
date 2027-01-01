@@ -306,3 +306,21 @@ test("the rows of Needs Attention are the window's: it says what is Missing and 
   await w.vnoc.handlers.structure(undefined);
   assert.equal(drawn, 1, "the same rows are not drawn again");
 });
+
+test("the copy says who wrote each page's list last: the page's load, or the host; it is kept while the list is empty, and with the window", async (t) => {
+  const saved = new Map<string, string>();
+  const w = open(t, saved);
+  const doc = "/project/.vnoc/nodes/X/note.md";
+  const draft: Draft = { kind: "doc", key: doc, card: A, path: doc, range: range(0), version: 1, base: "old", prefix: "", eol: "\n", text: "new", state: "editing" };
+  assert.deepEqual(await w.vnoc.handlers.drafts({ page: "canvas" }), { drafts: [] });
+  w.vnoc.note({ type: "drafts", page: "canvas", drafts: [draft], by: "load-1" });
+  assert.deepEqual(await w.vnoc.handlers.drafts({ page: "canvas" }), { drafts: [draft], by: "load-1" });
+  w.vnoc.note({ type: "drafts", page: "canvas", drafts: [], by: "load-2" });
+  assert.deepEqual(await open(t, saved).vnoc.handlers.drafts({ page: "canvas" }), { drafts: [], by: "load-2" });
+
+  w.vnoc.note({ type: "drafts", page: "canvas", drafts: [draft], by: "load-2" });
+  w.answers.push("Discard");
+  w.vnoc.pageClosed("canvas");
+  await until("the drafts to be dropped", () => !w.saved.has("vnoc.drafts"));
+  assert.deepEqual(await w.vnoc.handlers.drafts({ page: "canvas" }), { drafts: [], by: "host" });
+});

@@ -9,6 +9,14 @@ import type { Dialogs, Store } from "./editor.ts";
 
 /** The key of the copy in the project's store: a list per page, replaced as a whole each time. */
 export const DRAFTS_KEY = "vnoc.drafts";
+/** The key of who wrote each page's list last: a page load's own id, or `"host"` for a change made here. It is kept while the list is empty too. */
+export const DRAFTS_BY_KEY = "vnoc.draftsBy";
+
+const readBy = (value: unknown): Partial<Record<Page, string>> =>
+  Object.fromEntries(PAGES.flatMap((page) => {
+    const by = (value as Partial<Record<Page, unknown>> | undefined)?.[page];
+    return typeof by === "string" ? [[page, by]] : [];
+  }));
 
 /** A notification with buttons: the button pressed, or `undefined` when it was dismissed. A parameter of the copy, so a test can answer it. */
 export type Notify = (message: string, ...buttons: string[]) => Promise<string | undefined>;
@@ -25,6 +33,8 @@ export interface DraftCopyDeps {
 
 export class DraftCopy {
   private held: Copy;
+  /** who wrote each page's list last, so that a page that starts knows whether its own drafts or these are the newer */
+  private by: Partial<Record<Page, string>>;
   /** how a notification is shown; a test replaces it */
   private notify: Notify;
   private readonly store: Store;
@@ -37,6 +47,7 @@ export class DraftCopy {
     this.notify = this.show;
     this.deps = deps;
     this.held = readCopy(store.get(DRAFTS_KEY));
+    this.by = readBy(store.get(DRAFTS_BY_KEY));
   }
 
   /** For a test: how the notifications are shown from now on. No argument: the editor's own dialog. */
@@ -54,13 +65,27 @@ export class DraftCopy {
     return [...this.held.canvas, ...this.held.docs];
   }
 
-  /** What a page said (its whole list): that page's list is replaced, the other's is kept. An empty list clears it: the last draft was saved or discarded. */
-  replace(page: Page, drafts: unknown): void {
+  /** Who wrote this page's list last, or undefined: nobody that said who it was. */
+  writtenBy(page: Page): string | undefined {
+    return this.by[page];
+  }
+
+  /** What a page said (its whole list): that page's list is replaced, the other's is kept. An empty list clears it: the last draft was saved or discarded. `by`: that page's load. */
+  replace(page: Page, drafts: unknown, by?: string): void {
+    this.wrote(page, by);
     this.set(withPage(this.held, page, readCopy({ [page]: drafts })[page]));
   }
 
   clear(page: Page): void {
+    this.wrote(page, "host");
     this.set(withPage(this.held, page, []));
+  }
+
+  private wrote(page: Page, by: string | undefined): void {
+    if (this.by[page] === by) return;
+    const { [page]: _before, ...rest } = this.by;
+    this.by = by === undefined ? rest : { ...rest, [page]: by };
+    this.store.set(DRAFTS_BY_KEY, this.by);
   }
 
   /** Whether `asking` may not edit this doc because the other page has a draft of it (§8). */
@@ -121,6 +146,7 @@ export class DraftCopy {
         }
       }
       const settled = settle(drafts, answers);
+      this.wrote(page, "host");
       this.set(withPage(this.held, page, settled.remaining));
       failed += settled.failed;
     }

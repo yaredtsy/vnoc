@@ -130,6 +130,22 @@ export function restoreDrafts(saved: unknown): Drafts {
 }
 
 /**
+ * What a page that starts holds, and whether the host is to be told (`send: "own"`). `own`: the drafts it has now; `kept`: the keys of those it had kept from before it
+ * asked; `theirs`: the host's copy; `by`: who wrote that copy last; `loads`: this load of the page and the earlier ones of its frame.
+ *
+ * - The copy was written by one of `loads`: nothing came between, so the page's own are at least as new (they are kept at each keystroke, the host is told later). A draft
+ *   the page no longer has was saved or discarded, and does not come back.
+ * - It was written by another (another tab had the project, or the host saved or dropped them): the host's copy counts. Of the page's own, only a draft typed while it
+ *   was asking is kept.
+ * - Nobody is named (no draft was ever told of, or a copy of an older version): the page's own when it had kept any, else the host's, with what was typed meanwhile.
+ */
+export function startDrafts(f: { own: Drafts; kept: ReadonlySet<string>; theirs: Drafts; by: string | undefined; loads: readonly string[] }): { drafts: Drafts; send: "own" | "none" } {
+  if (f.by === undefined ? f.kept.size > 0 : f.loads.includes(f.by)) return { drafts: f.own, send: "own" };
+  const typed = Object.fromEntries(Object.entries(f.own).filter(([key]) => !f.kept.has(key)));
+  return { drafts: { ...f.theirs, ...typed }, send: Object.keys(typed).length > 0 ? "own" : "none" };
+}
+
+/**
  * Whether what Save writes takes as many lines as the draft started from, and ends in the same column: then the node's range is where it was and nothing below moved,
  * so the index has nothing to say about these lines.
  */
@@ -161,7 +177,7 @@ export const canSave = (d: Draft | undefined): d is Draft => d !== undefined && 
  */
 export interface Notice {
   /** `readOnly`: not a Save's doing, but why there is none to press */
-  kind: "written" | "error" | "readOnly";
+  kind: "written" | "error" | "readOnly" | "away";
   text: string;
 }
 
@@ -239,6 +255,8 @@ export interface CodeFacts {
   settling: boolean;
   /** why the file can be read and not edited (`CodeResult.readOnly`) */
   readOnly?: string;
+  /** the browser's server is gone (`connection`) */
+  away?: boolean;
   file: string;
   notice?: Notice;
 }
@@ -259,9 +277,13 @@ export type CodeMark =
  * The one line above a card's code, in this order: another card holds the node's draft; a draft's own state (conflict, gone); the file has unsaved changes (this line replaces
  * "unsaved in editor", and says what the last Save did when that is why the file is dirty); the file is being saved; what the last Save did.
  */
+/** What a draft says while the server is gone. */
+export const AWAY: Notice = { kind: "away", text: "V-NOC is not running: your text is kept here. Save it when V-NOC is back." };
+
 export function codeMark(f: CodeFacts): CodeMark | null {
   if (f.holder !== null) return { kind: "elsewhere", holder: f.holder, text: ELSEWHERE_TEXT };
   if (f.hasDraft) {
+    if (f.away) return { kind: "notice", notice: AWAY };
     const line = f.state ? stateLine(f.state, f.file) : null;
     if (line) return { kind: "state", ...line };
     return f.notice ? { kind: "notice", notice: f.notice } : null;

@@ -225,6 +225,21 @@ iframe.canvas {
   text-align: center;
 }
 
+/* the server is gone and a page holds a draft: said at the top, over no page's text */
+.away {
+  position: fixed;
+  z-index: 5;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: min(560px, 90vw);
+  padding: 0 16px;
+  background: var(--card);
+  border: 1px solid var(--vscode-editorWarning-foreground);
+  border-radius: 6px;
+  text-align: center;
+}
+
 /* at the bottom right, over the pages, which stay usable */
 .notices {
   position: fixed;

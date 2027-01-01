@@ -38,6 +38,8 @@ export interface Deps {
   dirtyFiles(): string[];
   /** the host's copy of a page's drafts */
   drafts(page: Page): Draft[];
+  /** who wrote that copy last */
+  draftsBy(page: Page): string | undefined;
   /** the call trees held, by entry key */
   callTrees(): Record<string, CallTreeResult>;
   /** the languages that load their project before a call tree */
@@ -122,7 +124,10 @@ export function createHandlers(d: Deps): Handlers {
     openLink: ({ href, from }) => d.docs.openLink(href, from),
     goToCode: ({ key }) => d.goToCode(key),
     dirtyFiles: async () => ({ paths: d.dirtyFiles() }),
-    drafts: async ({ page }) => ({ drafts: d.drafts(page) }),
+    drafts: async ({ page }) => {
+      const by = d.draftsBy(page);
+      return { drafts: d.drafts(page), ...(by === undefined ? {} : { by }) };
+    },
     callTrees: async () => d.callTrees(),
     loadingLanguages: async () => d.loadingLanguages(),
     openAt: ({ path, range }) => d.openAt(path, range),

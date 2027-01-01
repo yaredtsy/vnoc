@@ -213,6 +213,7 @@ export function createWindow({ editor: side, link: line, actions, trail, suiteDi
     copyText: (text) => editor.copy(text),
     dirtyFiles: () => editor.files.dirty(),
     drafts: (page) => drafts.drafts(page),
+    draftsBy: (page) => drafts.writtenBy(page),
     callTrees: () => callTrees.all(),
     loadingLanguages: () => loadingLanguages(core.languages),
     session: () => session.get(),
@@ -323,7 +324,7 @@ export function createWindow({ editor: side, link: line, actions, trail, suiteDi
           wantCalls();
           break;
         case "drafts":
-          drafts.replace(note.page, note.drafts);
+          drafts.replace(note.page, note.drafts, note.by);
           break;
         case "error":
           editor.log(`a V-NOC page crashed while drawing: ${note.message}`);

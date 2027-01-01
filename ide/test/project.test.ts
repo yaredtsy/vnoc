@@ -620,3 +620,29 @@ test("a draft is saved to the disk, in a folder that is not trusted too; a file 
   assert.deepEqual(fs.readdirSync(folder).filter((name) => name !== ".vnoc"), []);
 });
 
+test("drafts: on disk at once, with who wrote them; closing the docs page asks nothing; the next tab has the docs page opened for a docs draft", async (t) => {
+  const { tab, store } = open(t);
+  const first = tab();
+  await first.ask("sidebar", "structure");
+  await first.ask("canvas", "session");
+  await first.ask("docs", "session");
+  const doc = path.join(ROOT, ".vnoc", "nodes", "ab", "n.md");
+  const draft = { kind: "doc" as const, key: doc, card: A, path: doc, range: { start: { line: 0, character: 0 }, end: { line: 1, character: 0 } }, version: 1, base: "old", prefix: "", eol: "\n" as const, text: "new", state: "editing" as const };
+  assert.deepEqual((await first.ask("docs", "drafts", { page: "docs" })).result, { drafts: [] });
+  first.note("docs", { type: "drafts", page: "docs", drafts: [draft], by: "load-1" });
+  assert.deepEqual((await first.ask("docs", "drafts", { page: "docs" })).result, { drafts: [draft], by: "load-1" });
+  assert.deepEqual(store.get("vnoc.draftsBy"), { docs: "load-1" });
+
+  first.line.receive({ closed: "docs" });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.ok(first.got.every((m) => !("ask" in m)), "nothing is asked");
+  assert.deepEqual((await first.ask("canvas", "drafts", { page: "docs" })).result, { drafts: [draft], by: "load-1" });
+
+  first.line.gone();
+  const again = tab();
+  assert.deepEqual(again.got.flatMap((m) => ("show" in m && m.show === "page" && m.page === "docs" ? [m.node] : [])), [A]);
+  // a tab that comes back with the docs page still there is not told to open it
+  const third = tab(["docs"]);
+  assert.deepEqual(third.got.filter((m) => "show" in m), []);
+});
+

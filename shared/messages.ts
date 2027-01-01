@@ -385,7 +385,7 @@ export interface Requests {
    * the host's copy of the drafts (§7, 9.5c), as the last `drafts` note left it; a canvas asks once when it starts, and takes them only when its own saved state has none (a
    * webview reload keeps its own). Reading them does not clear them: only the page's empty list, Discard and a Save All that handled them do
    */
-  drafts: { params: { page: Page }; result: { drafts: Draft[] } };
+  drafts: { params: { page: Page }; result: { drafts: Draft[]; by?: string } };
   /** the call trees the host holds, by the key of their entry: a canvas that opens later asks once, then listens for the `callTree` event */
   callTrees: { params: void; result: Record<string, CallTreeResult> };
   /** the languages that load their project before they answer a call tree (`shared/languages.ts`): a canvas asks once when it starts, then listens for the `loadingLanguages` event */
@@ -498,6 +498,8 @@ export interface Events {
    * only word of one
    */
   codeChanged: { path: string };
+  /** the browser: the line to the server is gone (a page's drafts stay, and nothing is saved until it is back: the page is made anew then) */
+  connection: { connected: boolean };
   /** the docs tab beside an editor is already open: show this node and stay on it (pinned); `path`: and show this doc of it (a search pick) */
   showNode: { id: string; path?: string };
   /** the set of files with unsaved changes changed: `paths` are all of them, relative to the opened folder, sorted (the whole set, as the session is: nothing to get out of step). A card marks its code while its file is in it */
@@ -524,7 +526,7 @@ export type Notes =
   | { type: "rendered"; context: string; visible: number; hidden: number; callCards: number; chevrons: number } // the extension's test suite uses it; `context`: the context the canvas drew; `callCards`: call cards drawn; `chevrons`: function and class cards that show a chevron for their calls
   | { type: "cardsDrawn"; keys: string[]; onScreen: string[] } // `keys`: the function and class cards on the canvas's screen that show nothing of their calls yet, the one to look at first first: the host probes those. `onScreen`: every function and class card on screen, with or without structure children: the host's prefetch of the selected one is for those
   | { type: "chipsDrawn"; chips: { id: string; label: string; active: boolean; dot?: "pulsing" | "still" }[] } // the bar's context chips changed (none: one context); a tour's chip has a writing dot while it is being written (`pulsing`, or `still` with no news): the extension's test suite uses it
-  | { type: "drafts"; page: Page; drafts: Draft[] } // a page's drafts (`page`: the canvas, or the docs tab: the host merges both into one copy), the whole list: the host keeps a copy so a closed canvas does not lose them (§7, 9.5c). At once when a draft starts, changes state or goes; 500 ms after the last keystroke for typing; at once when the page is hidden
+  | { type: "drafts"; page: Page; drafts: Draft[]; by?: string } // a page's drafts (`page`: the canvas, or the docs tab: the host merges both into one copy), the whole list: the host keeps a copy so a closed canvas does not lose them (§7, 9.5c). At once when a draft starts, changes state or goes; 500 ms after the last keystroke for typing; at once when the page is hidden
   | { type: "draftsDrawn"; count: number; label: string } // the bar's "N unsaved drafts" chip changed (`count` 0, `label` "": no chip): the extension's test suite uses it
   | { type: "warned"; level: "none" | "warning" | "error"; text: string } // the bar's ⚠ changed: the extension's test suite uses it
   | { type: "sidebarRendered"; context: string; rows: number; selected: string | null; inView: boolean; drawn: boolean; height: number } // one panel of the STRUCTURE view drew (`context`: whose panel): how many rows, which one is selected (the active context's, or null), whether the list is scrolled to it (`inView`: read from the element), whether its row is in the page (`drawn`: the virtualizer put it there; a different fact), and how high the list is in px (0: the view is hidden or not laid out, and nothing can be in view). The extension's test suite uses it

@@ -6,6 +6,7 @@ import type { Range } from "@vnoc/shared/messages.ts";
 import type { Placed } from "../canvas/layout.ts";
 import { on, request } from "../host.ts";
 import { unsavedDrafts, nextCard } from "../canvas/top-bar/unsavedDrafts.ts";
+import { useConnection } from "./connection.ts";
 import { canSave, docBaselineOf, draftFrom, indexMovedOn, markKey, noticeFor, sameShape, savedAs, settleTyping } from "./draftRules.ts";
 import { PAGE } from "./page.ts";
 import { useData } from "./data.ts";
@@ -126,7 +127,7 @@ export function discardDraft(key: string): void {
  */
 export async function saveDraft(key: string): Promise<void> {
   const d = useDrafts.getState().drafts[key];
-  if (!canSave(d)) return;
+  if (!canSave(d) || useConnection.getState().away) return; // the card says that the server is gone
   const file = d.path.slice(d.path.lastIndexOf("/") + 1);
   const mark = markKey(d);
   setNotice(mark, null);

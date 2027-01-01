@@ -28,6 +28,8 @@ interface Saved {
   viewports?: Viewports;
   /** the drafts of the cards being edited (docs/17 E6): in the one object, so the one `setState` below keeps them */
   drafts?: Drafts;
+  /** the ids of this frame's loads, the latest last (`draftRules.ts`, `startDrafts`) */
+  draftIds?: string[];
 }
 
 /** What a card's code needs: columns for its width, lines for its height. */
@@ -77,6 +79,11 @@ interface View {
 }
 
 const saved = vscode.getState<Saved>() ?? {};
+
+/** This load of the page, and the earlier ones of its frame: by these a page knows that it wrote the host's copy of its drafts last. */
+export const pageLoad = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+export const earlierLoads: readonly string[] = saved.draftIds ?? [];
+const draftIds = [...earlierLoads, pageLoad].slice(-20);
 
 export const useView = create<View>(() => ({
   codeOpen: new Set(saved.codeOpen),
@@ -165,7 +172,8 @@ export const setPanelShares = (shares: Record<string, number>) => useView.setSta
 // the one place the view is saved: the view and the drafts are one object, because `setState` keeps one object per webview (a second call would wipe this one)
 function save() {
   const { codeOpen, docsOpen, docWidth, minimap, pinned, panelShares, stageHeight, stageText, stageFolded, toursFolded, toursShare, viewports } = useView.getState();
-  vscode.setState<Saved>({ codeOpen: [...codeOpen], docsOpen, docWidth, minimap, pinned: pinned ?? undefined, panelShares, stageHeight, stageText, stageFolded, toursFolded, toursShare, viewports: toSave(viewports), drafts: useDrafts.getState().drafts });
+  vscode.setState<Saved>({ codeOpen: [...codeOpen], docsOpen, docWidth, minimap, pinned: pinned ?? undefined, panelShares, stageHeight, stageText, stageFolded, toursFolded, toursShare, viewports: toSave(viewports), drafts: useDrafts.getState().drafts, draftIds });
 }
 useView.subscribe(save);
 useDrafts.subscribe(save);
+save(); // this load's id is kept before anything else changes

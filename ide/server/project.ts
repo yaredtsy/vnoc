@@ -8,6 +8,7 @@ import { type Handlers, serve } from "@vnoc/host/relay.ts";
 import { type AttentionRow, drawRow } from "@vnoc/host/attention.ts";
 import { type VnocWindow, createWindow } from "@vnoc/host/window.ts";
 import { languageExtensions, skippedFolderNames } from "@vnoc/shared/languages.ts";
+import { countingDrafts } from "@vnoc/shared/drafts.ts";
 import type { Notes, RequestMessage } from "@vnoc/shared/messages";
 
 import type { AttentionNode, Frame, NoticeKind, State, Theme, ToServer } from "../wire.ts";
@@ -282,7 +283,7 @@ export function createProject({ folder, store, link, trust, trusted, log, logTex
     if ("closed" in message) {
       pages.closed(message.closed);
       if (message.closed === "code") drawn = undefined;
-      else if (message.closed !== "sidebar") vnoc.pageClosed(message.closed);
+      // nothing is asked about the drafts of a page that is closed, as VS Code does: they stay in the store, and the page has them when it is opened again
       return;
     }
     // what nothing watches (a README) may have changed while the other tab was in front
@@ -309,6 +310,8 @@ export function createProject({ folder, store, link, trust, trusted, log, logTex
     } else {
       if (said.type === "sidebarRendered") pages.sidebarDrew();
       vnoc.note(said);
+      // what was typed is on disk at once: the page has waited before it sent, and a server that is killed must not add its own wait to that
+      if (said.type === "drafts") store.flush();
     }
   }
 
@@ -320,6 +323,9 @@ export function createProject({ folder, store, link, trust, trusted, log, logTex
       there = true;
       window ??= open();
       tellState(whole());
+      // the canvas is always there and takes its drafts when it is made. A draft of a doc is on the docs page, which is opened for it
+      const [held] = countingDrafts(window.drafts.drafts("docs"));
+      if (held && !frames.includes("docs")) pages.openDocs(held.card);
       for (const [kind, text] of notices) pages.tell({ notice: kind, text });
       dialogs.reopen();
       tellUnwatched();

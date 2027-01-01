@@ -270,9 +270,20 @@ test("the list: the newest first, *not found* for a folder that is gone, and *Re
   assert.deepEqual([cores[0].stopped, changes], [true, 3]);
   await new Promise((resolve) => setTimeout(resolve, 600));
   assert.ok(!fs.existsSync(file), "no write of its window brings it back");
+
+  // a row with a draft goes too, and what was typed is kept for the folder
+  const kept = path.join(home.folder, "windows", `${second}.json`);
+  const draft = { key: A, card: A, path: "app.py", range: { start: { line: 0, character: 0 }, end: { line: 1, character: 0 } }, version: 1, base: "a", prefix: "", eol: "\n", text: "b", state: "editing" };
+  tab(projects, second).line.receive({ page: "canvas", message: { type: "drafts", page: "canvas", drafts: [draft], by: "p1" } as never });
+  assert.ok(fs.readFileSync(kept, "utf8").includes('"text": "b"'), "on disk at once");
+  fs.rmSync(two, { recursive: true });
+  await projects.remove(second);
+  assert.deepEqual(projects.list(), []);
+  assert.ok(fs.readFileSync(kept, "utf8").includes('"text": "b"'));
   off();
+  fs.mkdirSync(two);
   projects.add(two);
-  assert.equal(changes, 3);
+  assert.equal(changes, 4);
 });
 
 test("each project keeps its own log, when it is closed and opened again too", async (t) => {

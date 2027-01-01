@@ -4,6 +4,8 @@ import * as os from "node:os";
 import * as path from "node:path";
 
 import type { CoreLink } from "@vnoc/host/core.ts";
+import { DRAFTS_KEY } from "@vnoc/host/draftCopy.ts";
+import { countingDrafts, readCopy } from "@vnoc/shared/drafts.ts";
 
 import type { ListRow } from "../wire.ts";
 import { createStore } from "./editor/store.ts";
@@ -194,9 +196,11 @@ export function createProjects({ home, link, log, tell, themes = createThemes(ho
       await closing.get(id);
       if (isFolder(known.path)) return;
       logs.delete(id);
-      home.remove(`windows/${id}.json`);
+      // what a person typed and did not save is not removed with a row: the same folder, added again, has it again
+      const kept = countingDrafts(Object.values(readCopy(home.read(`windows/${id}.json`, isObject)?.[DRAFTS_KEY])).flat());
+      if (kept.length === 0) home.remove(`windows/${id}.json`);
       save(rows().filter((r) => r.id !== id));
-      log(`removed ${known.path} from the list`);
+      log(`removed ${known.path} from the list${kept.length === 0 ? "" : `; its ${kept.length === 1 ? "draft is" : `${kept.length} drafts are`} kept`}`);
     },
     onChange(run) {
       watchers.add(run);

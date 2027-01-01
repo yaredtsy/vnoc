@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { dedent } from "@vnoc/shared/indent.ts";
 import { type Placed, codeColumns } from "../canvas/layout.ts";
 import { post, request } from "../host.ts";
+import { useConnection } from "../state/connection.ts";
 import { useDirtyFiles } from "../state/dirty.ts";
 import { type CodeFacts, type DraftAction, baselineOf, codeMark, draftFor, editBlock, isWritable } from "../state/draftRules.ts";
 import { fileStateChanged, setBaseline, useDrafts } from "../state/drafts.ts";
@@ -70,7 +71,8 @@ export function NodeCode({ node }: { node: Placed }) {
   const file = node.path.slice(node.path.lastIndexOf("/") + 1);
   const fileDirty = dirty || (state !== null && "text" in state && state.dirty);
   const readOnly = state && "text" in state ? state.readOnly : undefined;
-  const facts: CodeFacts = { hasDraft, holder, state: draft?.state ?? null, dirty: fileDirty, settling, readOnly, file, notice };
+  const away = useConnection((s) => s.away);
+  const facts: CodeFacts = { hasDraft, holder, state: draft?.state ?? null, dirty: fileDirty, settling, readOnly, away, file, notice };
   const mark = codeMark(facts);
   useEffect(() => {
     post({ type: "editState", key: node.id, state: editState, elsewhere: holder !== null, mark: mark?.kind ?? null });

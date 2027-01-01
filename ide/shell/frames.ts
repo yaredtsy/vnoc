@@ -30,6 +30,8 @@ export interface LineEvents {
   notice?(kind: NoticeKind, text: string): void;
   /** the pages the shell has open */
   frames?(): Frame[];
+  /** a page said how many drafts it holds */
+  drafts?(page: Frame, count: number): void;
   /** the line of the list, the key was right */
   projects?(rows: ListRow[]): void;
 }
@@ -92,7 +94,11 @@ export function connect(address: string, events: LineEvents): Line {
     for (const [page, element] of frames) {
       if (element.contentWindow !== e.source) continue;
       // what the bridge says is the shell's, and the rest is the page's
-      return isFromBridge(e.data) ? events.bridge?.(page, element, e.data) : send({ page, message: e.data });
+      if (isFromBridge(e.data)) return events.bridge?.(page, element, e.data);
+      const said = e.data as { type?: unknown; drafts?: unknown };
+      // heard here too, with the line down: the shell does not cover a page that holds one
+      if (said?.type === "drafts" && Array.isArray(said.drafts)) events.drafts?.(page, said.drafts.length);
+      return send({ page, message: e.data });
     }
   });
 
@@ -133,6 +139,8 @@ export function connect(address: string, events: LineEvents): Line {
     mine.onclose = (e) => {
       if (socket !== mine) return;
       admitted = false;
+      // each page is told, so that a draft says that it cannot be saved; when the line is back the pages are made anew
+      for (const element of frames.values()) element.contentWindow?.postMessage({ type: "event", name: "connection", data: { connected: false } }, location.origin);
       if (e.code === TAKEN) {
         frames.clear();
         return events.state("taken");

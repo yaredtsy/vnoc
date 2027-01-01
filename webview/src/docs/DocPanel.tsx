@@ -23,6 +23,7 @@ import { clearCodeFocus, setDocWidth, useView } from "../state/view.ts";
 import { type DocSubject, calledByText } from "@vnoc/shared/docSubject.ts";
 import { docFormat } from "@vnoc/shared/docFormat.ts";
 import type { DocInfo, TreeNode } from "@vnoc/shared/messages.ts";
+import { useConnection } from "../state/connection.ts";
 import { type DocButtonId, docButtons, docLine } from "./docEdit.ts";
 import { HtmlDoc } from "./HtmlDoc.tsx";
 import { renderMarkdown } from "./markdown.ts";
@@ -95,7 +96,8 @@ export function DocPanel({ node, calledBy = null, choose = null, onShown, revisi
   const focusRequest = useView((v) => (path !== null && v.focusCode?.id === path ? v.focusCode.n : 0));
   const onFocused = useCallback((n: number) => path !== null && clearCodeFocus(path, n), [path]);
   const file = path ? path.slice(path.lastIndexOf("/") + 1) : "";
-  const line = docLine({ refused, busy, asking: PAGE, state: draft?.state ?? null, file, notice });
+  const away = useConnection((s) => s.away);
+  const line = docLine({ refused, busy, asking: PAGE, state: draft?.state ?? null, file, notice, away });
   // the latest of what a change of the doc needs, without listening again each time
   const latest = useRef({ source, hasDraft, ref });
   latest.current = { source, hasDraft, ref };
@@ -242,7 +244,7 @@ export function DocPanel({ node, calledBy = null, choose = null, onShown, revisi
           </Select>
         )}
         {docButtons(editState, draft ? isChanged(draft) : false, source).map(({ id, disabled, pressed }) => (
-          <IconButton key={id} size="icon-sm" label={BUTTONS[id].label} disabled={disabled} aria-pressed={pressed} variant={pressed ? "secondary" : "ghost"} onClick={run[id]}>
+          <IconButton key={id} size="icon-sm" label={BUTTONS[id].label} disabled={disabled || (away && id === "save")} aria-pressed={pressed} variant={pressed ? "secondary" : "ghost"} onClick={run[id]}>
             <Codicon name={BUTTONS[id].icon} />
           </IconButton>
         ))}

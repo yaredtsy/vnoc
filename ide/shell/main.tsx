@@ -59,6 +59,8 @@ function Shell() {
   /** a page that takes the keyboard once it is drawn: a frame that is not there yet, or that is behind, cannot */
   const [wanted, setWanted] = useState<{ page: Frame } | null>(null);
   const line = useRef<Line | null>(null);
+  /** how many drafts each page that is there holds */
+  const [drafts, setDrafts] = useState<Partial<Record<Frame, number>>>({});
   const [folder, setFolder] = useState("");
   const [notices, setNotices] = useState<Partial<Record<NoticeKind, string>>>({});
   const forget = (kind: NoticeKind) => setNotices(({ [kind]: _, ...rest }) => rest);
@@ -133,6 +135,7 @@ function Shell() {
         setLog(null);
         if (gone !== undefined) setFolder(gone);
       },
+      drafts: (page, count) => setDrafts((held) => (held[page] === count ? held : { ...held, [page]: count })),
       frames: () => ["sidebar", "canvas", ...(docsOpen.current ? (["docs"] as const) : []), ...(codeOpen.current ? (["code"] as const) : [])],
       project: (next) => {
         setState("open");
@@ -143,6 +146,7 @@ function Shell() {
         setTrusting(false);
         setLog(null);
         setUi(NOTHING);
+        setDrafts({});
         setName(next);
         document.title = `${next} · V-NOC`;
         setGeneration((n) => n + 1);
@@ -179,6 +183,7 @@ function Shell() {
           if (message.page !== "docs") return;
           line.current?.close("docs");
           setDocs(null);
+          setDrafts(({ docs: _, ...rest }) => rest);
         } else if (message.page === "code") {
           setCode(true);
           setAsked("code");
@@ -248,7 +253,10 @@ function Shell() {
   const closeFront = () => {
     line.current?.close(front);
     if (front === "code") setCode(false);
-    else setDocs(null);
+    else {
+      setDocs(null);
+      setDrafts(({ docs: _, ...rest }) => rest);
+    }
   };
 
   if (state === "taken") return <Notice text="This project is open in another tab." button="Use Here" run={() => line.current?.useHere()} />;
@@ -372,7 +380,15 @@ function Shell() {
         ))}
         <Messages entries={asks.entries} answer={asks.answer} />
       </div>
-      {state === "lost" && <Notice text={STOPPED} />}
+      {/* a page with a draft is not covered: its text can still be typed in, and it says that it cannot be saved */}
+      {state === "lost" &&
+        (Object.values(drafts).some((count) => count! > 0) ? (
+          <div className="away" role="status">
+            <Sentence text={STOPPED} />
+          </div>
+        ) : (
+          <Notice text={STOPPED} />
+        ))}
     </>
   );
 }

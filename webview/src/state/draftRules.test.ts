@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { type Baseline, type Draft, type Drafts, ELSEWHERE_TEXT, type CodeFacts, baselineOf, codeMark, docBaselineOf, draftFrom, isWritable, settleTyping, feedFor, markKey, newDocDraft, canSave, draftFor, editBlock, isUnsaved, indexMovedOn, sameShape, isChanged, newDraft, noticeAfterFileState, noticeFor, restoreDrafts, savedAs, stateLine, ACTION_TEXT, startText, typed, withDraft, withState, without } from "./draftRules.ts";
+import { type Baseline, type Draft, type Drafts, ELSEWHERE_TEXT, type CodeFacts, baselineOf, codeMark, docBaselineOf, draftFrom, isWritable, settleTyping, feedFor, markKey, newDocDraft, canSave, draftFor, editBlock, isUnsaved, indexMovedOn, sameShape, startDrafts, AWAY, isChanged, newDraft, noticeAfterFileState, noticeFor, restoreDrafts, savedAs, stateLine, ACTION_TEXT, startText, typed, withDraft, withState, without } from "./draftRules.ts";
 
 // The rules of a draft (docs/17-edit-in-canvas.md §4, §5, E6).
 
@@ -331,3 +331,31 @@ test("a file that cannot be edited: the card says why, and its code takes no typ
   assert.equal(isWritable(facts), false);
   assert.equal(isWritable({ ...facts, readOnly: undefined }), true);
 });
+
+test("which drafts a page that starts holds: its own when it wrote the host's copy last, the host's when another did", () => {
+  const draft = (text: string): Draft => ({ key: "k", card: "k", path: "a.py", range: { start: { line: 0, character: 0 }, end: { line: 1, character: 0 } }, version: 1, base: "a", prefix: "", eol: "\n", text, state: "editing" });
+  const mine = { k: draft("mine") };
+  const host = { k: draft("host's") };
+  const start = (own: Drafts, theirs: Drafts, by: string | undefined, kept = Object.keys(own)) => startDrafts({ own, kept: new Set(kept), theirs, by, loads: ["a1", "a2"] });
+
+  // a reload, and a server that was started again: what was typed just before is here and not there yet
+  assert.deepEqual(start(mine, host, "a1"), { drafts: mine, send: "own" });
+  // saved or discarded just before: it does not come back
+  assert.deepEqual(start({}, host, "a2"), { drafts: {}, send: "own" });
+  // another tab had the project: its draft, or that there is none, whatever this one still holds
+  assert.deepEqual(start(mine, host, "b1"), { drafts: host, send: "none" });
+  assert.deepEqual(start(mine, {}, "b1"), { drafts: {}, send: "none" });
+  assert.deepEqual(start(mine, {}, "host"), { drafts: {}, send: "none" });
+  // typed while the page was asking: kept, and told
+  assert.deepEqual(start({ n: draft("new") }, host, "b1", []), { drafts: { ...host, n: draft("new") }, send: "own" });
+  // nobody named: as it was
+  assert.deepEqual(start(mine, host, undefined), { drafts: mine, send: "own" });
+  assert.deepEqual(start({}, host, undefined), { drafts: host, send: "none" });
+});
+
+test("a draft says that the server is gone, before what else it would say", () => {
+  const facts: CodeFacts = { hasDraft: true, holder: null, state: "conflict", dirty: false, settling: false, file: "a.py", away: true };
+  assert.deepEqual(codeMark(facts), { kind: "notice", notice: AWAY });
+  assert.equal(codeMark({ ...facts, away: false })?.kind, "state");
+});
+
