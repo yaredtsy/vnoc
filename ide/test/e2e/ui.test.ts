@@ -131,8 +131,9 @@ function watch(tab: Page): Page {
 const newContext = () => browser.newContext({ viewport: { width: 1500, height: 900 }, reducedMotion: "reduce" });
 
 before(async () => {
-  fs.rmSync(out, { recursive: true, force: true });
   fs.mkdirSync(out, { recursive: true });
+  // its own pictures only: those of the other tests are below
+  for (const file of fs.readdirSync(out)) if (file.endsWith(".png")) fs.rmSync(path.join(out, file));
   tmp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "vnoc-e2e-")));
   project = path.join(tmp, "project");
   other = path.join(tmp, "other");
@@ -296,7 +297,7 @@ test("the tour is played from its cover to its end", async () => {
 
 test("a reload is where it was, and the docs page closes", async () => {
   await page.reload();
-  // what was selected and open comes back; pan and zoom do not (the page keeps them for itself only, webview/src/state/viewports.ts)
+  // what was selected and open comes back; that pan and zoom do too is looked at in menus.test.ts
   await card(USES).locator('[aria-selected="true"]').waitFor();
   await card(USES).locator(".view-line").filter({ hasText: "helper" }).waitFor();
   await until("the calls again", async () => (await calls().count()) === 2);
