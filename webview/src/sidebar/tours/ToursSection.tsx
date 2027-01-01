@@ -21,7 +21,7 @@ import { DEFAULT_TOURS_SHARE, dragTours, toursShare } from "./split.ts";
 import { useData } from "../../state/data.ts";
 import { type Entry, addTomb, afterOf, removeTomb, useDeleted, withTombs } from "./deleted.ts";
 import { listItem } from "./list.ts";
-import { ASK_FOR_ONE, copyRequest, emptyOn, lineTwo, opensAt, selectionOf, showAll, stateWordOf, viewButtons, viewKey, viewOf, type ListView } from "./onView.ts";
+import { ASK_FOR_ONE, copyRequest, emptyOn, lineTwo, opensAt, rowsSignature, selectionOf, showAll, stateWordOf, viewButtons, viewKey, viewOf, type ListView } from "./onView.ts";
 import { headerPlace, rowKey, routeRows } from "./route.ts";
 import { tourKey } from "./keys.ts";
 import { useTourList } from "./store.ts";
@@ -94,10 +94,10 @@ export function ToursSection() {
   useEffect(() => {
     if (mode === "list" && !folded) void request("tours", undefined).then((r) => useTourList.setState({ rows: r }), () => {});
   }, [mode, folded]);
-  // asked only when the selection or what the list holds really changed (the ids and words of the rows, not the array: the list is drawn again for many reasons). In **All** the ask is plain
+  // asked only when the selection or what the list holds really changed (`rowsSignature`). In **All** the ask is plain
   // (the button's count); in the second view the rows are asked with `check` too, as the host asks the list
-  const rowsSignature = rows === null ? null : rows.map((r) => `${r.id}/${r.folder}/${r.words}`).join("|");
-  const asking = selection !== null && mode === "list" && !folded && rowsSignature !== null;
+  const signature = rows === null ? null : rowsSignature(rows);
+  const asking = selection !== null && mode === "list" && !folded && signature !== null;
   const checking = listView === "on";
   useEffect(() => {
     if (!asking) return;
@@ -115,7 +115,7 @@ export function ToursSection() {
     return () => {
       wanted = false;
     };
-  }, [asking, selection, rowsSignature, checking]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [asking, selection, signature, checking]); // eslint-disable-line react-hooks/exhaustive-deps
   const onShown = selection !== null && onRows?.key === selection ? onRows.rows : null;
   const shown = listView === "on" ? onShown : rows;
   // what the list draws: the core's rows, and a deleted tour's row (its words and Undo) in its place for six seconds

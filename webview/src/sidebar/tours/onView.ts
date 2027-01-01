@@ -51,6 +51,12 @@ export function viewButtons(view: ListView, all: number, selection: { name: stri
   ];
 }
 
+/**
+ * What of the list's rows asks for the second view's rows again: which tours there are and the words a row draws, not the array (the list is drawn again for many reasons).
+ * The title is one of them: a rename changes nothing else.
+ */
+export const rowsSignature = (rows: readonly TourRow[]): string => JSON.stringify(rows.map((r) => [r.id, r.folder, r.title, r.words]));
+
 /** `←` and `→` on the two buttons switch the view (design 07 §8); a key that goes nowhere (the other button is disabled, or it is the one chosen) says nothing. */
 export function viewKey(key: string, view: ListView, canOn: boolean): ListView | null {
   if (key === "ArrowLeft" && view === "on") return "all";
