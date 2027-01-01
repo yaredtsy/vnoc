@@ -191,7 +191,7 @@ export function createProject({ folder, store, link, trust, trusted, log, logTex
       store,
       files,
       dialogs,
-      show: createShow(folder, pages, (message) => pages.tell(message), dialogs.say),
+      show: createShow(folder, pages, (message) => pages.tell(message), dialogs.say, (file) => files!.text(file)),
       pages,
       setKey: (key, value) => {
         keys.set(key, value);
@@ -303,7 +303,7 @@ export function createProject({ folder, store, link, trust, trusted, log, logTex
       void serve(handlers, said).then(answer);
     } else if (said.type === "close") {
       // the shell takes the frame away and says `closed`
-      if (page === "canvas" || page === "docs") pages.tell({ show: "close", page });
+      if (page === "canvas" || page === "docs" || page === "diff") pages.tell({ show: "close", page });
     } else if (said.type === "codeDrawn") {
       // only the code editor says what it shows: *Open in …* starts at that
       if (page === "code") drawn = said;

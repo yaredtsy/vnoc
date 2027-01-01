@@ -26,7 +26,7 @@ export class BrowserPages implements Pages {
   private send: ((message: ToShell) => void) | undefined;
   /** the browser's tab is in front */
   private front = true;
-  private readonly frames: Record<Frame, State> = { sidebar: state(), canvas: state(), docs: state(), code: state() };
+  private readonly frames: Record<Frame, State> = { sidebar: state(), canvas: state(), docs: state(), code: state(), diff: state() };
   private sidebarHasDrawn = false;
   private waiting: (() => void)[] = [];
   private readonly drewMs: number;
@@ -46,6 +46,7 @@ export class BrowserPages implements Pages {
     this.frames.canvas.open = true;
     this.frames.docs.open = frames.includes("docs");
     this.frames.code.open = frames.includes("code");
+    this.frames.diff.open = false; // a dialog is not made again with its tab
   }
 
   gone(): void {
@@ -140,6 +141,14 @@ export class BrowserPages implements Pages {
   /** To the code editor alone: nothing when it is not there. */
   toCode<E extends keyof Events>(name: E, data: Events[E]): void {
     this.to("code", name, data);
+  }
+
+  /** The dialog of *Show Diff*, with these texts: its frame is told them when it listens, or at once when it is there already. */
+  openDiff(texts: Events["showDiff"]): void {
+    if (!this.send) return;
+    this.frames.diff.open = true;
+    this.send({ show: "diff", title: texts.title });
+    this.to("diff", "showDiff", texts);
   }
 
   openSidebar(): Promise<void> {

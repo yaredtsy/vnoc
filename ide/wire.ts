@@ -9,7 +9,8 @@ import type { EventMessage, Notes, Page, RequestMessage, ResponseMessage } from 
 export type Theme = "system" | "dark" | "light";
 
 /** A page the shell has a frame for. */
-export type Frame = "sidebar" | Page | "code";
+/** `diff`: the frame of the dialog of *Show Diff*, which is there only while the dialog is */
+export type Frame = "sidebar" | Page | "code" | "diff";
 
 /** shell → server, the first message of a line: the key, and the pages the shell has open, so that a docs page that comes back is told what to show */
 export interface Hello {
@@ -128,7 +129,9 @@ export type ToShell =
   /** a page asked for Needs Attention */
   | { show: "attention" }
   /** a page asked to be closed */
-  | { show: "close"; page: Page }
+  | { show: "close"; page: Page | "diff" }
+  /** the dialog of *Show Diff* opens; its frame is told the texts */
+  | { show: "diff"; title: string }
   /** an `http(s)` address, for a new tab */
   | { show: "url"; url: string }
   /** a text for the clipboard */

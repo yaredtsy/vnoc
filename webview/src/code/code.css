@@ -150,3 +150,9 @@ body {
   margin: 6px 2px 0;
   color: var(--destructive);
 }
+
+/* the dialog of Show Diff: the diff editor is the whole page */
+.diff-page {
+  position: absolute;
+  inset: 0;
+}

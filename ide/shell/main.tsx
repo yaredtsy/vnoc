@@ -33,7 +33,7 @@ const FRONT_KEY = `vnoc:${HOME}front`;
 /** how wide the panes are, for this project */
 const WIDTHS_KEY = `vnoc:${HOME}widths`;
 /** what a `when` reads of the page a right-click was in: VS Code's `webviewId` */
-const VIEW: Record<Frame, string> = { sidebar: "vnoc.structure", canvas: "vnoc.canvas", docs: "vnoc.docs", code: "vnoc.code" };
+const VIEW: Record<Frame, string> = { sidebar: "vnoc.structure", canvas: "vnoc.canvas", docs: "vnoc.docs", code: "vnoc.code", diff: "vnoc.diff" };
 const NOTHING: Required<Omit<State, "theme" | "openIn">> & Pick<State, "theme" | "openIn"> = { keys: {}, names: [], busy: false, attention: [], tour: null, trusted: true };
 /** what the button at the foot says of the colours */
 const THEMES: Record<Theme, string> = { system: "Same as the Computer", dark: "Dark", light: "Light" };
@@ -41,6 +41,13 @@ const THEMES: Record<Theme, string> = { system: "Same as the Computer", dark: "D
 const setTheme = themes();
 /** the one button of each notice */
 const BUTTON: Record<NoticeKind, string> = { untrusted: "Trust This Folder", coreStopped: "Try Again" };
+
+/** What has the keyboard: the shell's element, and what is focused in it when it is a page's frame. */
+function held(): HTMLElement[] {
+  const outer = document.activeElement as HTMLElement | null;
+  const inner = (outer as HTMLIFrameElement | null)?.contentDocument?.activeElement as HTMLElement | null | undefined;
+  return [outer, inner].filter((element) => element !== null && element !== undefined);
+}
 
 function Shell() {
   const [state, setState] = useState<LineState>("connecting");
@@ -59,6 +66,10 @@ function Shell() {
   /** a page that takes the keyboard once it is drawn: a frame that is not there yet, or that is behind, cannot */
   const [wanted, setWanted] = useState<{ page: Frame } | null>(null);
   const line = useRef<Line | null>(null);
+  /** the title of the dialog of *Show Diff*; `null`: it is not open */
+  const [diff, setDiff] = useState<string | null>(null);
+  /** where the keyboard was when the dialog opened, and goes back to: an element of the shell and, when that is a page's frame, the element in it */
+  const before = useRef<HTMLElement[]>([]);
   /** how many drafts each page that is there holds */
   const [drafts, setDrafts] = useState<Partial<Record<Frame, number>>>({});
   const [folder, setFolder] = useState("");
@@ -119,6 +130,13 @@ function Shell() {
   }, []);
   const asks = useAsks(send);
 
+  const closeDiff = useCallback(() => {
+    line.current?.close("diff");
+    setDiff(null);
+    // after the dialog is gone. The browser forgets what a frame had focused once the keyboard was in another, so that is given back too
+    setTimeout(() => before.current.forEach((element) => element.isConnected && element.focus({ preventScroll: true })), 0);
+  }, []);
+
   /** a page takes the keyboard, but not from a question that is open */
   const focus = (page: Frame) => {
     if (!document.querySelector('[aria-modal="true"]')) line.current?.focus(page);
@@ -133,6 +151,7 @@ function Shell() {
         setMenu(null);
         setTrusting(false);
         setLog(null);
+        setDiff(null);
         if (gone !== undefined) setFolder(gone);
       },
       drafts: (page, count) => setDrafts((held) => (held[page] === count ? held : { ...held, [page]: count })),
@@ -147,6 +166,7 @@ function Shell() {
         setLog(null);
         setUi(NOTHING);
         setDrafts({});
+        setDiff(null);
         setName(next);
         document.title = `${next} · V-NOC`;
         setGeneration((n) => n + 1);
@@ -179,7 +199,15 @@ function Shell() {
           setLog(message.text);
         } else if (message.show === "attention") {
           setAskedAttention((n) => n + 1);
+        } else if (message.show === "diff") {
+          setMenu(null);
+          setDiff((open) => {
+            // an open dialog that is shown other texts keeps where the keyboard goes back to
+            if (open === null) before.current = held();
+            return message.title;
+          });
         } else if (message.show === "close") {
+          if (message.page === "diff") return closeDiff();
           if (message.page !== "docs") return;
           line.current?.close("docs");
           setDocs(null);
@@ -197,6 +225,14 @@ function Shell() {
       },
     });
   }, []);
+
+  useEffect(() => {
+    if (diff === null) return;
+    // the keyboard on the dialog's own bar: its page hears its own `Escape`
+    const close = (e: KeyboardEvent) => e.key === "Escape" && closeDiff();
+    window.addEventListener("keydown", close);
+    return () => window.removeEventListener("keydown", close);
+  }, [diff !== null]);
 
   useEffect(() => {
     void fetch("/shell/menus.json")
@@ -354,6 +390,22 @@ function Shell() {
           </footer>
         </div>
       )}
+      {diff !== null && (
+        <div className="diff-back">
+          <div className="diff-dialog" role="dialog" aria-modal="true" aria-label={diff}>
+            <div className="head tabs">
+              <span className="diff-title" title={diff}>
+                {diff}
+              </span>
+              <span className="space" />
+              <button className="icon close" title="Close (Escape)" aria-label="Close the diff" onClick={closeDiff}>
+                <Icon name="close" />
+              </button>
+            </div>
+            <PageFrame key={`diff ${generation}`} page="diff" title={diff} line={line} loaded={() => line.current?.focus("diff")} />
+          </div>
+        </div>
+      )}
       {menu !== null && <Menu menu={menu} choose={run} close={closeMenu} />}
       {log !== null && <Log text={log} close={closeLog} />}
       {trusting && <Question text={UNTRUSTED} button="Trust This Folder" run={trust} cancel={() => setTrusting(false)} />}
@@ -393,11 +445,11 @@ function Shell() {
   );
 }
 
-function PageFrame({ page, title, query = "", behind, line }: { page: Frame; title: string; query?: string; behind?: boolean; line: React.RefObject<Line | null> }) {
+function PageFrame({ page, title, query = "", behind, line, loaded }: { page: Frame; title: string; query?: string; behind?: boolean; line: React.RefObject<Line | null>; loaded?(): void }) {
   // the same function each time: React would take the frame away and give it back on every draw
   const frame = useCallback((element: HTMLIFrameElement | null) => line.current?.frame(page, element), [page, line]);
   // not `display: none`: in Firefox a frame that is not displayed has no computed style, and a page that measures itself then is wrong
-  return <iframe ref={frame} className={behind ? `${page} behind` : page} title={title} src={`${HOME}frame/${page}${query}`} />;
+  return <iframe ref={frame} className={behind ? `${page} behind` : page} title={title} src={`${HOME}frame/${page}${query}`} onLoad={loaded} />;
 }
 
 window.addEventListener("keydown", (e) => {

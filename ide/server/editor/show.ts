@@ -5,14 +5,13 @@ import type { Dialogs, Show } from "@vnoc/host/editor.ts";
 import type { Range } from "@vnoc/shared/messages";
 
 import type { ToShell } from "../../wire.ts";
-import { NOT_YET } from "../notYet.ts";
 import type { BrowserPages } from "./pages.ts";
 
 /**
  * Where V-NOC's code and files are shown in the browser: the code editor beside the canvas (docs/38-standalone/04-the-shell.md §5). An address goes to the shell.
- * There is no Explorer for a folder: a message says so. `folder`: the opened one, as a real path.
+ * There is no Explorer for a folder: a message says so. `folder`: the opened one, as a real path. `text`: a file of the project, read.
  */
-export function createShow(folder: string, pages: BrowserPages, tell: (message: ToShell) => void, say: Dialogs["say"]): Show {
+export function createShow(folder: string, pages: BrowserPages, tell: (message: ToShell) => void, say: Dialogs["say"], text: (file: string) => Promise<string>): Show {
   const inside = (file: string) => (file.startsWith(folder + path.sep) ? path.relative(folder, file).split(path.sep).join("/") : undefined);
 
   /** The path of a file below the opened folder, as the pages name it; `undefined`, and a message, when it is not below it. */
@@ -50,7 +49,8 @@ export function createShow(folder: string, pages: BrowserPages, tell: (message: 
       show(found, range);
     },
     folder: async (named) => folderWords(named),
-    diff: async () => void say("info", NOT_YET),
+    // a dialog over the window: both texts go to its page, and nothing is written
+    diff: async (left, file) => pages.openDiff({ title: left.title, path: file, left: left.text, right: await text(file) }),
     // the docs page with the new doc chosen; it can be written in from S7 on
     newDoc: async (node, file) => pages.openDocs(node, file),
   };

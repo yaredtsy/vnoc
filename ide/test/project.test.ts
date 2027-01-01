@@ -646,3 +646,26 @@ test("drafts: on disk at once, with who wrote them; closing the docs page asks n
   assert.deepEqual(third.got.filter((m) => "show" in m), []);
 });
 
+
+test("Show Diff: the dialog opens over the window and its page is told both texts; the file is not written; the page closes it", async (t) => {
+  const folder = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "vnoc-diff-")));
+  t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
+  const file = path.join(folder, "app.py");
+  fs.writeFileSync(file, "def a():\n    return 1\n");
+  const { link, tab } = open(t, folder);
+  link.replies["vnoc/structure"] = { ...STRUCTURE, git_root: folder };
+  link.replies["vnoc/locate"] = null;
+  const first = tab();
+  await first.ask("sidebar", "structure");
+  await first.ask("canvas", "session");
+  const range = { start: { line: 0, character: 0 }, end: { line: 1, character: 12 } };
+  await first.ask("canvas", "editDiff", { key: A, path: "app.py", range, base: "def a():\n    return 1", prefix: "", eol: "\n", text: "def a():\n    return 2" });
+  assert.deepEqual(first.got.filter((m) => "show" in m && m.show === "diff"), [{ show: "diff", title: "a: your draft ↔ app.py" }]);
+  const texts = () => first.got.flatMap((m) => ("to" in m && m.to === "diff" && m.message.type === "event" ? [m.message.data] : []));
+  assert.deepEqual(texts(), [], "its page does not listen yet");
+  first.note("diff", { type: "diffReady" });
+  assert.deepEqual(texts(), [{ title: "a: your draft ↔ app.py", path: file, left: "def a():\n    return 2\n", right: "def a():\n    return 1\n" }]);
+  assert.equal(fs.readFileSync(file, "utf8"), "def a():\n    return 1\n");
+  first.note("diff", { type: "close" });
+  assert.deepEqual(first.got.at(-1), { show: "close", page: "diff" });
+});

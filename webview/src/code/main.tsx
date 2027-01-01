@@ -8,9 +8,7 @@ import { createRoot } from "react-dom/client";
 
 import { ErrorBoundary } from "../ErrorBoundary.tsx";
 import { CodeApp } from "./CodeApp.tsx";
+import { DiffApp } from "./DiffApp.tsx";
 
-createRoot(document.getElementById("root")!).render(
-  <ErrorBoundary>
-    <CodeApp />
-  </ErrorBoundary>,
-);
+const root = document.getElementById("root")!;
+createRoot(root).render(<ErrorBoundary>{root.dataset.mode === "diff" ? <DiffApp /> : <CodeApp />}</ErrorBoundary>);

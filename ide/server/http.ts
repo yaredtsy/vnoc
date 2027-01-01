@@ -52,9 +52,10 @@ function pageHtml(page: string, query: URLSearchParams, nonce: string, theme: Th
   if (page === "sidebar") {
     bundle = "sidebar";
     attributes = `data-mode="sidebar" data-folder="true" data-hover-delay="500"`;
-  } else if (page === "code") {
+  } else if (page === "code" || page === "diff") {
+    // one bundle: the code editor, and the diff, which the canvas need not carry
     bundle = "code";
-    attributes = `data-mode="code"`;
+    attributes = `data-mode="${page}"`;
   } else if (page === "canvas" || page === "docs") {
     const node = page === "docs" ? query.get("node") : null;
     const doc = node === null ? null : query.get("doc");

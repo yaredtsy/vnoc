@@ -10,7 +10,6 @@ export const NOT_YET = "This is not in the browser yet.";
 
 /** What a page asks that the window would answer, and that needs what the browser does not have yet; with what is said for each. */
 const REQUESTS: Partial<Record<keyof Handlers, string>> = {
-  editDiff: NOT_YET, // S7
   tourImportFile: NOT_YET, // S10
 };
 

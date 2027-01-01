@@ -500,6 +500,8 @@ export interface Events {
   codeChanged: { path: string };
   /** the browser: the line to the server is gone (a page's drafts stay, and nothing is saved until it is back: the page is made anew then) */
   connection: { connected: boolean };
+  /** the browser: what the dialog of *Show Diff* draws: `left` is the file with the draft in its place, `right` the file as it is. `path`: the file, for the colours */
+  showDiff: { title: string; path: string; left: string; right: string };
   /** the docs tab beside an editor is already open: show this node and stay on it (pinned); `path`: and show this doc of it (a search pick) */
   showNode: { id: string; path?: string };
   /** the set of files with unsaved changes changed: `paths` are all of them, relative to the opened folder, sorted (the whole set, as the session is: nothing to get out of step). A card marks its code while its file is in it */
@@ -530,6 +532,8 @@ export type Notes =
   | { type: "draftsDrawn"; count: number; label: string } // the bar's "N unsaved drafts" chip changed (`count` 0, `label` "": no chip): the extension's test suite uses it
   | { type: "warned"; level: "none" | "warning" | "error"; text: string } // the bar's ⚠ changed: the extension's test suite uses it
   | { type: "sidebarRendered"; context: string; rows: number; selected: string | null; inView: boolean; drawn: boolean; height: number } // one panel of the STRUCTURE view drew (`context`: whose panel): how many rows, which one is selected (the active context's, or null), whether the list is scrolled to it (`inView`: read from the element), whether its row is in the page (`drawn`: the virtualizer put it there; a different fact), and how high the list is in px (0: the view is hidden or not laid out, and nothing can be in view). The extension's test suite uses it
+  /** the browser: the page of *Show Diff* is there and listens */
+  | { type: "diffReady" }
   | { type: "codeDrawn"; node: string | null; path: string; firstLine: number; line: number } // the code editor of the browser shows this (`node`: the node's id, null for a file that has no node; `path`: below the opened folder; `firstLine`: the file line its first line is, from 1; `line`: the file line of the cursor): *Open in …* starts at it
   | { type: "codeShown"; key: string; dirty: boolean; text: string } // a card drew the code it read (`key`: the card's id; `text`: as Monaco shows it, the first line's indent taken off the others; `dirty`: whether the card showed its "unsaved in editor" mark when it drew): the extension's test suite uses it
   | { type: "editState"; key: string; state: "closed" | "reading" | "editing" | "saving" | "conflict" | "gone"; elsewhere: boolean; mark: string | null } // a card's code is in this state (`key`: the card's id; posted when it shows its code and whenever the state or `elsewhere` changes; `elsewhere`: the card says "Being edited in another card", or the doc panel "Already being edited in the canvas"; `mark`: which line is above the code, `saveFirst`, `saving`, `elsewhere`, `state`, `notice`, `refusal`, `busy`, or null): the extension's test suite uses it

@@ -80,5 +80,8 @@ on("codeChanged", ({ path }) => {
   waiting = setTimeout(() => useCode.setState(({ disk }) => ({ disk: disk + 1 })), INDEX_MS);
 });
 
-request("session").then(take, () => {});
-readStructure();
+// the dialog of *Show Diff* is the same bundle and asks for none of it
+if (document.getElementById("root")?.dataset.mode !== "diff") {
+  request("session").then(take, () => {});
+  readStructure();
+}
