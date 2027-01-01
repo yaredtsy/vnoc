@@ -52,6 +52,9 @@ function pageHtml(page: string, query: URLSearchParams, nonce: string, theme: Th
   if (page === "sidebar") {
     bundle = "sidebar";
     attributes = `data-mode="sidebar" data-folder="true" data-hover-delay="500"`;
+  } else if (page === "code") {
+    bundle = "code";
+    attributes = `data-mode="code"`;
   } else if (page === "canvas" || page === "docs") {
     const node = page === "docs" ? query.get("node") : null;
     const doc = node === null ? null : query.get("doc");

@@ -488,3 +488,40 @@ test("the colours: a tab is told them, the button at the foot asks, and a choice
   await new Promise((resolve) => setImmediate(resolve));
   assert.deepEqual([told().length, themes.current()], [2, "light"]);
 });
+
+test("the code editor: opened by what asks for code, not by a click; a click is followed there; what it shows is read again", async (t) => {
+  const { tab, watchers } = open(t);
+  const first = tab();
+  await first.ask("sidebar", "structure");
+  await first.ask("canvas", "session");
+  const opened = () => first.got.flatMap((m) => ("show" in m && m.show === "page" && m.page === "code" ? [m.keepFocus ?? false] : []));
+  const said = (name: string) => first.got.flatMap((m) => ("to" in m && m.to === "code" && m.message.type === "event" && m.message.name === name ? [m.message.data as unknown] : []));
+  const at = { start: { line: 1, character: 0 }, end: { line: 1, character: 4 } };
+
+  await first.ask("sidebar", "rowClick", { context: "main", id: A });
+  assert.deepEqual(opened(), [], "a click never opens it");
+  await first.ask("canvas", "openAt", { path: "app.py", range: at });
+  assert.deepEqual(opened(), [false]);
+  assert.deepEqual(said("showCode"), [], "it does not listen yet");
+  await first.ask("code", "session");
+  assert.deepEqual(said("showCode"), [{ path: "app.py", range: at }]);
+  await first.ask("sidebar", "rowClick", { context: "main", id: B });
+  assert.deepEqual([opened().length, said("showCode").length], [1, 2], "it follows, and is not brought to the front");
+  // a link in a doc shows its file
+  await first.ask("docs", "openLink", { href: "../../../lib/read.me#part", from: path.join(ROOT, ".vnoc", "nodes", "ab", "n.md") });
+  assert.deepEqual([opened().length, said("showCode").at(-1)], [2, { path: "lib/read.me", range: null }]);
+
+  // what it shows, when it is written; only its own page says what that is
+  first.note("code", { type: "codeDrawn", node: A, path: "app.py", firstLine: 1, line: 1 });
+  first.note("canvas", { type: "codeDrawn", node: null, path: "other.py", firstLine: 1, line: 1 });
+  watchers[0].options.touched(path.join(ROOT, "other.py"));
+  assert.deepEqual(said("codeChanged"), []);
+  watchers[0].options.touched(path.join(ROOT, "app.py"));
+  first.line.receive({ codeFront: true });
+  assert.deepEqual(said("codeChanged"), [{ path: "app.py" }, { path: "app.py" }]);
+
+  first.line.receive({ closed: "code" });
+  await first.ask("sidebar", "rowClick", { context: "main", id: A });
+  first.line.receive({ codeFront: true });
+  assert.deepEqual([opened().length, said("showCode").length, said("codeChanged").length], [2, 3, 2], "closed, it is told nothing");
+});

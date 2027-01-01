@@ -82,9 +82,11 @@ body {
   inset: 0;
 }
 
-.place .monaco-editor {
-  --vscode-editor-background: var(--background);
-  --vscode-editorGutter-background: var(--background);
+/* Shiki's theme has a background of its own; here the editor is the whole page's */
+.place .monaco-editor,
+.place .monaco-editor .margin,
+.place .monaco-editor-background {
+  background-color: var(--background);
 }
 
 .sentence {
@@ -129,7 +131,7 @@ body {
   border: 1px solid var(--card-border);
   border-radius: 0 0 4px 4px;
   background: var(--card);
-  box-shadow: 0 4px 16px var(--vscode-widget-shadow, rgb(0 0 0 / 40%));
+  box-shadow: 0 4px 16px rgb(0 0 0 / 30%);
 }
 
 .goto input {

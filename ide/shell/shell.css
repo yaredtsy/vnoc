@@ -124,9 +124,51 @@ iframe.canvas {
   min-width: 200px;
 }
 
-iframe.docs {
+/* the docs page and the code editor: one place. One is before the other, and the other is still laid out */
+.right {
+  display: flex;
   flex: 0 1 var(--docs-width);
+  flex-direction: column;
   min-width: 200px;
+}
+
+.stack {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+.stack iframe {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+}
+
+.stack iframe.behind {
+  visibility: hidden;
+}
+
+.tabs [role="tablist"] {
+  display: flex;
+  align-self: stretch;
+}
+
+.tabs [role="tab"] {
+  padding: 4px 12px;
+  border: 0;
+  border-bottom: 1px solid transparent;
+  border-radius: 0;
+  background: none;
+  color: var(--muted-foreground);
+}
+
+.tabs [role="tab"][aria-selected="true"] {
+  border-bottom-color: var(--ring);
+  color: inherit;
+}
+
+.tabs .space {
+  flex: 1;
 }
 
 /* a line of one pixel, which takes the mouse a few pixels to each side of it */

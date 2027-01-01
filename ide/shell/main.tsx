@@ -19,17 +19,21 @@ import { NO_KEY_SENTENCE, Notice, STOPPED, Sentence } from "./notice.tsx";
 import { DEFAULTS, type Widths, readWidths } from "./widths.ts";
 import { UNTRUSTED, noticeText } from "./words.ts";
 
-// The page around the pages (docs/38-standalone/04-the-shell.md): the sidebar, the canvas, and the docs page when it is opened, each in a frame. At `/`
-// the same bundle is the list of projects.
+// The page around the pages (docs/38-standalone/04-the-shell.md): the sidebar, the canvas, and the docs page and the code editor when they are opened, each
+// in a frame. At `/` the same bundle is the list of projects.
 
 /** `/p/<id>/` */
 const HOME = location.pathname;
 /** that the docs page is open: a reload of the browser's tab is where it was */
 const DOCS_KEY = `vnoc:${HOME}docs`;
+/** that the code editor is open */
+const CODE_KEY = `vnoc:${HOME}code`;
+/** which of the two is in front */
+const FRONT_KEY = `vnoc:${HOME}front`;
 /** how wide the panes are, for this project */
 const WIDTHS_KEY = `vnoc:${HOME}widths`;
 /** what a `when` reads of the page a right-click was in: VS Code's `webviewId` */
-const VIEW: Record<Frame, string> = { sidebar: "vnoc.structure", canvas: "vnoc.canvas", docs: "vnoc.docs" };
+const VIEW: Record<Frame, string> = { sidebar: "vnoc.structure", canvas: "vnoc.canvas", docs: "vnoc.docs", code: "vnoc.code" };
 const NOTHING: Required<Omit<State, "theme">> & Pick<State, "theme"> = { keys: {}, names: [], busy: false, attention: [], tour: null, trusted: true };
 /** what the button at the foot says of the colours */
 const THEMES: Record<Theme, string> = { system: "Same as the Computer", dark: "Dark", light: "Light" };
@@ -47,6 +51,13 @@ function Shell() {
   /** the query of the docs frame's address; `null`: the docs page is not open */
   const [docs, setDocs] = useState<string | null>(() => (sessionStorage.getItem(DOCS_KEY) === null ? null : ""));
   const docsOpen = useRef(docs !== null);
+  const [code, setCode] = useState(() => sessionStorage.getItem(CODE_KEY) !== null);
+  const codeOpen = useRef(code);
+  /** which of the two was asked for last: with one of them open, that one is in front */
+  const [asked, setAsked] = useState<"docs" | "code">(() => (sessionStorage.getItem(FRONT_KEY) === "code" ? "code" : "docs"));
+  const front = code && (asked === "code" || docs === null) ? "code" : "docs";
+  /** a page that takes the keyboard once it is drawn: a frame that is not there yet, or that is behind, cannot */
+  const [wanted, setWanted] = useState<{ page: Frame } | null>(null);
   const line = useRef<Line | null>(null);
   const [folder, setFolder] = useState("");
   const [notices, setNotices] = useState<Partial<Record<NoticeKind, string>>>({});
@@ -122,7 +133,7 @@ function Shell() {
         setLog(null);
         if (gone !== undefined) setFolder(gone);
       },
-      frames: () => (docsOpen.current ? ["sidebar", "canvas", "docs"] : ["sidebar", "canvas"]),
+      frames: () => ["sidebar", "canvas", ...(docsOpen.current ? (["docs"] as const) : []), ...(codeOpen.current ? (["code"] as const) : [])],
       project: (next) => {
         setState("open");
         // what still holds comes after this
@@ -168,10 +179,15 @@ function Shell() {
           if (message.page !== "docs") return;
           line.current?.close("docs");
           setDocs(null);
+        } else if (message.page === "code") {
+          setCode(true);
+          setAsked("code");
+          if (!message.keepFocus) setWanted({ page: "code" });
         } else if (message.page === "docs") {
           const query = new URLSearchParams({ ...(message.node === undefined ? {} : { node: message.node }), ...(message.doc === undefined ? {} : { doc: message.doc }) });
           setDocs((held) => held ?? (query.size > 0 ? `?${query}` : ""));
-          if (!message.keepFocus) focus("docs");
+          setAsked("docs");
+          if (!message.keepFocus) setWanted({ page: "docs" });
         } else if (!message.keepFocus) focus(message.page);
       },
     });
@@ -198,6 +214,33 @@ function Shell() {
     if (docs === null) sessionStorage.removeItem(DOCS_KEY);
     else sessionStorage.setItem(DOCS_KEY, "open");
   }, [docs]);
+
+  useEffect(() => {
+    codeOpen.current = code;
+    if (code) sessionStorage.setItem(CODE_KEY, "open");
+    else sessionStorage.removeItem(CODE_KEY);
+    sessionStorage.setItem(FRONT_KEY, asked);
+  }, [code, asked]);
+
+  useEffect(() => {
+    if (code && front === "code") line.current?.codeFront();
+  }, [code, front]);
+
+  useEffect(() => {
+    if (wanted) focus(wanted.page);
+  }, [wanted]);
+
+  /** a tab was clicked: the page comes to the front, and takes the keyboard */
+  const choosePage = (page: "docs" | "code") => {
+    if (page === "docs") setDocs((held) => held ?? "");
+    setAsked(page);
+    setWanted({ page });
+  };
+  const closeFront = () => {
+    line.current?.close(front);
+    if (front === "code") setCode(false);
+    else setDocs(null);
+  };
 
   if (state === "taken") return <Notice text="This project is open in another tab." button="Use Here" run={() => line.current?.useHere()} />;
   if (state === "refused") return <Notice text={NO_KEY_SENTENCE} />;
@@ -236,8 +279,32 @@ function Shell() {
             </div>
             <Divider key="side" pane="side" label="Width of the sidebar" width={widths.side} set={setWidth("side")} dragging={setDragging} />
             <PageFrame key={`canvas ${generation}`} page="canvas" title={`${name}: canvas`} line={line} />
-            {docs !== null && <Divider key="docs line" pane="docs" label="Width of the docs page" width={widths.docs} set={setWidth("docs")} dragging={setDragging} />}
-            {docs !== null && <PageFrame key={`docs ${generation}`} page="docs" title={`${name}: docs`} query={docs} line={line} />}
+            {(docs !== null || code) && <Divider key="docs line" pane="docs" label="Width of the docs page" width={widths.docs} set={setWidth("docs")} dragging={setDragging} />}
+            {/* the docs page and the code editor: one place, one width. Both stay loaded, and the one behind keeps where it was */}
+            {(docs !== null || code) && (
+              <div key="right" className="right">
+                {code && (
+                  <div className="head tabs">
+                    <div role="tablist" aria-label="Docs and code">
+                      <button role="tab" aria-selected={front === "docs"} onClick={() => choosePage("docs")}>
+                        Docs
+                      </button>
+                      <button role="tab" aria-selected={front === "code"} onClick={() => choosePage("code")}>
+                        Code
+                      </button>
+                    </div>
+                    <span className="space" />
+                    <button className="icon close" title={`Close ${front === "code" ? "the Code" : "the Docs"}`} aria-label={`Close ${front === "code" ? "the code editor" : "the docs"}`} onClick={closeFront}>
+                      <Icon name="close" />
+                    </button>
+                  </div>
+                )}
+                <div className="stack">
+                  {docs !== null && <PageFrame key={`docs ${generation}`} page="docs" title={`${name}: docs`} query={docs} behind={front !== "docs"} line={line} />}
+                  {code && <PageFrame key={`code ${generation}`} page="code" title={`${name}: code`} behind={front !== "code"} line={line} />}
+                </div>
+              </div>
+            )}
           </main>
           <footer>
             {ui.tour !== null && (
@@ -289,10 +356,11 @@ function Shell() {
   );
 }
 
-function PageFrame({ page, title, query = "", line }: { page: Frame; title: string; query?: string; line: React.RefObject<Line | null> }) {
+function PageFrame({ page, title, query = "", behind, line }: { page: Frame; title: string; query?: string; behind?: boolean; line: React.RefObject<Line | null> }) {
   // the same function each time: React would take the frame away and give it back on every draw
   const frame = useCallback((element: HTMLIFrameElement | null) => line.current?.frame(page, element), [page, line]);
-  return <iframe ref={frame} className={page} title={title} src={`${HOME}frame/${page}${query}`} />;
+  // not `display: none`: in Firefox a frame that is not displayed has no computed style, and a page that measures itself then is wrong
+  return <iframe ref={frame} className={behind ? `${page} behind` : page} title={title} src={`${HOME}frame/${page}${query}`} />;
 }
 
 window.addEventListener("keydown", (e) => {

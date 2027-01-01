@@ -69,6 +69,8 @@ export function createProject({ folder, store, link, trust, trusted, log, logTex
   let there = false;
   /** the tour's item at the foot */
   let tour: string | null = null;
+  /** what the code editor shows, as it said last */
+  let drawn: Extract<Notes, { type: "codeDrawn" }> | undefined;
   /** what still holds */
   const notices = new Map<NoticeKind, string>();
   /** a start of the core that was asked for by a button */
@@ -87,6 +89,11 @@ export function createProject({ folder, store, link, trust, trusted, log, logTex
     void dialogs.say("error", unwatched.words);
   };
 
+  /** The file that the code editor shows may be other now: it reads it again. */
+  const codeChanged = () => {
+    if (drawn) pages.toCode("codeChanged", { path: drawn.path });
+  };
+
   /** The files of the window's folder, as far as its core reads them: followed from when the core has said its languages. */
   function follow(vnoc: VnocWindow): Watcher {
     /** What was read of the tours and the docs may be old: nothing said what changed */
@@ -94,10 +101,14 @@ export function createProject({ folder, store, link, trust, trusted, log, logTex
       const open = vnoc.tours.openId();
       vnoc.tours.toursChanged(open === null ? [] : [open]);
       vnoc.docs.reread();
+      codeChanged();
     };
     const files = watch({
       folder,
-      touched: (file) => vnoc.docs.changed(file),
+      touched: (file) => {
+        vnoc.docs.changed(file);
+        if (drawn && file === path.join(folder, drawn.path)) codeChanged();
+      },
       // a core that stays down reads the folder when it is started again
       report: (paths) => {
         void vnoc.core.notify("vnoc/filesChanged", { paths }).catch((e) => log(`the core was not told of changes: ${wordsOf(e)}`));
@@ -143,7 +154,7 @@ export function createProject({ folder, store, link, trust, trusted, log, logTex
       store,
       files: createFiles(async () => [folder, (await vnocFolder()) ?? folder], vnocFolder),
       dialogs,
-      show: createShow((message) => pages.tell(message), log, dialogs.say, (node, doc) => pages.openDocs(node, doc)),
+      show: createShow(folder, pages, (message) => pages.tell(message), dialogs.say),
       pages,
       setKey: (key, value) => {
         keys.set(key, value);
@@ -234,9 +245,12 @@ export function createProject({ folder, store, link, trust, trusted, log, logTex
     if ("tourStatus" in message) return void vnoc.tourStatusClick().catch((e) => log(`the tour's item: ${wordsOf(e)}`));
     if ("closed" in message) {
       pages.closed(message.closed);
-      if (message.closed !== "sidebar") vnoc.pageClosed(message.closed);
+      if (message.closed === "code") drawn = undefined;
+      else if (message.closed !== "sidebar") vnoc.pageClosed(message.closed);
       return;
     }
+    // what nothing watches (a README) may have changed while the other tab was in front
+    if ("codeFront" in message) return codeChanged();
     if ("trust" in message) return trustFolder();
     if ("tryAgain" in message) return tryAgain();
     if ("showLog" in message) return showLog();
@@ -250,7 +264,10 @@ export function createProject({ folder, store, link, trust, trusted, log, logTex
       void serve(handlers, said).then(answer);
     } else if (said.type === "close") {
       // the shell takes the frame away and says `closed`
-      if (page !== "sidebar") pages.tell({ show: "close", page });
+      if (page === "canvas" || page === "docs") pages.tell({ show: "close", page });
+    } else if (said.type === "codeDrawn") {
+      // only the code editor says what it shows: *Open in …* starts at that
+      if (page === "code") drawn = said;
     } else {
       if (said.type === "sidebarRendered") pages.sidebarDrew();
       vnoc.note(said);

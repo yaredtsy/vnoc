@@ -1,30 +1,55 @@
-import type { Dialogs, Pages, Show } from "@vnoc/host/editor.ts";
+import * as fs from "node:fs/promises";
+import * as path from "node:path";
+
+import type { Dialogs, Show } from "@vnoc/host/editor.ts";
+import type { Range } from "@vnoc/shared/messages";
 
 import type { ToShell } from "../../wire.ts";
-import { NO_EDITOR } from "../notYet.ts";
+import type { BrowserPages } from "./pages.ts";
 
 /**
- * An address goes to the shell. Code and files are not shown in the browser yet (the code editor is S6), and there is no Explorer for a folder: a
- * message says so, but for a click in the tree, which selects its node and shows it on the canvas, and needs no more.
+ * Where V-NOC's code and files are shown in the browser: the code editor beside the canvas (docs/38-standalone/04-the-shell.md §5). An address goes to the shell.
+ * There is no Explorer for a folder: a message says so. `folder`: the opened one, as a real path.
  */
-export function createShow(tell: (message: ToShell) => void, log: (line: string) => void, say: Dialogs["say"], openDocs: Pages["openDocs"]): Show {
-  const notShown = (what: string, words: string) => {
-    log(`not in the browser yet: show ${what}`);
-    void say("info", words);
-  };
+export function createShow(folder: string, pages: BrowserPages, tell: (message: ToShell) => void, say: Dialogs["say"]): Show {
+  const inside = (file: string) => (file.startsWith(folder + path.sep) ? path.relative(folder, file).split(path.sep).join("/") : undefined);
+
+  /** The path of a file below the opened folder, as the pages name it; `undefined`, and a message, when it is not below it. */
+  async function relative(file: string): Promise<string | undefined> {
+    // by its name first, as the tree has it; a path that goes by a link (the git root's, above) is followed
+    const found = inside(path.resolve(file)) ?? inside(await fs.realpath(file).catch(() => file));
+    if (found === undefined) void say("info", `${file} is not in the opened folder: the browser shows only what is in it.`);
+    return found;
+  }
+
+  function show(file: string, range: Range | null): void {
+    pages.toCode("showCode", { path: file, range });
+  }
+
+  const folderWords = (what: string) => void say("info", `${what} is a folder: the browser has no Explorer to show it in.`);
+
   return {
     url: async (url) => {
       if (/^https?:\/\//i.test(url)) tell({ show: "url", url });
-      else log(`not opened, it is not an http address: ${url}`);
     },
-    file: async (file) => notShown(`the file ${file}`, NO_EDITOR),
-    code: async (file, _range, how) => {
-      // `glance` and `follow`: a click in the tree
-      if (how?.glance || how?.follow) log(`not in the browser yet: show the code of ${file}`);
-      else notShown(`the code of ${file}`, NO_EDITOR);
+    file: async (file) => {
+      if ((await fs.stat(file).catch(() => undefined))?.isDirectory()) return folderWords(file);
+      const found = await relative(file);
+      if (found === undefined) return;
+      pages.openCode();
+      show(found, null);
     },
-    folder: async (folder) => notShown(`the folder ${folder}`, `${folder} is a folder: the browser has no Explorer to show it in.`),
+    code: async (file, range, how) => {
+      // `glance` and `follow`: a click in the tree, which opens nothing and brings nothing to the front
+      const click = how?.glance || how?.follow;
+      if (click && !pages.codeOpen) return;
+      const found = await relative(file);
+      if (found === undefined) return;
+      if (!click) pages.openCode(how?.keepFocus);
+      show(found, range);
+    },
+    folder: async (named) => folderWords(named),
     // the docs page with the new doc chosen; it can be written in from S7 on
-    newDoc: async (node, file) => openDocs(node, file),
+    newDoc: async (node, file) => pages.openDocs(node, file),
   };
 }

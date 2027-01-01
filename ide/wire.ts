@@ -9,7 +9,7 @@ import type { EventMessage, Notes, Page, RequestMessage, ResponseMessage } from 
 export type Theme = "system" | "dark" | "light";
 
 /** A page the shell has a frame for. */
-export type Frame = "sidebar" | Page;
+export type Frame = "sidebar" | Page | "code";
 
 /** shell → server, the first message of a line: the key, and the pages the shell has open, so that a docs page that comes back is told what to show */
 export interface Hello {
@@ -77,6 +77,8 @@ export type ToServer =
   | { front: boolean }
   /** the shell took this page's frame away */
   | { closed: Frame }
+  /** the code editor's tab came to the front: a file that nothing watches is read again */
+  | { codeFront: true }
   /** the tour's item at the foot was clicked */
   | { tourStatus: true }
   /** the colours at the foot were clicked: the server asks which. Only the shell's button sends this */
@@ -118,7 +120,7 @@ export type ToShell =
   /** an answer to one page, or an event */
   | { to: Frame; message: ResponseMessage | EventMessage }
   /** a page comes up; `node` and `doc` are what a new docs page is pinned to */
-  | { show: "page"; page: Page; keepFocus?: boolean; node?: string; doc?: string }
+  | { show: "page"; page: Page | "code"; keepFocus?: boolean; node?: string; doc?: string }
   /** a page asked for Needs Attention */
   | { show: "attention" }
   /** a page asked to be closed */

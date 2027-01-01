@@ -193,7 +193,8 @@ test("the shell, a page in its frame, and a file", async (t) => {
   assert.match(page.body, /default-src 'none'; script-src 'nonce-/);
   assert.ok(page.body.indexOf("/shell/bridge.js") < page.body.indexOf("/assets/index.js"), "the bridge comes first");
   assert.match((await get(`${home}frame/sidebar`)).body, /data-mode="sidebar" data-folder="true" data-hover-delay="500".*sidebar\.js/s);
-  assert.equal((await get(`${home}frame/code`)).status, 404);
+  assert.match((await get(`${home}frame/code`)).body, /data-mode="code".*\/assets\/code\.js/s);
+  assert.equal((await get(`${home}frame/nothing`)).status, 404);
 
   assert.equal((await get("/assets/index.js")).body, "the page");
   assert.equal((await get("/assets/index.js")).headers["content-type"], "text/javascript; charset=utf-8");
@@ -395,7 +396,7 @@ test("the key first: then the project's name, and messages both ways", async (t)
   const first = tab({ frames: ["docs", "sidebar", "code", 7, "canvas"] });
   await until(() => first.got.length === 1);
   assert.deepEqual(first.got, [{ project: "My Project" }]);
-  assert.deepEqual(had, [["sidebar", "canvas", "docs"]]);
+  assert.deepEqual(had, [["sidebar", "canvas", "docs", "code"]]);
   first.line.send("not JSON"); // said in the log, and the line stays
   first.line.send(JSON.stringify({ front: true }));
   await until(() => said.length === 1);

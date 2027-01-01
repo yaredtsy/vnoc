@@ -16,7 +16,7 @@ const FIRST_BYTES = 4 * 1024;
 const UNKNOWN_BYTES = 16 * 1024;
 /** How long a line has for its first message. */
 const FIRST_MS = 5000;
-const FRAMES: Frame[] = ["sidebar", "canvas", "docs"];
+const FRAMES: Frame[] = ["sidebar", "canvas", "docs", "code"];
 
 /** What the tab's messages reach. */
 export interface Front {

@@ -26,7 +26,7 @@ export class BrowserPages implements Pages {
   private send: ((message: ToShell) => void) | undefined;
   /** the browser's tab is in front */
   private front = true;
-  private readonly frames: Record<Frame, State> = { sidebar: state(), canvas: state(), docs: state() };
+  private readonly frames: Record<Frame, State> = { sidebar: state(), canvas: state(), docs: state(), code: state() };
   private sidebarHasDrawn = false;
   private waiting: (() => void)[] = [];
   private readonly drewMs: number;
@@ -37,7 +37,7 @@ export class BrowserPages implements Pages {
 
   // ── what the tab does ────────────────────────────────────────────────────────────────────────────────────────────────
 
-  /** A tab has connected: it makes the sidebar and the canvas, and the docs page when it is asked to, or now when it comes back with one (`frames`). */
+  /** A tab has connected: it makes the sidebar and the canvas, and the docs page and the code editor when asked to, or now when it comes back with one (`frames`). */
   connect(send: (message: ToShell) => void, frames: Frame[] = []): void {
     this.gone();
     this.send = send;
@@ -45,6 +45,7 @@ export class BrowserPages implements Pages {
     this.frames.sidebar.open = true;
     this.frames.canvas.open = true;
     this.frames.docs.open = frames.includes("docs");
+    this.frames.code.open = frames.includes("code");
   }
 
   gone(): void {
@@ -121,6 +122,24 @@ export class BrowserPages implements Pages {
     if (held.open) this.to("docs", "showNode", doc ? { id: node, path: doc } : { id: node });
     held.open = true;
     this.send({ show: "page", page: "docs", keepFocus: true, node, doc });
+  }
+
+  // ── the code editor, which only the browser has ──────────────────────────────────────────────────────────────────────
+
+  /** It comes to the front, and takes the keyboard unless `keepFocus` says not to. */
+  openCode(keepFocus?: boolean): void {
+    if (!this.send) return;
+    this.frames.code.open = true;
+    this.send({ show: "page", page: "code", keepFocus });
+  }
+
+  get codeOpen(): boolean {
+    return this.frames.code.open;
+  }
+
+  /** To the code editor alone: nothing when it is not there. */
+  toCode<E extends keyof Events>(name: E, data: Events[E]): void {
+    this.to("code", name, data);
   }
 
   openSidebar(): Promise<void> {
