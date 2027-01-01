@@ -3,11 +3,13 @@
 //   shell/shell.js     the page around the pages (and shell.css, and the icon of its tab)
 //   shell/bridge.js    the script in front of each page
 //   pages/             what `vnoc-webview` built, copied: build it first
-import { cpSync, existsSync, rmSync } from "node:fs";
+import { cpSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import * as esbuild from "esbuild";
+
+import { codiconsCss } from "./codicons.mjs";
 
 const ide = join(fileURLToPath(import.meta.url), "..", "..");
 const dist = join(ide, "dist");
@@ -36,4 +38,5 @@ await Promise.all([
   esbuild.build({ ...browser, entryPoints: ["shell/bridge.ts"], outfile: "dist/shell/bridge.js", format: "iife" }),
 ]);
 cpSync(pages, join(dist, "pages"), { recursive: true });
+writeFileSync(join(dist, "shell", "codicons.css"), codiconsCss(readFileSync(join(pages, "assets", "index.css"), "utf8")));
 cpSync(join(ide, "..", "extension", "media", "icon.png"), join(dist, "shell", "icon.png"));

@@ -1,4 +1,4 @@
-import { type Frame, GONE, type Hello, KEY_ITEM, type ListRow, NO_KEY, type NoticeKind, type Remove, TAKEN, type ToServer, type ToShell, UNKNOWN } from "../wire.ts";
+import { type Answered, type Asked, type Frame, GONE, type Hello, KEY_ITEM, type ListRow, NO_KEY, type NoticeKind, type Remove, TAKEN, type ToServer, type ToShell, UNKNOWN } from "../wire.ts";
 
 // The line to the server, and what goes between it and the frames. It decides nothing about V-NOC.
 
@@ -19,6 +19,8 @@ export interface LineEvents {
   /** the line of a project, the key was right: the frames are made now */
   project?(name: string): void;
   show?(message: Extract<ToShell, { show: string }>): void;
+  /** a message, a question, a list, a box, or progress */
+  ask?(asked: Asked): void;
   /** something to tell, with a button */
   notice?(kind: NoticeKind, text: string): void;
   /** the pages the shell has open */
@@ -38,6 +40,8 @@ export interface Line {
   remove(id: string): void;
   /** *Use Here*: connects again, and the tab that has the project loses it */
   useHere(): void;
+  /** what the person did with a message or a question */
+  answer(message: Answered): void;
   /** *Trust This Folder* */
   trust(): void;
   /** *Try Again*, for a core that stays down */
@@ -84,6 +88,7 @@ export function connect(address: string, events: LineEvents): Line {
     if ("gone" in message) return events.state("gone", message.gone);
     if ("show" in message) return events.show?.(message);
     if ("notice" in message) return events.notice?.(message.notice, message.text);
+    if ("ask" in message) return events.ask?.(message);
     frames.get(message.to)?.contentWindow?.postMessage(message.message, location.origin);
   };
 
@@ -135,6 +140,7 @@ export function connect(address: string, events: LineEvents): Line {
     },
     remove: (id) => send({ remove: id }),
     useHere: open,
+    answer: send,
     trust: () => send({ trust: true }),
     tryAgain: () => send({ tryAgain: true }),
   };

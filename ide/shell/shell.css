@@ -1,4 +1,6 @@
-/* Dark only; the themes are S6 (docs/38-standalone/04-the-shell.md §4). The colours are the fallbacks of webview/src/tokens.css. */
+/* Dark only; the themes are S6 (docs/38-standalone/04-the-shell.md §4). The colours are those of the pages, whose names are in tokens.css. */
+@import "../../webview/src/tokens.css";
+
 html {
   color-scheme: dark;
 }
@@ -12,8 +14,8 @@ body,
 }
 
 body {
-  background: #1e1e1e;
-  color: #cccccc;
+  background: var(--background);
+  color: var(--foreground);
   font: 13px/1.5 -apple-system, BlinkMacSystemFont, "Segoe WPC", "Segoe UI", system-ui, Ubuntu, "Droid Sans", sans-serif;
 }
 
@@ -81,11 +83,15 @@ iframe.docs {
 /* at the bottom right, over the pages, which stay usable */
 .notices {
   position: fixed;
+  z-index: 5;
   right: 16px;
-  bottom: 16px;
+  bottom: 32px;
   display: flex;
   flex-direction: column;
+  align-items: flex-end;
   gap: 8px;
+  max-height: calc(100% - 48px);
+  overflow: auto;
 }
 
 .notices .box {
@@ -95,9 +101,9 @@ iframe.docs {
 .box {
   max-width: 420px;
   padding: 12px 20px;
-  border: 1px solid #454545;
+  border: 1px solid var(--card-border);
   border-radius: 6px;
-  background: #252526;
+  background: var(--card);
 }
 
 .box p {
@@ -176,4 +182,197 @@ button:hover {
 .list div .name,
 .list div .when {
   color: #9d9d9d;
+}
+
+.message {
+  display: flex;
+  flex: none;
+  align-items: flex-start;
+  gap: 10px;
+  box-sizing: border-box;
+  width: 420px;
+  padding: 10px 12px;
+}
+
+.message .body {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.message pre {
+  max-height: 120px;
+  overflow: auto;
+  margin: 6px 0 0;
+  white-space: pre-wrap;
+  font: 12px var(--editor-font);
+}
+
+.message.info > .codicon {
+  color: var(--link);
+}
+
+.message.warn > .codicon {
+  color: var(--warning);
+}
+
+.message.error > .codicon {
+  color: var(--destructive);
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.buttons button,
+.message .buttons button {
+  margin-top: 10px;
+}
+
+button.secondary {
+  background: var(--chip-active);
+  color: var(--chip-active-foreground);
+}
+
+.box button.close,
+button.icon,
+button.close {
+  flex: none;
+  margin: 0;
+  padding: 2px 4px;
+  background: none;
+  color: inherit;
+}
+
+button.close:hover,
+button.icon:hover {
+  background: var(--toolbar-hover);
+}
+
+:focus-visible {
+  outline: 1px solid var(--ring);
+  outline-offset: 1px;
+}
+
+/* one question, list or box over the window, near its top */
+.backdrop {
+  position: fixed;
+  z-index: 10;
+  inset: 0;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 10vh 16px 16px;
+  background: rgb(0 0 0 / 35%);
+}
+
+.modal {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: min(560px, 100%);
+  max-height: 75vh;
+  padding: 16px;
+  border: 1px solid var(--card-border);
+  border-radius: 6px;
+  background: var(--card);
+  box-shadow: 0 4px 24px rgb(0 0 0 / 60%);
+}
+
+.modal h2 {
+  margin: 0 0 8px;
+  font-size: 13px;
+}
+
+.modal .question {
+  display: flex;
+  gap: 10px;
+}
+
+.modal .question.warn > .codicon {
+  color: var(--warning);
+}
+
+.modal p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.modal p.detail {
+  margin-top: 8px;
+  color: var(--muted-foreground);
+  white-space: pre-wrap;
+  overflow: auto;
+}
+
+.modal .problem {
+  margin-top: 6px;
+  color: var(--destructive);
+}
+
+.modal input {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 4px 8px;
+  border: 1px solid var(--input);
+  border-radius: 2px;
+  background: var(--input-bg);
+  color: var(--input-fg);
+  font: inherit;
+}
+
+.field {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.modal ul {
+  min-height: 0;
+  margin: 8px 0 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+
+.modal li {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 8px;
+  align-items: center;
+  padding: 3px 8px;
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.modal li .description,
+.modal li .detail {
+  color: var(--muted-foreground);
+}
+
+.modal li .detail {
+  flex-basis: 100%;
+}
+
+.modal li[aria-selected="true"] {
+  background: var(--card-selected-bg);
+  color: var(--card-selected-fg);
+}
+
+.modal li[aria-selected="true"] * {
+  color: inherit;
+}
+
+.modal li.heading {
+  color: var(--muted-foreground);
+  border-top: 1px solid var(--card-border);
+  border-radius: 0;
+  cursor: default;
+}
+
+.progress .codicon {
+  animation: codicon-spin 1.5s steps(30) infinite;
 }

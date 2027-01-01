@@ -60,6 +60,7 @@ function shellHtml(nonce: string): string {
 <title>V-NOC</title>
 <link rel="icon" href="/shell/icon.png">
 <link rel="stylesheet" href="/shell/shell.css">
+<link rel="stylesheet" href="/shell/codicons.css">
 </head><body class="vscode-dark"><div id="root"></div>
 <script nonce="${nonce}" type="module" src="/shell/shell.js"></script></body></html>`;
 }
@@ -108,7 +109,7 @@ export function createHttp(site: Site): (request: IncomingMessage, response: Ser
       return send(200, "text/html; charset=utf-8", enterHtml(site.key, project, nonce), { "Content-Security-Policy": policy, ...APART });
     }
     if (address === "/" || below === "/") {
-      const policy = `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'self'; img-src 'self'; connect-src 'self'; frame-src 'self'; frame-ancestors 'none'`;
+      const policy = `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self'; frame-src 'self'; frame-ancestors 'none'`;
       return send(200, "text/html; charset=utf-8", shellHtml(nonce), { "Content-Security-Policy": policy, ...APART });
     }
     if (below?.startsWith("/frame/")) {

@@ -1,18 +1,31 @@
-import type { Show } from "@vnoc/host/editor.ts";
+import type { Dialogs, Show } from "@vnoc/host/editor.ts";
 
 import type { ToShell } from "../../wire.ts";
+import { NO_EDITOR } from "../notYet.ts";
 
-/** An address goes to the shell. Code, files and folders are not shown in the browser yet (the code editor is S6): a line in the log says what was asked. */
-export function createShow(tell: (message: ToShell) => void, log: (line: string) => void): Show {
-  const notShown = async (what: string, file: string) => log(`not in the browser yet: show the ${what} ${file}`);
+/**
+ * An address goes to the shell. Code and files are not shown in the browser yet (the code editor is S6), and there is no Explorer for a folder: a
+ * message says so, but for a click in the tree, which selects its node and shows it on the canvas, and needs no more.
+ */
+export function createShow(tell: (message: ToShell) => void, log: (line: string) => void, say: Dialogs["say"]): Show {
+  const notShown = (what: string, words: string) => {
+    log(`not in the browser yet: show ${what}`);
+    void say("info", words);
+  };
   return {
     url: async (url) => {
       if (/^https?:\/\//i.test(url)) tell({ show: "url", url });
       else log(`not opened, it is not an http address: ${url}`);
     },
-    file: (file) => notShown("file", file),
-    code: (file) => notShown("code of", file),
-    folder: (folder) => notShown("folder", folder),
-    newDoc: (_node, file) => notShown("new doc", file),
+    file: async (file) => notShown(`the file ${file}`, NO_EDITOR),
+    code: async (file, _range, how) => {
+      // `glance` and `follow`: a click in the tree
+      if (how?.glance || how?.follow) log(`not in the browser yet: show the code of ${file}`);
+      else notShown(`the code of ${file}`, NO_EDITOR);
+    },
+    folder: async (folder) => notShown(`the folder ${folder}`, `${folder} is a folder: the browser has no Explorer to show it in.`),
+    newDoc: async (_node, file) => notShown(`the new doc ${file}`, NOT_YET_DOC),
   };
 }
+
+const NOT_YET_DOC = "The new doc cannot be opened in the browser yet.";

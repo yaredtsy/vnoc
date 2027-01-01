@@ -3,7 +3,8 @@ import "./shell.css";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 
-import type { Frame, NoticeKind } from "../wire.ts";
+import type { Answered, Frame, NoticeKind } from "../wire.ts";
+import { Messages, Modal, useAsks } from "./dialogs.tsx";
 import { type Line, type LineState, connect } from "./frames.ts";
 import { List } from "./list.tsx";
 import { NO_KEY_SENTENCE, Notice, STOPPED, Sentence } from "./notice.tsx";
@@ -32,11 +33,20 @@ function Shell() {
   const [folder, setFolder] = useState("");
   const [notices, setNotices] = useState<Partial<Record<NoticeKind, string>>>({});
   const forget = (kind: NoticeKind) => setNotices(({ [kind]: _, ...rest }) => rest);
+  const send = useCallback((message: Answered) => line.current?.answer(message), []);
+  const asks = useAsks(send);
+
+  /** a page takes the keyboard, but not from a question that is open */
+  const focus = (page: Frame) => {
+    if (!document.querySelector('[aria-modal="true"]')) line.current?.focus(page);
+  };
 
   useEffect(() => {
     line.current ??= connect(`ws://${location.host}${HOME}socket`, {
       state: (next, gone) => {
         setState(next);
+        // what was asked over the line that is gone is answered by nobody
+        asks.clear();
         if (gone !== undefined) setFolder(gone);
       },
       frames: () => (docsOpen.current ? ["sidebar", "canvas", "docs"] : ["sidebar", "canvas"]),
@@ -44,6 +54,7 @@ function Shell() {
         setState("open");
         // what still holds comes after this
         setNotices({});
+        asks.clear();
         setName(next);
         document.title = `${next} · V-NOC`;
         setGeneration((n) => n + 1);
@@ -51,11 +62,13 @@ function Shell() {
         setDocs((query) => (query === null ? null : ""));
       },
       notice: (kind, text) => setNotices((held) => ({ ...held, [kind]: text })),
+      ask: asks.receive,
       show: (message) => {
         if (message.show === "url") {
           if (/^https?:\/\//i.test(message.url)) window.open(message.url, "_blank", "noopener,noreferrer");
         } else if (message.show === "copy") {
-          navigator.clipboard.writeText(message.text).catch((e) => console.warn("V-NOC: the browser did not take the text", e));
+          // `?.`: a page that is not at 127.0.0.1 or https has no clipboard at all
+          navigator.clipboard?.writeText(message.text).catch(() => asks.copyBy(message.text));
         } else if (message.show === "close") {
           if (message.page !== "docs") return;
           line.current?.close("docs");
@@ -63,8 +76,8 @@ function Shell() {
         } else if (message.page === "docs") {
           const query = new URLSearchParams({ ...(message.node === undefined ? {} : { node: message.node }), ...(message.doc === undefined ? {} : { doc: message.doc }) });
           setDocs((held) => held ?? (query.size > 0 ? `?${query}` : ""));
-          if (!message.keepFocus) line.current?.focus("docs");
-        } else if (!message.keepFocus) line.current?.focus(message.page);
+          if (!message.keepFocus) focus("docs");
+        } else if (!message.keepFocus) focus(message.page);
       },
     });
   }, []);
@@ -92,6 +105,7 @@ function Shell() {
           {docs !== null && <PageFrame key={`docs ${generation}`} page="docs" title={`${name}: docs`} query={docs} line={line} />}
         </main>
       )}
+      <Modal entries={asks.entries} answer={asks.answer} send={send} />
       <div className="notices">
         {(Object.keys(notices) as NoticeKind[]).map((kind) => (
           <div key={kind} className="box" role="status" data-notice={kind}>
@@ -106,6 +120,7 @@ function Shell() {
             </button>
           </div>
         ))}
+        <Messages entries={asks.entries} answer={asks.answer} />
       </div>
       {state === "lost" && <Notice text={STOPPED} />}
     </>

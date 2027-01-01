@@ -1,6 +1,7 @@
 // Every message between the server and the shell, declared once (docs/38-standalone/03-the-server.md §6): one JSON object for each WebSocket message.
 // What a page and the host say to each other is `shared/messages.ts`'s, and goes through unchanged.
 
+import type { InputOptions, PickItem } from "@vnoc/host/editor.ts";
 import type { EventMessage, Notes, Page, RequestMessage, ResponseMessage } from "@vnoc/shared/messages";
 
 /** A page the shell has a frame for. */
@@ -12,6 +13,33 @@ export interface Hello {
   frames: Frame[];
 }
 
+/** What the input box says for one text (`InputOptions.words`): the server's, asked on each change. */
+export type InputWords = ReturnType<InputOptions["words"]>;
+
+/** A message, a question, a list, a box to type in, or the progress of something (docs/38-standalone/04-the-shell.md §2). The server numbers each. */
+export type Ask =
+  | { kind: "say"; level: "info" | "warn" | "error"; text: string; buttons: string[] }
+  /** answered with one of `buttons`, or nothing for Cancel, which the shell adds */
+  | { kind: "confirm"; text: string; buttons: string[]; detail?: string; warn?: boolean }
+  /** answered with the index of the picked item */
+  | { kind: "pick"; title: string; placeholder?: string; items: PickItem[]; match?: ("description" | "detail")[] }
+  /** `value`: what is in the box at the start. `words` are those of `at`. The same number again: other words, for another text */
+  | { kind: "input"; value: string; words: InputWords; at: { value: string; choice: number } }
+  /** stays until `done` with the same number */
+  | { kind: "progress"; title: string }
+  | { kind: "done" };
+
+export type Asked = { ask: number } & Ask;
+
+/** shell → server: what the person did with a message or a question */
+export type Answered =
+  /** a button's text, the index of a picked item, `{ value, choice }` of the box; no `value`: it was dismissed */
+  | { answer: number; value?: string | number | { value: string; choice: number } }
+  /** the text of an input box while it is typed */
+  | { typing: number; value: string; choice: number }
+  /** the row of a list the person is on */
+  | { active: number; value: number };
+
 /** shell → server, after `{ project }` */
 export type ToServer =
   /** what a page posted, as it was */
@@ -22,7 +50,9 @@ export type ToServer =
   | { closed: Frame }
   /** the button of a notice. Only the shell's own buttons send these: what a page posts is always `{ page, message }` */
   | { trust: true }
-  | { tryAgain: true };
+  | { tryAgain: true }
+  /** only the shell answers: what a page posts is always `{ page, message }` */
+  | Answered;
 
 /** A row of the list of projects, at `/`. */
 export interface ListRow {
@@ -62,6 +92,7 @@ export type ToShell =
   | { gone: string }
   /** what a person can do something about, with the core's sentence: `untrusted` (Rust calls) or `coreStopped`. A tab that connects later is told it too */
   | { notice: NoticeKind; text: string }
+  | Asked
   /** the line of the list: its rows, at the start and after each change */
   | { projects: ListRow[] };
 

@@ -199,6 +199,21 @@ test("nothing that a page posts trusts a folder or starts a core", async (t) => 
   assert.deepEqual([trusted(), restarts, links.length], [0, 0, 1]);
 });
 
+test("only the shell answers: what a page posts does not answer a question", async (t) => {
+  const { tab } = open(t);
+  const first = tab();
+  await first.ask("canvas", "structure");
+  // a call that is not there any more: the list of call sites is not in the browser, and says so
+  const refused = first.ask("canvas", "pickCallSite", { sites: [] });
+  assert.equal((await refused).error, "The code editor is not in the browser yet.");
+  const asked = first.got.flatMap((m) => ("ask" in m && m.kind === "say" ? [m] : []));
+  assert.deepEqual(asked.map((m) => m.text), ["The code editor is not in the browser yet."]);
+  for (const message of [{ answer: asked[0].ask }, { command: "vnoc.collapseAll" }, { trust: true }, { typing: 1, value: "x", choice: 0 }]) {
+    first.line.receive({ page: "canvas", message } as never);
+  }
+  assert.ok(first.got.every((m) => !("ask" in m) || m.kind === "say"), "nothing more was asked");
+});
+
 test("a core that stays down: the reason, to a later tab too, and *Try Again* makes a new core and new pages", async (t) => {
   const { link, links, tab } = open(t);
   let ended = 0;

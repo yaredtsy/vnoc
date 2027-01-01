@@ -93,6 +93,10 @@ export class BrowserPages implements Pages {
     this.front = front;
   }
 
+  hasTab(): boolean {
+    return this.send !== undefined;
+  }
+
   /** To the shell itself, when there is a tab. */
   tell(message: ToShell): void {
     this.send?.(message);

@@ -39,6 +39,7 @@ export interface Project extends Front {
 
 export function createProject({ folder, store, link, trust, log }: ProjectOptions): Project {
   const pages = new BrowserPages();
+  const dialogs = createDialogs({ tell: (message) => pages.tell(message), there: () => pages.hasTab(), log, busy: () => {} });
   let window: VnocWindow | undefined;
   /** what its pages ask goes to these */
   let handlers: Handlers;
@@ -65,8 +66,8 @@ export function createProject({ folder, store, link, trust, log }: ProjectOption
         const gitRoot = window?.core.gitRoot;
         return gitRoot === undefined ? [folder] : [folder, path.join(await fs.realpath(gitRoot), ".vnoc")];
       }),
-      dialogs: createDialogs(log),
-      show: createShow((message) => pages.tell(message), log),
+      dialogs,
+      show: createShow((message) => pages.tell(message), log, dialogs.say),
       pages,
       // the menus' keys are read by the menu, which is S5
       setKey: () => {},
@@ -78,8 +79,8 @@ export function createProject({ folder, store, link, trust, log }: ProjectOption
       untrusted: (message) => notice("untrusted", message),
       coreStopped: (reason) => notice("coreStopped", reason),
     };
-    const made = createWindow({ editor, link: link(), actions: notYet(log) });
-    handlers = withNotYet(made.handlers, log);
+    const made = createWindow({ editor, link: link(), actions: notYet(log, dialogs.say) });
+    handlers = withNotYet(made.handlers, log, dialogs.say);
     made.start();
     return made;
   };
@@ -96,6 +97,7 @@ export function createProject({ folder, store, link, trust, log }: ProjectOption
   function tryAgain(): void {
     if (!notices.delete("coreStopped")) return;
     const old = window!;
+    dialogs.close();
     busy = (async () => {
       old.dispose();
       await old.stop();
@@ -112,6 +114,7 @@ export function createProject({ folder, store, link, trust, log }: ProjectOption
     // first, and whole: what a page posted is in `message`, whatever it names itself
     if ("page" in message) return fromPage(vnoc, message.page, message.message);
     if ("front" in message) return pages.setFront(message.front);
+    if ("answer" in message || "typing" in message || "active" in message) return dialogs.receive(message);
     if ("closed" in message) {
       pages.closed(message.closed);
       if (message.closed !== "sidebar") vnoc.pageClosed(message.closed);
@@ -137,21 +140,26 @@ export function createProject({ folder, store, link, trust, log }: ProjectOption
 
   return {
     connect(send, frames) {
+      // what the tab before was asked is not answered by this one
+      dialogs.close();
       pages.connect(send, frames);
       there = true;
       window ??= open();
       for (const [kind, text] of notices) pages.tell({ notice: kind, text });
+      dialogs.reopen();
       return {
         receive,
         gone: () => {
           there = false;
           pages.gone();
+          dialogs.close();
           window?.sidebarClosed();
         },
       };
     },
     async stop() {
       stopped = true;
+      dialogs.close();
       window?.dispose();
       await window?.stop();
       // a restart that was under way may have started a core after that
