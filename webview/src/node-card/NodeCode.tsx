@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { dedent } from "@vnoc/shared/indent.ts";
 import { type Placed, codeColumns } from "../canvas/layout.ts";
@@ -8,7 +8,7 @@ import { useDirtyFiles } from "../state/dirty.ts";
 import { type CodeFacts, type DraftAction, baselineOf, codeMark, draftFor, editBlock, isWritable } from "../state/draftRules.ts";
 import { fileStateChanged, setBaseline, useDrafts } from "../state/drafts.ts";
 import { cardRef, copyDraft, openInEditor, reloadDraft, saveDraft, saveFile, showDiff, typeIn } from "../state/edit.ts";
-import { clearCodeFocus, setCodeSize, useView } from "../state/view.ts";
+import { clearCodeFocus, setCodeSize, setMarkHeight, useView } from "../state/view.ts";
 import { showDraft } from "../state/showDraft.ts";
 import { useWritten } from "../state/written.ts";
 import { CodeEditor } from "./CodeEditor.tsx";
@@ -81,6 +81,24 @@ export function NodeCode({ node }: { node: Placed }) {
     post({ type: "editState", key: node.id, state: editState, elsewhere: holder !== null, mark: mark?.kind ?? null });
   }, [node.id, editState, holder, mark?.kind]);
 
+  // The card grows by the line above its code, and the cards below make room. Before the paint, so the code is not seen covered. The height stays when the card goes
+  // off screen (as the code's size does), and until the code is read again it is not known that there is no line.
+  const above = useRef<HTMLDivElement>(null);
+  const marked = mark !== null;
+  const known = hasDraft || state !== null;
+  useLayoutEffect(() => {
+    const box = above.current;
+    if (!box) {
+      if (known) setMarkHeight(node.id, null);
+      return;
+    }
+    const say = () => setMarkHeight(node.id, box.offsetHeight); // in the card's own pixels, whatever the zoom
+    say();
+    const watched = new ResizeObserver(say);
+    watched.observe(box);
+    return () => watched.disconnect();
+  }, [node.id, marked, known]);
+
   const act: Record<DraftAction, () => void> = {
     reload: () => node.key !== null && reloadDraft(node.key),
     showDiff: () => node.key !== null && showDiff(node.key),
@@ -91,17 +109,21 @@ export function NodeCode({ node }: { node: Placed }) {
   const key = node.key;
   return (
     <>
-      {mark?.kind === "elsewhere" ? (
-        <Elsewhere text={mark.text} tip={`${mark.text}: one draft per function. Click to show that card.`} onClick={() => node.key !== null && showDraft(node.key)} />
-      ) : mark?.kind === "state" ? (
-        <StateLine text={mark.text} actions={mark.actions} act={act} />
-      ) : mark?.kind === "saveFirst" ? (
-        <SaveFirst text={mark.text} tip={`${file} has unsaved changes. The card's lines come from the last save, so the code is read-only until it is saved.`} onSave={() => void saveFile(cardRef(node))} />
-      ) : mark?.kind === "saving" ? (
-        <Waiting text={mark.text} />
-      ) : mark?.kind === "notice" ? (
-        <SaveNotice notice={mark.notice} />
-      ) : null}
+      {mark !== null && (
+        <div ref={above} className="flex-none">
+          {mark.kind === "elsewhere" ? (
+            <Elsewhere text={mark.text} tip={`${mark.text}: one draft per function. Click to show that card.`} onClick={() => node.key !== null && showDraft(node.key)} />
+          ) : mark.kind === "state" ? (
+            <StateLine text={mark.text} actions={mark.actions} act={act} />
+          ) : mark.kind === "saveFirst" ? (
+            <SaveFirst text={mark.text} tip={`${file} has unsaved changes. The card's lines come from the last save, so the code is read-only until it is saved.`} onSave={() => void saveFile(cardRef(node))} />
+          ) : mark.kind === "saving" ? (
+            <Waiting text={mark.text} />
+          ) : mark.kind === "notice" ? (
+            <SaveNotice notice={mark.notice} />
+          ) : null}
+        </div>
+      )}
       {shown !== undefined ? (
         <CodeEditor
           text={shown}

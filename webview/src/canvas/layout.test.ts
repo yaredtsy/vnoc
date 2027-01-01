@@ -282,14 +282,29 @@ test("a function inside a class is a method: its card says so, and so does a cal
 });
 
 test("heights: every card is 80 px (32 + 24 + 1 + 23); +220 with its code; a call card's open site list adds a line for each site", () => {
-  assert.equal(cardHeight({ codeOpen: false, codeH: CODE_H, siteRows: 0 }), CARD_H);
+  assert.equal(cardHeight({ codeOpen: false, codeH: CODE_H, markH: 0, siteRows: 0 }), CARD_H);
   assert.equal(CARD_H, 80);
   assert.equal(HEADER_H + META_H + LINE_H + FOOTER_H, CARD_H, "the four rows are the card");
   assert.deepEqual([HEADER_H, META_H, LINE_H, FOOTER_H], [32, 24, 1, 23]);
-  assert.equal(cardHeight({ codeOpen: true, codeH: CODE_H, siteRows: 0 }), CARD_H + CODE_H);
+  assert.equal(cardHeight({ codeOpen: true, codeH: CODE_H, markH: 0, siteRows: 0 }), CARD_H + CODE_H);
   assert.equal(siteListHeight(4), 4 * SITE_ROW_H + SITE_LIST_PAD);
   assert.equal(siteListHeight(0), 0);
-  assert.equal(cardHeight({ codeOpen: true, codeH: CODE_H, siteRows: 4 }), CARD_H + CODE_H + siteListHeight(4));
+  assert.equal(cardHeight({ codeOpen: true, codeH: CODE_H, markH: 0, siteRows: 4 }), CARD_H + CODE_H + siteListHeight(4));
+});
+
+const unknownCalls = () => ({ state: "unknown" as const });
+
+test("the line above a card's code makes the card that much taller, and what is below it starts lower; a closed code has no line", () => {
+  const open = new Set(["app.py", "checkout"]);
+  const drawn = (code: ReadonlySet<string>, line: number) => layout(app, open, code, unknownCalls, new Set(), app, () => CARD_W, () => 100, () => null, (id) => (id === "checkout" ? line : 0));
+  const without = drawn(new Set(["checkout"]), 0);
+  const withLine = drawn(new Set(["checkout"]), 36);
+  const at = (l: ReturnType<typeof layout>, id: string) => l.nodes.find((p) => p.id === id)!;
+  assert.equal(cardHeight(at(withLine, "checkout")), cardHeight(at(without, "checkout")) + 36);
+  const below = without.nodes.filter((p) => p.y > at(without, "checkout").y);
+  assert.ok(below.length > 0);
+  for (const p of below) assert.equal(at(withLine, p.id).y, p.y + 36);
+  assert.equal(cardHeight(at(drawn(new Set(), 36), "checkout")), CARD_H);
 });
 
 test("a call card with more than two sites shows its list when it is in the open set, and what is below it starts lower", () => {

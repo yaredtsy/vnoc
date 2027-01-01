@@ -10,12 +10,18 @@ import { NAME_X } from "./rows.ts";
 
 const DOT_WARNING = "var(--vscode-editorWarning-foreground)";
 
-/** The frame of every line: a dot in `dot`'s colour, then `children`, at the meta line's height. */
-export function DraftLine({ pad = NAME_X, dot = DOT_WARNING, title, children, rightPad = "pr-2" }: { pad?: number; dot?: string; title?: string; children: ReactNode; rightPad?: string }) {
+/**
+ * The frame of every line: a dot in `dot`'s colour and the words, then the buttons. One row as tall as the meta line; words that do not fit wrap, and buttons that do not fit beside
+ * the words go under them. The whole sentence is read, so the line is as tall as it needs.
+ */
+export function DraftLine({ pad = NAME_X, dot = DOT_WARNING, title, buttons, children, rightPad = "pr-2" }: { pad?: number; dot?: string; title?: string; buttons?: ReactNode; children: ReactNode; rightPad?: string }) {
   return (
-    <div className={`flex flex-none items-center gap-1.5 ${rightPad} font-mono text-[11px]`} style={{ height: META_H, paddingLeft: pad, color: "var(--vscode-descriptionForeground)" }} title={title}>
-      <span className="h-1.5 w-1.5 flex-none rounded-full" style={{ background: dot }} />
-      {children}
+    <div className={`flex flex-none flex-wrap items-center gap-x-1.5 gap-y-1 py-0.5 ${rightPad} font-mono text-[11px]`} style={{ minHeight: META_H, paddingLeft: pad, color: "var(--vscode-descriptionForeground)" }} title={title}>
+      <span className="flex min-w-0 flex-auto items-baseline gap-1.5">
+        <span className="h-1.5 w-1.5 flex-none self-center rounded-full" style={{ background: dot }} />
+        {children}
+      </span>
+      {buttons !== undefined && <span className="ml-auto flex flex-none gap-1.5">{buttons}</span>}
     </div>
   );
 }
@@ -25,11 +31,11 @@ export function Elsewhere({ text, tip, pad, onClick }: { text: string; tip: stri
   return (
     <DraftLine pad={pad} rightPad="pr-3" title={tip}>
       {onClick ? (
-        <button type="button" className="nodrag nopan min-w-0 flex-1 cursor-pointer truncate text-left underline decoration-dotted underline-offset-2 hover:text-foreground" onClick={onClick}>
+        <button type="button" className="nodrag nopan min-w-0 flex-1 cursor-pointer text-left break-words underline decoration-dotted underline-offset-2 hover:text-foreground" onClick={onClick}>
           {text}
         </button>
       ) : (
-        <span className="min-w-0 flex-1 truncate">{text}</span>
+        <span className="min-w-0 flex-1 break-words">{text}</span>
       )}
     </DraftLine>
   );
@@ -38,11 +44,16 @@ export function Elsewhere({ text, tip, pad, onClick }: { text: string; tip: stri
 /** The file has unsaved changes in a tab, and the code is read-only until it is saved (E5, §5, 9.7): the line says so, with a Save button. `disabled` while Save waits for the index. */
 export function SaveFirst({ text, tip, pad, disabled, onSave }: { text: string; tip: string; pad?: number; disabled?: boolean; onSave: () => void }) {
   return (
-    <DraftLine pad={pad} title={tip}>
-      <span className="min-w-0 flex-1 truncate">{text}</span>
-      <Button variant="secondary" size="xs" className="nodrag nopan h-5 flex-none" disabled={disabled} onClick={onSave}>
-        Save
-      </Button>
+    <DraftLine
+      pad={pad}
+      title={tip}
+      buttons={
+        <Button variant="secondary" size="xs" className="nodrag nopan h-5 flex-none" disabled={disabled} onClick={onSave}>
+          Save
+        </Button>
+      }
+    >
+      <span className="min-w-0 break-words">{text}</span>
     </DraftLine>
   );
 }
@@ -51,7 +62,7 @@ export function SaveFirst({ text, tip, pad, disabled, onSave }: { text: string; 
 export function Waiting({ text, pad }: { text: string; pad?: number }) {
   return (
     <DraftLine pad={pad} rightPad="pr-3">
-      <span className="min-w-0 flex-1 truncate">{text}</span>
+      <span className="min-w-0 break-words">{text}</span>
     </DraftLine>
   );
 }
@@ -59,15 +70,15 @@ export function Waiting({ text, pad }: { text: string; pad?: number }) {
 /** A draft in conflict or gone (§4): what happened, and the buttons for it. */
 export function StateLine({ text, actions, act, pad }: { text: string; actions: DraftAction[]; act: Record<DraftAction, () => void>; pad?: number }) {
   return (
-    <DraftLine pad={pad}>
-      <span className="min-w-0 flex-1 truncate" title={text}>
-        {text}
-      </span>
-      {actions.map((a) => (
+    <DraftLine
+      pad={pad}
+      buttons={actions.map((a) => (
         <Button key={a} variant="secondary" size="xs" className="nodrag nopan h-5 flex-none" title={ACTION_TEXT[a].tip} onClick={act[a]}>
           {ACTION_TEXT[a].label}
         </Button>
       ))}
+    >
+      <span className="min-w-0 break-words">{text}</span>
     </DraftLine>
   );
 }
@@ -76,7 +87,7 @@ export function StateLine({ text, actions, act, pad }: { text: string; actions: 
 export function SaveNotice({ notice, pad }: { notice: Notice; pad?: number }) {
   return (
     <DraftLine pad={pad} rightPad="pr-3" dot={notice.kind === "error" ? "var(--vscode-editorError-foreground)" : DOT_WARNING} title={notice.text}>
-      <span className="min-w-0 flex-1 truncate">{notice.text}</span>
+      <span className="min-w-0 break-words">{notice.text}</span>
     </DraftLine>
   );
 }
@@ -85,13 +96,17 @@ export function SaveNotice({ notice, pad }: { notice: Notice; pad?: number }) {
 export function Refusal({ path, tip, onSaveAndEdit, pad }: { path: string; tip: (file: string) => string; onSaveAndEdit: () => void; pad?: number }) {
   const file = path.slice(path.lastIndexOf("/") + 1);
   return (
-    <DraftLine pad={pad}>
-      <span className="min-w-0 flex-1 truncate" title={tip(file)}>
+    <DraftLine
+      pad={pad}
+      buttons={
+        <Button variant="secondary" size="xs" className="nodrag nopan h-5 flex-none" onClick={onSaveAndEdit}>
+          Save and Edit
+        </Button>
+      }
+    >
+      <span className="min-w-0 break-words" title={tip(file)}>
         Save {file} first
       </span>
-      <Button variant="secondary" size="xs" className="nodrag nopan h-5 flex-none" onClick={onSaveAndEdit}>
-        Save and Edit
-      </Button>
     </DraftLine>
   );
 }

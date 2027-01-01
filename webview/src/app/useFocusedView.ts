@@ -31,6 +31,7 @@ export function useFocusedView(structure: StructureResult | null) {
   const codeOpen = useView((v) => v.codeOpen);
   const sitesOpen = useView((v) => v.sitesOpen);
   const sizes = useView((v) => v.codeSize);
+  const marks = useView((v) => v.markH);
   const trees = useCalls((s) => s.trees);
   const probes = useCalls((s) => s.probes);
   const states = useCalls((s) => s.states);
@@ -45,8 +46,8 @@ export function useFocusedView(structure: StructureResult | null) {
   // what a function, class or call card knows about its calls: its tree, what the host is doing, or a probe's count (05 §3.1)
   const callsFor = useMemo(() => (key: string, drawn?: readonly string[]) => callsOf({ trees, probes, states }, key, drawn), [trees, probes, states]);
   const laid = useMemo<Layout | null>(
-    () => (root ? layout(top ?? root, expanded, codeOpen, callsFor, sitesOpen, root, codeWidthOf(sizes), codeHeightOf(sizes), (path) => loadsFirst(loading, path)) : null),
-    [root, expanded, top, codeOpen, callsFor, sitesOpen, sizes, loading],
+    () => (root ? layout(top ?? root, expanded, codeOpen, callsFor, sitesOpen, root, codeWidthOf(sizes), codeHeightOf(sizes), (path) => loadsFirst(loading, path), (id) => marks[id] ?? 0) : null),
+    [root, expanded, top, codeOpen, callsFor, sitesOpen, sizes, loading, marks],
   );
   // the doc panel follows the active context's selection (a selected call: its callee, and who calls it), else its focused node
   const subject = useMemo(() => (root ? docSubject({ contexts, active }, root, (call) => callFacts(trees, call)) : { node: null, calledBy: null }), [root, contexts, active, trees]);

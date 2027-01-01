@@ -45,6 +45,8 @@ interface View {
   sitesOpen: ReadonlySet<string>;
   /** for each card that shows its code, how many characters wide (`codeColumns`) and how many lines tall the code it read is: the layout makes the card as wide and its code view as tall; not saved */
   codeSize: Readonly<Record<string, CodeSize>>;
+  /** for each card with a line above its code, how tall the line is: the layout makes the card that much taller; not saved */
+  markH: Readonly<Record<string, number>>;
   /** the canvas's doc panel, and its width */
   docsOpen: boolean;
   docWidth: number;
@@ -89,6 +91,7 @@ export const useView = create<View>(() => ({
   codeOpen: new Set(saved.codeOpen),
   sitesOpen: new Set(),
   codeSize: {},
+  markH: {},
   docsOpen: saved.docsOpen ?? false,
   docWidth: saved.docWidth ?? 380,
   minimap: saved.minimap ?? false,
@@ -146,6 +149,15 @@ export function setCodeSize(id: string, size: CodeSize | null): void {
     if (had?.columns === size?.columns && had?.lines === size?.lines) return {};
     const { [id]: _, ...rest } = codeSize;
     return { codeSize: size === null ? rest : { ...rest, [id]: size } };
+  });
+}
+
+/** The line above this card's code is this tall (null: there is none). It stays while the card is off screen, as the code's size does. Said only when it changed. */
+export function setMarkHeight(id: string, height: number | null): void {
+  useView.setState(({ markH }) => {
+    if ((markH[id] ?? null) === height) return {};
+    const { [id]: _, ...rest } = markH;
+    return { markH: height === null ? rest : { ...rest, [id]: height } };
   });
 }
 
