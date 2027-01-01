@@ -45,6 +45,7 @@ export function editorUntil(editor: Editor, ended: () => boolean): Editor {
       open: (page, how) => editor.pages.open(page, how),
       openDocs: (node, doc) => editor.pages.openDocs(node, doc),
       openSidebar: () => editor.pages.openSidebar(),
+      showSidebar: () => editor.pages.showSidebar(),
       isOpen: (page) => editor.pages.isOpen(page),
       isRunning: (page) => editor.pages.isRunning(page),
       isVisible: (page) => editor.pages.isVisible(page),

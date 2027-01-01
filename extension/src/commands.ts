@@ -1,54 +1,28 @@
 import * as path from "path";
 import * as vscode from "vscode";
 
-import { type CallId, isCallId, resolveCall } from "@vnoc/shared/calls.ts";
-import type { CallTreeNode, Range, TreeNode } from "@vnoc/shared/messages";
-import { chainAt, findNode, nodeAtPath } from "@vnoc/shared/tree";
-import type { EditDiffParams, EditSaveParams, EditSaveResult, EditStartResult, Events } from "@vnoc/shared/messages";
+import type { EditDiffParams, EditSaveParams, EditSaveResult, EditStartResult, Range } from "@vnoc/shared/messages";
+import { findNode } from "@vnoc/shared/tree";
 import { reindent } from "@vnoc/shared/indent";
-import { MISSING_PIN } from "@vnoc/shared/tree";
 import type { DraftDocs } from "./draftDocs";
 import { dropsId } from "@vnoc/shared/idLine";
 import { SAVE_ANYWAY, afterLocate, answerForAlready, docLocate, firstStep, idQuestion, outcomeAfterApply, wholeRange, withDraft } from "@vnoc/host/saveDraft.ts";
 import type { Docs } from "@vnoc/host/docs.ts";
 import { fileIn } from "@vnoc/host/commands/inFolder.ts";
-import type { CallTrees } from "@vnoc/host/callTree.ts";
-import type { AttentionRow } from "@vnoc/host/attention.ts";
 import type { Core } from "@vnoc/host/core.ts";
-import type { Surfaces } from "./surfaces";
-import { type ContextId, type ContextState, MAIN } from "@vnoc/shared/session.ts";
+import type { Dialogs } from "@vnoc/host/editor.ts";
+import { MENU_NAMES } from "@vnoc/host/menu.ts";
+import { saying } from "@vnoc/host/saying.ts";
 import type { SessionStore } from "@vnoc/host/session.ts";
 import type { VnocWindow } from "@vnoc/host/window.ts";
+import { Arguments } from "./arguments";
+import type { Surfaces } from "./surfaces";
 import type { CliSetup } from "./cliSetup";
 import { emptyTrash } from "./trash";
 import { absolute } from "./files";
 
-// Every `vnoc.*` command: what a sidebar row, a card's right-click menu, the Explorer and the editor's menu run. Each one turns its argument into a
-// node (`nodeFor`), then changes the session or shows something. The commands never keep state of their own.
-
-const isTreeNode = (arg: unknown): arg is TreeNode => typeof arg === "object" && arg !== null && "kind" in arg && "children" in arg;
-const isAttentionRow = <R extends AttentionRow["row"]>(arg: unknown, row: R): arg is Extract<AttentionRow, { row: R }> => typeof arg === "object" && arg !== null && (arg as AttentionRow).row === row;
-
-/** The editor's or a tab's menu passes the file's Uri alone; the Explorer passes it with the list of selected ones. From an editor the canvas opens beside it. */
-const isEditorArg = (arg: unknown, selected: unknown): boolean => arg instanceof vscode.Uri && !Array.isArray(selected);
-
-/** Cursor moves come in bursts; look at where it rests. */
-const CURSOR_DEBOUNCE_MS = 200;
-
-/** "Expand All Below" opens at most this many nodes: the open set is in the saved session and travels with every broadcast. */
-const EXPAND_ALL_LIMIT = 500;
-
-/** The editor whose cursor counts: the active one, else a visible code editor (clicking into a webview leaves none active). */
-const cursorEditor = () => vscode.window.activeTextEditor ?? vscode.window.visibleTextEditors[0];
-
-/** Runs a command and shows what went wrong as a message: menu clicks have nowhere else to report. */
-const command = (run: (arg: unknown, selected?: unknown) => Promise<unknown> | unknown) => async (arg: unknown, selected?: unknown) => {
-  try {
-    return await run(arg, selected);
-  } catch (e) {
-    void vscode.window.showErrorMessage(`V-NOC: ${(e as Error).message ?? e}`);
-  }
-};
+// The `vnoc.*` commands. Those a menu shares with the browser are the window's table (`host/menu.ts`), registered here with VS Code's argument turned into a page's (`arguments.ts`); the rest
+// need VS Code. And what Save, Edit and Show Diff on a card do. The commands never keep state of their own.
 
 /** Where the function of a draft is in a document's text now, or null: the core's `vnoc/locate`. A parameter of Save so that a test can pass its own. */
 export type Locate = (key: string, document: { uri: string; version: number; text: string }) => Promise<Range | null>;
@@ -57,13 +31,12 @@ export type Locate = (key: string, document: { uri: string; version: number; tex
 export type AskToDropId = (key: string) => Promise<boolean>;
 
 export class Commands {
+  private readonly args: Arguments;
+
   constructor(
     private readonly core: Core,
     private readonly store: SessionStore,
     private readonly panels: Surfaces,
-    /** brings the V-NOC side bar up (`vnoc.structure.focus`); the page scrolls the selected row into view by itself */
-    private readonly showSidebar: () => Promise<void>,
-    private readonly callTrees: CallTrees,
     /** the in-memory documents "Show Diff" puts beside the file */
     private readonly draftDocs: DraftDocs,
     /** a doc's path is checked here (§8): inside `<git root>/.vnoc/nodes/`, a `.md` or a `.html` */
@@ -74,268 +47,46 @@ export class Commands {
     private readonly showLog: () => void,
     /** what a page asks for too: the window's (`host/commands/`) */
     private readonly shared: VnocWindow["commands"],
-  ) {}
-
-  private readonly request = <T>(method: string, params?: object) => this.core.request<T>(method, params);
-
-  /** The git root: node ids and the core's paths start there. */
-  private async root(): Promise<string> {
-    return this.core.gitRoot ?? (await this.core.loadStructure()).git_root;
+    private readonly menu: VnocWindow["menu"],
+    /** where what goes wrong is said */
+    private readonly dialogs: Pick<Dialogs, "say">,
+  ) {
+    this.args = new Arguments(core, store);
   }
 
   /** Registers every command, and the cursor follower. */
   register(): vscode.Disposable[] {
-    const on = (name: string, run: (arg: unknown, selected?: unknown) => Promise<unknown> | unknown) => vscode.commands.registerCommand(name, command(run));
+    const on = (name: string, run: (arg: unknown, selected?: unknown) => unknown) => vscode.commands.registerCommand(name, saying(this.dialogs, run));
     return [
+      // what the menus of the pages and of Needs Attention do: the window's table
+      ...MENU_NAMES.map((name) =>
+        on(name, async (arg, selected) => {
+          const { argument, how } = await this.args.of(name, arg, selected);
+          const done = await this.menu[name](argument, how);
+          // an unpinned docs tab shows the cursor node: make sure the session has it, also when no cursor has moved since the window opened
+          if (name === "vnoc.showDocs") this.args.syncCursor();
+          return done;
+        }),
+      ),
       // Open Canvas takes no node: it brings the canvas up as it was (the title button, the palette). With a node it is Open in Canvas
       on("vnoc.openCanvas", () => void this.panels.showCanvas()),
-      // reveal the node on the canvas, opening it if closed; from an editor or a tab it opens BESIDE it, so the code stays in view (08 §4)
-      on("vnoc.openInCanvas", async (arg, selected) => this.openCanvasAt((await this.nodeFor(arg, selected)).id, { beside: isEditorArg(arg, selected) })),
-      // a click on a node, from the palette or a test: the sidebar row's click, in MAIN
-      // (an ID lost row of NEEDS ATTENTION is a node of the tree: its click is the sidebar's)
-      on("vnoc.open", (arg) => (isTreeNode(arg) ? this.shared.rowClick(MAIN, arg.id) : isAttentionRow(arg, "lostId") ? this.shared.rowClick(MAIN, arg.item.key) : undefined)),
       on("vnoc.focusJump", (depth) => this.store.dispatch({ type: "focusJump", depth: Number(depth) })),
       on("vnoc.showLog", () => this.showLog()),
-      on("vnoc.revealInSidebar", async (arg, selected) => {
-        const node = await this.nodeFor(arg, selected);
-        this.store.dispatch({ type: "reveal", id: node.id, canvas: false }); // steps the focus back if it hides the node, selects it
-        await this.showSidebar();
+      on("vnoc.revealInExplorer", async (arg, selected) => {
+        await vscode.commands.executeCommand("revealInExplorer", absolute((await this.args.nodeFor(arg, selected)).path));
       }),
-      on("vnoc.revealInExplorer", async (arg, selected) => vscode.commands.executeCommand("revealInExplorer", absolute((await this.nodeFor(arg, selected)).path))),
-      // a card's own id: a structure key, or a call id for a call card (whose `nodeKey` is its callee)
-      on("vnoc.expand", async (arg, selected) => this.store.dispatch({ type: "expand", ids: [await this.cardIdOf(arg, selected)] }, this.contextOf(arg))),
-      on("vnoc.collapse", async (arg, selected) => this.store.dispatch({ type: "toggle", id: await this.cardIdOf(arg, selected) }, this.contextOf(arg))),
-      // the call menu (08 §3): Explore follows the call into its own context; Go to Call Site goes to its line, or asks when it is made in several places
-      on("vnoc.explore", (arg) => {
-        const call = this.callFor(arg);
-        this.store.dispatch({ type: "explore", call: call.id, activate: true }, call.context);
-      }),
-      on("vnoc.goToCallSite", (arg) => this.shared.goToCallSite(this.callFor(arg).node)),
       on("vnoc.openTour", (arg) => this.shared.openTour(arg)),
-      // **Show Tours** in a node's menu (card and row), when the node is on tours: the same as a click on its `▶ N`
-      on("vnoc.showTours", async (arg, selected) => this.shared.showToursOf((await this.nodeFor(arg, selected)).id, this.contextOf(arg))),
-      // the menu of a tour's card and of a stop's row (design 04 §7): the real file, and MAIN on that node (the tour stays where it was)
-      on("vnoc.tourGoToCode", (arg) => this.shared.goToCodeOf(this.tourNodeKey(arg))),
-      on("vnoc.tourRevealInMain", (arg) => {
-        this.store.dispatch({ type: "reveal", id: this.tourNodeKey(arg), canvas: true }, MAIN);
-        this.store.dispatch({ type: "activate", id: MAIN }, MAIN);
-      }),
-      on("vnoc.closeContext", (arg) => this.closeContext(this.contextOf(arg))),
-      on("vnoc.closeOtherContexts", (arg) => this.closeOtherContexts(this.contextOf(arg))),
-      on("vnoc.expandAll", async (arg, selected) => this.expandAll(await this.nodeFor(arg, selected))),
-      on("vnoc.collapseAll", () => this.store.dispatch({ type: "collapseAll" })),
-      on("vnoc.showCodeInCard", async (arg, selected) => this.viewCommand({ name: "showCode", key: await this.cardIdOf(arg, selected) })),
-      on("vnoc.hideCodeInCard", async (arg, selected) => this.viewCommand({ name: "hideCode", key: await this.cardIdOf(arg, selected) })),
-      // the page shows the card's code if it is not shown, then asks `editStart`: the draft lives in the page (docs/17 E6)
-      on("vnoc.editInCard", async (arg, selected) => this.viewCommand({ name: "edit", key: await this.cardIdOf(arg, selected) })),
-      on("vnoc.fitView", () => this.viewCommand({ name: "fitView" })),
-      on("vnoc.copyPath", async (arg, selected) => {
-        const node = await this.nodeFor(arg, selected);
-        await vscode.env.clipboard.writeText(node.range ? `${node.path}:${node.range.start.line + 1}` : node.path);
-      }),
-      on("vnoc.clearSelection", () => this.store.dispatch({ type: "select", id: null })),
-      // *V-NOC: Search…* is the sidebar's box (05 §2's fallback: VS Code re-sorts a QuickPick's items by its own matcher, so the core's order could not be shown there): the
-      // STRUCTURE view comes up and the cursor goes into its box. A string argument is the text to start with (the window suite uses it); a node or anything else is not.
-      on("vnoc.search", async (arg) => {
-        await this.showSidebar();
-        await this.panels.whenSidebarDrew(5000); // an event sent to a page that has not started is lost
-        this.panels.emit("viewCommand", { name: "focusSearch", text: typeof arg === "string" ? arg : undefined });
-      }),
-      on("vnoc.focus", async (arg, selected) => this.focusInSidebar((await this.nodeFor(arg, selected)).id)),
-      on("vnoc.focusBack", () => this.store.dispatch({ type: "focusBack" })),
-      on("vnoc.focusClear", () => this.store.dispatch({ type: "focusJump", depth: 0 })),
-      on("vnoc.goToCode", async (arg, selected) => this.shared.goToCode(await this.nodeFor(arg, selected))),
-      on("vnoc.showDocs", (arg, selected) => this.showDocsBeside(arg, selected)),
-      on("vnoc.showCalls", async (arg, selected) => this.showCalls(await this.nodeFor(arg, selected), isEditorArg(arg, selected))),
-      // the NEEDS ATTENTION rows (a row is `{ row: "missing" | "problem", … }`; nothing here changes the session)
-      on("vnoc.openMissingDocs", (arg) => (isAttentionRow(arg, "missing") ? this.panels.showDocs(MISSING_PIN + arg.node.id) : undefined)),
-      on("vnoc.openNotRead", (arg) => (isAttentionRow(arg, "notRead") && arg.item.kind === "file" ? this.shared.openAt(arg.item.path, { start: { line: 0, character: 0 }, end: { line: 0, character: 0 } }) : undefined)),
-      on("vnoc.openProblem", (arg) => (isAttentionRow(arg, "problem") ? this.shared.openProblem(arg.problem) : undefined)),
-      on("vnoc.relink", async (arg) => {
-        if (!isAttentionRow(arg, "missing")) return;
-        const tree = this.core.tree ?? (await this.core.loadStructure()).root;
-        return this.shared.relinkMissing(await this.root(), arg.node, tree);
-      }),
-      on("vnoc.removeMissing", async (arg) => (isAttentionRow(arg, "missing") ? this.shared.removeMissing(arg.node) : undefined)),
-      on("vnoc.restoreRemoved", () => this.shared.restoreRemoved()),
-      on("vnoc.removeAllMissing", () => this.shared.removeAllMissing()),
       on("vnoc.emptyTrash", () => emptyTrash(this.core, this.core.missing.length)),
-      on("vnoc.attachMissingDocHere", async (arg, selected) => {
-        const node = await this.nodeFor(arg, selected);
-        if (node.id === "/") throw new Error("Docs go on a folder inside the opened folder, not on the opened folder itself.");
-        return this.shared.attachMissingHere(await this.root(), node);
-      }),
-      on("vnoc.writeId", async (arg, selected) => {
-        const node = await this.nodeFor(arg, selected);
-        if (node.node_id === null) throw new Error(`${node.name} has no docs, so there is no ID to write.`);
-        if (node.link === "marker") throw new Error(`The ID of ${node.name} is already in the code.`);
-        return this.shared.writeId(await this.root(), node);
-      }),
-      on("vnoc.addDoc", async (arg, selected) => {
-        const node = await this.nodeFor(arg, selected);
-        if (node.id === "/") throw new Error("Docs go on a folder inside the opened folder, not on the opened folder itself.");
-        await this.shared.addDocTo(node.id);
-      }),
-      on("vnoc.refreshStructure", () => this.core.notify("vnoc/rebuild")), // the way out if the tree ever does not follow the code
       // the command line (07 §3): the palette only. Each answers what it did, for the window suite; `setUpAgents` takes `{ agents, confirm: true }` to skip its two questions
       on("vnoc.installCli", () => this.cli.installCli()),
       on("vnoc.uninstallCli", () => this.cli.uninstallCli()),
       on("vnoc.setUpAgents", (arg) => this.cli.setUpAgents(arg)),
-      this.followCursor(),
+      this.args.followCursor(),
     ];
   }
 
-  // ── which node ────────────────────────────────────────────────────────────────────────────────────────────────────────
-
-  /** The nodes around the cursor: the file, then the class or function it is in (innermost last). */
-  async chainAtCursor(): Promise<TreeNode[]> {
-    const editor = cursorEditor();
-    const folder = vscode.workspace.workspaceFolders?.[0];
-    if (!editor || !folder) return [];
-    const tree = this.core.tree ?? (await this.core.loadStructure()).root;
-    const relative = path.relative(folder.uri.fsPath, editor.document.uri.fsPath).split(path.sep).join("/");
-    return chainAt(tree, relative, editor.selection.active.line);
-  }
-
-  /**
-   * The node a command is about. It starts from one of: a node, an ID lost row of NEEDS ATTENTION, a card's or a sidebar row's right-click menu (`{ nodeKey }`, from `nodeContext`),
-   * the Explorer (a Uri, with the list of selected Uris as the next argument), or the editor's menu (a Uri, nothing after it: the node at the cursor).
-   */
-  async nodeFor(arg: unknown, selected?: unknown): Promise<TreeNode> {
-    if (isTreeNode(arg)) return arg;
-    const tree = this.core.tree ?? (await this.core.loadStructure()).root;
-    if (isAttentionRow(arg, "lostId")) {
-      const hit = findNode(tree, arg.item.key);
-      if (!hit) throw new Error("That node is not in the structure any more.");
-      return hit;
-    }
-    if (typeof arg === "object" && arg !== null && "nodeKey" in arg) {
-      const hit = findNode(tree, String((arg as { nodeKey: unknown }).nodeKey));
-      if (!hit) throw new Error("That node is not in the structure any more.");
-      return hit;
-    }
-    const folder = vscode.workspace.workspaceFolders?.[0];
-    // The Explorer passes the clicked Uri and the list of selected ones. The editor menu and a tab's menu pass the Uri alone: the active editor's own
-    // document means "the node at the cursor"; any other Uri (a right-click on a background tab) is that file.
-    const explorer = Array.isArray(selected);
-    if (arg instanceof vscode.Uri && folder && (explorer || vscode.window.activeTextEditor?.document.uri.toString() !== arg.toString())) {
-      const hit = nodeAtPath(tree, path.relative(folder.uri.fsPath, arg.fsPath).split(path.sep).join("/"));
-      if (!hit) throw new Error("V-NOC has not read that file or folder (it is not a file V-NOC reads, or it is ignored).");
-      return hit;
-    }
-    const chain = await this.chainAtCursor();
-    if (chain.length === 0) throw new Error("Put the cursor in a file V-NOC reads.");
-    return chain[chain.length - 1];
-  }
-
-  /** The context a menu entry is about: the one the card or the row is in (`contextId`, from `nodeContext`), else the active one. */
-  private contextOf(arg: unknown): ContextId {
-    const id = typeof arg === "object" && arg !== null && "contextId" in arg ? (arg as { contextId: unknown }).contextId : undefined;
-    return typeof id === "string" && id in this.store.get().contexts ? id : this.store.get().active;
-  }
-
-  /**
-   * The call a call card's menu is about, from `callId` in what `nodeContext` wrote (08 §6): its id, the context it is in, and its node in the call trees
-   * the host holds, which has its sites (undefined when the tree is not held: nothing is known of its sites).
-   */
-  callFor(arg: unknown): { id: CallId; context: ContextId; node: CallTreeNode | undefined } {
-    const id = typeof arg === "object" && arg !== null && "callId" in arg ? (arg as { callId: unknown }).callId : undefined;
-    if (typeof id !== "string" || !isCallId(id)) throw new Error("That is not a call.");
-    return { id, context: this.contextOf(arg), node: resolveCall(this.callTrees.all(), id) };
-  }
-
-  /** The id of the card a menu entry is about: a call id for a call card, else its structure node's key. */
-  private async cardIdOf(arg: unknown, selected?: unknown): Promise<string> {
-    return typeof arg === "object" && arg !== null && (arg as { role?: unknown }).role === "call" ? this.callFor(arg).id : (await this.nodeFor(arg, selected)).id;
-  }
-
-  // ── what they do ──────────────────────────────────────────────────────────────────────────────────────────────────────
-
-  /** Focus: the sidebar and the canvas both start at this node (the focus is shared), and the V-NOC side bar comes up. The canvas is not opened. */
-  private async focusInSidebar(id: string) {
-    this.store.dispatch({ type: "focus", id });
-    await vscode.commands.executeCommand("workbench.view.extension.vnoc");
-  }
-
-  /** Open Canvas, on a node: bring the canvas up with the node revealed and selected, keeping the focus unless it hides the node. The canvas finds the request in the session, whether it was open or not. */
-  private openCanvasAt(id: string, opts: { beside?: boolean } = {}) {
-    this.store.dispatch({ type: "reveal", id, canvas: true });
-    this.panels.showCanvas(opts);
-  }
-
-  /** Opens every closed node below this one on the canvas, up to a limit. */
-  private async expandAll(node: TreeNode) {
-    const ids: string[] = [];
-    const walk = (n: TreeNode) => {
-      if (n.children.length === 0 || ids.length >= EXPAND_ALL_LIMIT) return;
-      ids.push(n.id);
-      n.children.forEach(walk);
-    };
-    walk(node);
-    this.store.dispatch({ type: "expand", ids });
-    if (ids.length >= EXPAND_ALL_LIMIT) void vscode.window.showInformationMessage(`V-NOC opened the first ${EXPAND_ALL_LIMIT} nodes below ${node.name}. Open the rest where you need them.`);
-  }
-
-  /** A menu entry that changes only what the canvas draws, not the session. */
-  private viewCommand(data: Events["viewCommand"]) {
-    this.panels.emit("viewCommand", data);
-  }
-
-  /**
-   * Show Calls (docs/16-ui-redesign/05-calls-as-nodes.md §7): Open in Canvas on the function (beside the editor when run from one), then open it. The host
-   * sees it is open and fetches its calls. The answer decides what to say: a failure, or a class that calls nothing when it is created.
-   */
-  async showCalls(node: TreeNode, fromEditor = false): Promise<void> {
-    if (node.kind !== "function" && node.kind !== "class") throw new Error("Calls start at a function or a class.");
-    // R7: a class's own calls are under its `__init__`. A class with one of its own shows those; one without (it may inherit one) is its own entry
-    const init = node.kind === "class" ? node.children.find((c) => c.name === "__init__") : undefined;
-    if (init) return this.showCalls(init, fromEditor);
-    this.openCanvasAt(node.id, { beside: fromEditor });
-    this.store.dispatch({ type: "expand", ids: [node.id] });
-    void this.callTrees.settled(node.id).then((answer) => {
-      // a folder that is not trusted was said once already, with the button that trusts it (`extension.ts`)
-      if (answer.state === "failed") return answer.untrusted ? undefined : void vscode.window.showErrorMessage(`V-NOC could not read what ${node.name} calls: ${answer.message}`);
-      if (answer.result.root.children.length > 0) return;
-      void vscode.window.showInformationMessage(node.kind === "class" ? `${node.name} calls nothing when it is created; open a method to see its calls.` : `${node.name} calls nothing.`);
-    });
-  }
-
-  /** Close (08 §5): an EXPLORE context goes with its children; MAIN stays. */
-  /** **Ask for a Tour…** from a node's menu, the palette, a button: the node's key for `vnoc/tourAsk` (a menu names its node; the palette and the bar's buttons mean the selected one), or none. */
-  async askKeyOf(arg: unknown, selected?: unknown): Promise<string | undefined> {
-    const named = isTreeNode(arg) || (typeof arg === "object" && arg !== null && "nodeKey" in arg);
-    if (named) return (await this.nodeFor(arg, selected)).id;
-    return this.shared.selectedKey() ?? undefined;
-  }
-
-  /** The structure node a tour's menu acts on: `nodeKey` of what the card or the row said. A stop whose node is gone has none. */
-  private tourNodeKey(arg: unknown): string {
-    const key = (arg as { nodeKey?: unknown } | null)?.nodeKey;
-    if (typeof key !== "string") throw new Error("That stop's code is not in the structure any more.");
-    return key;
-  }
-
-  private closeContext(id: ContextId): void {
-    if (this.store.get().contexts[id]?.kind === "explore") this.store.dispatch({ type: "closeContext", id }, id);
-  }
-
-  /** Close Others: every EXPLORE context but this one and the ones it hangs from (closing one of those would close this one with it). */
-  private closeOtherContexts(keep: ContextId): void {
-    const s = this.store.get();
-    const keepers = new Set<ContextId>();
-    for (let c: ContextState | undefined = s.contexts[keep]; c; c = c.parent === null ? undefined : s.contexts[c.parent]) keepers.add(c.id);
-    for (const id of s.order) {
-      if (keepers.has(id) || !this.store.get().contexts[id]) continue; // an earlier close may have taken it with it
-      this.closeContext(id);
-    }
-  }
-
-  /** Opens (or reuses) the docs tab beside the editor. From a card or a row it shows that node; from the editor's menu it follows the cursor. */
-  private async showDocsBeside(arg: unknown, selected: unknown) {
-    const otherTab = arg instanceof vscode.Uri && vscode.window.activeTextEditor?.document.uri.toString() !== arg.toString();
-    const explicit = isTreeNode(arg) || (typeof arg === "object" && arg !== null && "nodeKey" in arg) || Array.isArray(selected) || otherTab;
-    this.panels.showDocs(explicit ? (await this.nodeFor(arg, selected)).id : undefined);
-    this.syncCursor(); // an unpinned tab shows the cursor node: make sure the session has it, also when no cursor has moved since the window opened
+  syncCursor(): void {
+    this.args.syncCursor();
   }
 
   /**
@@ -439,27 +190,5 @@ export class Commands {
     const left = this.draftDocs.add(doc.uri, withDraft(doc.getText(), from, to, reindent(p.text, p.base, p.prefix, p.eol)));
     const name = p.kind === "doc" ? path.basename(p.path) : p.key.slice(p.key.indexOf("::") + 2);
     await vscode.commands.executeCommand("vscode.diff", left, doc.uri, `${name}: your draft ↔ ${path.basename(p.path)}`);
-  }
-
-  // ── the cursor ────────────────────────────────────────────────────────────────────────────────────────────────────────
-
-  /** Puts the node the text cursor is in into the session's `cursor`. */
-  syncCursor() {
-    void this.chainAtCursor().then((chain) => this.store.dispatch({ type: "cursor", id: chain[chain.length - 1]?.id ?? null }), () => {});
-  }
-
-  /** The session's `cursor` follows the cursor. Only a code editor moves it: clicking into a webview does not clear it. */
-  private followCursor(): vscode.Disposable {
-    let timer: NodeJS.Timeout | undefined;
-    const soon = (editor: vscode.TextEditor | undefined) => {
-      if (!editor) return;
-      clearTimeout(timer);
-      timer = setTimeout(() => this.syncCursor(), CURSOR_DEBOUNCE_MS);
-    };
-    return vscode.Disposable.from(
-      vscode.window.onDidChangeTextEditorSelection((e) => soon(e.textEditor)),
-      vscode.window.onDidChangeActiveTextEditor(soon),
-      { dispose: () => clearTimeout(timer) },
-    );
   }
 }

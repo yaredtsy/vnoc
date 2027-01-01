@@ -241,11 +241,6 @@ export function activate(ctx: vscode.ExtensionContext) {
     vscode.workspace.onDidChangeTextDocument((e) => e.contentChanges.length > 0 && refusalMarks.delete(e.document.uri)),
   );
   /** The tour a row's menu was opened on (`tour` of what the row said), or a stop's tour */
-  const tourOfArg = (arg: unknown): string => {
-    const id = (arg as { tour?: unknown } | null)?.tour;
-    if (typeof id !== "string") throw new Error("Pick a tour first.");
-    return id;
-  };
   // what the window needs from VS Code
   const editor: Editor = {
     get folder() {
@@ -309,6 +304,7 @@ export function activate(ctx: vscode.ExtensionContext) {
       emit: (name, data) => panels.emit(name, data),
       open: (page, how) => void (page === "canvas" ? panels.showCanvas({ preserveFocus: how?.keepFocus, beside: how?.beside }) : panels.showDocs()),
       openDocs: (node, doc) => void panels.showDocs(node, doc),
+      showSidebar: async () => void (await vscode.commands.executeCommand("workbench.view.extension.vnoc")),
       openSidebar: async () => {
         await vscode.commands.executeCommand("vnoc.structure.focus");
         await panels.whenSidebarDrew(5000); // an event sent to a page that has not started is lost
@@ -378,7 +374,7 @@ export function activate(ctx: vscode.ExtensionContext) {
     () => vnoc.sidebarClosed(),
   );
   cli = new CliSetup(ctx, core, link, output);
-  commands = new Commands(core, store, panels, async () => void (await vscode.commands.executeCommand("vnoc.structure.focus")), callTrees, draftDocs, docs, cli, () => output.show(), vnoc.commands);
+  commands = new Commands(core, store, panels, draftDocs, docs, cli, () => output.show(), vnoc.commands, vnoc.menu, editor.dialogs);
 
   // drafts a canvas left in a window that was reloaded or closed (§7): asked once, a moment after the start
   const startCheck = setTimeout(() => void draftCopy.atStart(), START_CHECK_MS);
@@ -411,29 +407,7 @@ export function activate(ctx: vscode.ExtensionContext) {
     registerSidebar(panels),
     attentionTree,
     ...commands.register(),
-    // the tour row's menu (`tourRow`): the arg is what the row said, `{ tour }`; a refusal is shown in the core's words by the action itself
-    // the row's first three entries (05 §3): the click, the cover again, and MAIN on the tour's root
-    vscode.commands.registerCommand("vnoc.tourOpen", (arg) => vnoc.commands.openTourById(tourOfArg(arg), (arg as { title?: string | null }).title ?? undefined)),
-    vscode.commands.registerCommand("vnoc.tourStartAgain", async (arg) => {
-      const id = tourOfArg(arg);
-      await tours.go(id, "cover");
-      await vnoc.commands.openTourById(id, (arg as { title?: string | null }).title ?? undefined);
-    }),
-    vscode.commands.registerCommand("vnoc.tourRevealRoot", async (arg) => {
-      const view = await tours.get(tourOfArg(arg));
-      await vnoc.commands.revealTourRoot("stops" in view ? (view.stops[0]?.key ?? null) : null);
-    }),
-    vscode.commands.registerCommand("vnoc.tourPin", (arg) => tourActions.pin(tourOfArg(arg))),
-    vscode.commands.registerCommand("vnoc.tourCommitAndPin", (arg) => tourActions.commitAndPin(tourOfArg(arg))),
-    vscode.commands.registerCommand("vnoc.tourWriteIds", (arg) => tourActions.writeIds(tourOfArg(arg))),
-    vscode.commands.registerCommand("vnoc.tourRename", (arg) => tourActions.rename(tourOfArg(arg))),
-    vscode.commands.registerCommand("vnoc.tourShare", (arg) => tourActions.share(tourOfArg(arg), true)),
-    vscode.commands.registerCommand("vnoc.tourMakePrivate", (arg) => tourActions.share(tourOfArg(arg), false)),
-    vscode.commands.registerCommand("vnoc.tourDelete", (arg) => tourActions.delete(tourOfArg(arg))),
     vscode.commands.registerCommand("vnoc.tourSettings", () => tourActions.settings()),
-    vscode.commands.registerCommand("vnoc.tourExportJson", (arg) => tourActions.exportJson(tourOfArg(arg))),
-    vscode.commands.registerCommand("vnoc.tourOpenJson", (arg) => tourActions.openJson(tourOfArg(arg))),
-    vscode.commands.registerCommand("vnoc.tourCopyId", (arg) => tourActions.copyId(tourOfArg(arg))),
     vscode.commands.registerCommand("vnoc.tourImportInto", () => {
       const doc = vscode.window.activeTextEditor?.document;
       const tab = doc && jsonTabs.get(doc.uri.toString());
@@ -442,21 +416,6 @@ export function activate(ctx: vscode.ExtensionContext) {
     }),
     vscode.commands.registerCommand("vnoc.tourImportFile", () => tourActions.importFile()),
     vscode.commands.registerCommand("vnoc.tourCheckAll", () => tourActions.checkAll()),
-    // **Ask for a Tour…**: the node it was chosen on (a menu names it; the palette and the buttons mean the selected one), else none; a row's **Ask for a New Tour** names the tour
-    vscode.commands.registerCommand("vnoc.tourAsk", async (arg, selected) => vnoc.openAsk({ key: await commands.askKeyOf(arg, selected) })),
-    vscode.commands.registerCommand("vnoc.tourAskAgain", (arg) => vnoc.openAsk({ tour: tourOfArg(arg) })),
-    // **Show Docs** in a stop's menu: the docs panel, as the bar's `ⓘ` opens it
-    // the card's menu names its stop's node (`nodeKey`): the docs are that stop's, not the current one's, so the node is selected in the tour's context first
-    vscode.commands.registerCommand("vnoc.tourShowDocs", async (arg) => {
-      const key = (arg as { nodeKey?: unknown } | null)?.nodeKey;
-      const context = tourContext(store.get());
-      if (typeof key === "string" && context) {
-        store.dispatch({ type: "select", id: key }, context.id);
-        store.dispatch({ type: "activate", id: context.id }, context.id);
-      }
-      await panels.showCanvas();
-      panels.emit("viewCommand", { name: "showDocPanel" });
-    }),
     vscode.commands.registerCommand("vnoc.reportIssue", () => reportIssue(help)),
     vscode.commands.registerCommand("vnoc.help", () => helpAndFeedback(help)),
     watchFiles(core, (fsPath) => docs.changed(fsPath)),

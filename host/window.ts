@@ -14,6 +14,7 @@ import { Docs } from "./docs.ts";
 import { DraftCopy } from "./draftCopy.ts";
 import type { Dialogs, Editor } from "./editor.ts";
 import { editorUntil, linkUntil } from "./ending.ts";
+import { createMenu } from "./menu.ts";
 import { type Deps, createHandlers } from "./relay.ts";
 import { saying } from "./saying.ts";
 import { SessionStore } from "./session.ts";
@@ -267,7 +268,11 @@ export function createWindow({ editor: side, link: line, actions, trail, suiteDi
     setExtensions(languages);
   });
 
+  /** what the menus of the pages and of Needs Attention do, by name */
+  const menu = createMenu({ core, editor, session, callTrees, tours, tourActions, commands, attention, openAsk });
+
   return {
+    menu,
     core,
     session,
     callTrees,

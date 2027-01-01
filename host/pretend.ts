@@ -244,6 +244,7 @@ export function open(t: TestContext, saved = new Map<string, string>()) {
       open: (page, how) => void opened.push({ page, ...how }),
       openDocs: (node, doc) => void shown.push(["docs", node, doc]),
       openSidebar: async () => void sidebarDrew.push(events.length),
+      showSidebar: async () => void shown.push(["sidebar"]),
       isOpen: (page) => pagesOpen.has(page),
       isRunning: (page) => pagesRunning.has(page),
       isVisible: () => false,

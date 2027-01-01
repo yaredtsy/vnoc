@@ -131,6 +131,11 @@ export class BrowserPages implements Pages {
     });
   }
 
+  /** the sidebar is always there, beside the pages */
+  showSidebar(): Promise<void> {
+    return Promise.resolve();
+  }
+
   isOpen(page: Page): boolean {
     return this.frames[page].open;
   }

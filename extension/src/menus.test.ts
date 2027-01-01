@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
+import { drawRow } from "../../host/attention.ts";
+import { MENU_NAMES } from "../../host/menu.ts";
 import { type MenuEntry, evalWhen, shownEntries } from "../../shared/when.ts";
 import { nodeContext, paneContext, panelContext } from "../../webview/src/node-card/nodeContext.ts";
 import { tourRowContext } from "../../webview/src/sidebar/tours/menu.ts";
@@ -187,7 +189,7 @@ test("08 §3: the sidebar has no call rows: a call context on the sidebar's surf
 
 // ── 4. VS Code's menus ──────────────────────────────────────────────────────────────────────────────────────────────────
 
-/** The commands that accept a `vscode.Uri` (an editor's, a tab's or the Explorer's right-click gives one): `Commands.nodeFor` reads it. */
+/** The commands that accept a `vscode.Uri` (an editor's, a tab's or the Explorer's right-click gives one): `arguments.ts` reads it. */
 const ACCEPT_URI = ["vnoc.revealInSidebar", "vnoc.openInCanvas", "vnoc.focus", "vnoc.showCalls", "vnoc.showDocs", "vnoc.addDoc", "vnoc.attachMissingDocHere", "vnoc.writeId"];
 
 test("08 §4: the editor's and the Explorer's V-NOC submenus are the entries listed there, no more, and name only commands that accept a Uri", () => {
@@ -273,6 +275,28 @@ test("every key a card's, a row's, a pane's or a header's `when` clause tests is
 test("the global keys a `when` tests are ones V-NOC sets", () => {
   const known = new Set(["vnoc.extensions", "vnoc.callTreeExtensions", "vnoc.hasMissing", "vnoc.canvasOpen", "vnoc.focused", "vnoc.hasSelection", "vnoc.activeIsExplore", "vnoc.hasAttention", "vnoc.tourJson"]);
   for (const e of Object.values(menus).flat()) for (const key of whenOf(e).match(/vnoc\.[A-Za-z]+/g) ?? []) assert.ok(known.has(key) || /^vnoc\.(canvas|structure|attention|editorMenu|explorerMenu)$/.test(key), `${e.command ?? e.submenu}: ${key}`);
+});
+
+// ── 6. what a menu does is the window's, or only VS Code's ──────────────────────────────────────────────────────────────
+
+/** The commands a menu of a page, the sidebar's ⋯ or Needs Attention names that are not in the window's table (`host/menu.ts`), and why. */
+const NOT_IN_THE_TABLE: Record<string, string> = {
+  "vnoc.openCanvas": "a button of VS Code's view title: the browser has the canvas beside the sidebar",
+  "vnoc.revealInExplorer": "the browser has no Explorer",
+  "vnoc.help": "VS Code's list of help links (S10)",
+};
+
+test("every command of a page's menu, the sidebar's ⋯ and Needs Attention is in the window's table, or is listed here with why not", () => {
+  const table = new Set<string>(MENU_NAMES);
+  const clicks = [
+    drawRow({ row: "missing", node: { id: "m", kind: "function", path: "a.py", qualname: "f", docs: 1 } }),
+    drawRow({ row: "lostId", item: { id: "l", key: "a.py::f", kind: "function", label: "f", description: "a.py", tooltip: "" } }),
+    drawRow({ row: "notRead", item: { kind: "file", path: "a.py", label: "a.py", reason: "", tooltip: "" } }),
+    drawRow({ row: "problem", problem: { text: "t", file: "a.py", line: null } }),
+  ].map((row) => row.open!.command);
+  const named = new Set([...["webview/context", "view/title", "view/item/context"].flatMap((m) => menus[m].map((e) => e.command!)), ...clicks]);
+  assert.deepEqual([...named].filter((c) => !table.has(c)).sort(), Object.keys(NOT_IN_THE_TABLE).sort());
+  for (const c of table) assert.ok(declared.has(c), `${c} is in the table and not declared`);
 });
 
 // ── the move from the native tree (8.5), and what 8.7 changed on purpose ──────────────────────────────────────────────

@@ -118,6 +118,8 @@ export interface Pages {
   openDocs(node: string, doc?: string): void;
   /** the sidebar comes up. Resolves when its page has drawn, so that an event sent then is heard */
   openSidebar(): Promise<void>;
+  /** V-NOC's side bar comes up, as a click on its icon does: nothing waits for it */
+  showSidebar(): Promise<void>;
   /** open, or a tab of it waits to be shown */
   isOpen(page: Page): boolean;
   /** its page runs. A tab that waits to be shown does not */
