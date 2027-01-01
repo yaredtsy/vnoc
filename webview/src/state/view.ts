@@ -3,6 +3,7 @@
 
 import { create } from "zustand";
 
+import { type Viewports, fromSaved, toSave } from "../canvas/viewports.ts";
 import { vscode } from "../host.ts";
 import { DEFAULT_TOURS_SHARE } from "../sidebar/tours/split.ts";
 import { type Drafts } from "./draftRules.ts";
@@ -23,6 +24,8 @@ interface Saved {
   toursFolded?: boolean;
   /** the TOURS section's share of the sidebar's height (the splitter between the tree and it): kept per window */
   toursShare?: number;
+  /** each context's pan and zoom (canvas/viewports.ts) */
+  viewports?: Viewports;
   /** the drafts of the cards being edited (docs/17 E6): in the one object, so the one `setState` below keeps them */
   drafts?: Drafts;
 }
@@ -55,6 +58,8 @@ interface View {
   toursFolded: boolean;
   /** the TOURS section's share of the sidebar's height */
   toursShare: number;
+  /** each context's pan and zoom (canvas/viewports.ts has the rules, state/viewports.ts changes them) */
+  viewports: Viewports;
   /** the docs tab: the node it is held on (a tab opened by "Show Docs" on a row or a card starts pinned; the page carries it, as a message could be lost) */
   pinned: string | null;
   // not saved: how the canvas points at things (docs/10-ui-rework/06-how-it-looks.md)
@@ -86,6 +91,7 @@ export const useView = create<View>(() => ({
   stageFolded: saved.stageFolded ?? false,
   toursFolded: saved.toursFolded ?? true,
   toursShare: saved.toursShare ?? DEFAULT_TOURS_SHARE,
+  viewports: fromSaved(saved.viewports),
   pinned: document.getElementById("root")?.dataset.node ?? saved.pinned ?? null,
   hover: null,
   revealed: null,
@@ -158,8 +164,8 @@ export const setPanelShares = (shares: Record<string, number>) => useView.setSta
 
 // the one place the view is saved: the view and the drafts are one object, because `setState` keeps one object per webview (a second call would wipe this one)
 function save() {
-  const { codeOpen, docsOpen, docWidth, minimap, pinned, panelShares, stageHeight, stageText, stageFolded, toursFolded, toursShare } = useView.getState();
-  vscode.setState<Saved>({ codeOpen: [...codeOpen], docsOpen, docWidth, minimap, pinned: pinned ?? undefined, panelShares, stageHeight, stageText, stageFolded, toursFolded, toursShare, drafts: useDrafts.getState().drafts });
+  const { codeOpen, docsOpen, docWidth, minimap, pinned, panelShares, stageHeight, stageText, stageFolded, toursFolded, toursShare, viewports } = useView.getState();
+  vscode.setState<Saved>({ codeOpen: [...codeOpen], docsOpen, docWidth, minimap, pinned: pinned ?? undefined, panelShares, stageHeight, stageText, stageFolded, toursFolded, toursShare, viewports: toSave(viewports), drafts: useDrafts.getState().drafts });
 }
 useView.subscribe(save);
 useDrafts.subscribe(save);
