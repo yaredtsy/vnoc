@@ -43,10 +43,13 @@ test("a place that was found is followed by its node: after the file changed, it
   const moved = node(METHOD.id, "function", at(30, 4, 33, 12));
   const root = node("/", "folder", null, [node("pkg", "folder", null, [node("pkg/a.py", "file", null, [moved])])]);
   const found = { n: 1, id: METHOD.id, path: "pkg/a.py" };
-  assert.deepEqual(resolve(root, place(at(3, 4)), NONE, found), { kind: "node", node: moved, place: at(3, 4) });
+  assert.deepEqual(resolve(root, place(at(3, 4)), NONE, found), { kind: "node", node: moved, place: null });
   assert.deepEqual(resolve(FILE, place(at(3, 4)), NONE, { ...found, id: "pkg/a.py::gone" }), { kind: "gone", id: "pkg/a.py::gone", path: "pkg/a.py" });
   const next = resolve(root, { ...place(at(30, 4)), n: 2 }, NONE, found);
   assert.equal(next.kind === "node" && next.node, moved, "a new place is looked for");
+  // a page that is loaded again has the target and what it gave, and no more
+  const call = 'call:["pkg/a.py::C.m",["x"]]';
+  assert.deepEqual(resolve(root, { from: "selection", id: call, n: 1 }, NONE, found), { kind: "node", node: moved, place: null }, "a call, before its tree is here");
 });
 
 test("a selection is its node; a call is the function it calls; a folder and a call of code outside leave what is there; a node that went is gone", () => {

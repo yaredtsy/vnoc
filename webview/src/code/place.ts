@@ -71,7 +71,10 @@ function nodeAt(file: TreeNode, range: Range): TreeNode {
   return exact ?? holds;
 }
 
-/** What the last target gave: a place that was found once is followed by its node, as its range says nothing of the file after it changed. */
+/**
+ * What the last target gave: a target that was resolved once is followed by its node, as the range of a place says nothing of the file after it changed. The page
+ * keeps it with the target, so that a page that is loaded again shows the same node (`state.ts`).
+ */
 export interface Found {
   n: number;
   id: string | null;
@@ -79,11 +82,12 @@ export interface Found {
 }
 
 export function resolve(root: TreeNode, target: Target, facts: (call: CallId) => CallFacts | null, last?: Found): Resolved {
+  // the same target again: its node, by its key. No place comes with it: the page went there when the target was new
+  if (last?.n === target.n && last.id !== null) {
+    const node = findNode(root, last.id);
+    return node ? { kind: "node", node, place: null } : { kind: "gone", id: last.id, path: last.path };
+  }
   if (target.from === "place") {
-    if (last?.n === target.n && last.id !== null) {
-      const node = findNode(root, last.id);
-      return node ? { kind: "node", node, place: target.range } : { kind: "gone", id: last.id, path: last.path };
-    }
     const file = allNodes(root).find((n) => n.kind === "file" && n.path === target.path);
     if (!file) return { kind: "file", path: target.path, place: target.range };
     const node = target.range === null || target.whole ? file : nodeAt(file, target.range);

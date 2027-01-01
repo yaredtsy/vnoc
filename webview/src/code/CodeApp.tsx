@@ -13,8 +13,8 @@ import { languageOf } from "../node-card/languages.ts";
 import { useCalls } from "../state/calls.ts";
 import { CodeView, type Text } from "./CodeView.tsx";
 import { GoToLine } from "./GoToLine.tsx";
-import { type Found, type Resolved, type Target, crumbsOf, inText, nodeShown, placeShown, removedFrom, resolve } from "./place.ts";
-import { setShownPath, useCode } from "./state.ts";
+import { type Resolved, crumbsOf, inText, nodeShown, placeShown, removedFrom, resolve } from "./place.ts";
+import { type Shown, keepShown, setShownPath, shownBefore, useCode } from "./state.ts";
 
 interface Crumbs {
   folders: string[];
@@ -48,7 +48,7 @@ export function CodeApp() {
   const editor = useRef<Monaco.editor.IStandaloneCodeEditor | null>(null);
 
   // the target, against the tree; one that gives nothing (a folder) leaves the last one that did
-  const last = useRef<(Found & { target: Target; place: Text["place"] }) | null>(null);
+  const last = useRef<(Shown & { place: Text["place"] }) | null>(shownBefore ? { ...shownBefore, place: null } : null);
   const resolved = useMemo((): { found: Exclude<Resolved, { kind: "keep" }>; n: number; place: Text["place"] } | null => {
     if (!structure || !follow.target) return null;
     const facts = (call: CallId) => callFacts(trees, call);
@@ -68,6 +68,10 @@ export function CodeApp() {
     last.current = { target, n: target.n, id, path: found.kind === "node" ? found.node.path : found.path, place };
     return { found, n: target.n, place };
   }, [structure, follow.target, trees]);
+
+  useEffect(() => {
+    if (last.current) keepShown(last.current);
+  }, [resolved]);
 
   // what is to be read: the same words for the same text, so that nothing is asked twice
   const found = resolved?.found;

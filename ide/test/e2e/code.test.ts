@@ -562,3 +562,28 @@ test("it takes no typing, and the browser's own menu is there", async () => {
   assert.ok(kept, "nothing stops the browser's menu");
   assert.equal(app(), fs.readFileSync(at("app.py"), "utf8"));
 });
+
+test("a node that was clicked is the one shown after the tab, or the server, comes back, whatever was written above it meanwhile", async () => {
+  await open("file", "many.py");
+  await choose(row("function", "f03"), "goToCode");
+  await row("function", "f02").click();
+  await shows("many.py › f02", 9, "def f02():");
+  await row("function", "f03").click();
+  await shows("many.py › f03", 13, "def f03():");
+
+  const above = "def new_one():\n    return 1\n\n\ndef new_two():\n    return 2\n\n\n";
+  write(at("many.py"), above + fs.readFileSync(at("many.py"), "utf8"));
+  await shows("many.py › f03", 21, "def f03():");
+  await page.reload();
+  await shows("many.py › f03", 21, "def f03():");
+  await picture("28-loaded-again-after-a-change-above");
+
+  await run.stop();
+  await page.getByText("V-NOC stopped", { exact: false }).first().waitFor();
+  write(at("many.py"), above + fs.readFileSync(at("many.py"), "utf8").replaceAll("new_", "more_"));
+  address = await run.open(project);
+  await page.goto(address);
+  await shows("many.py › f03", 29, "def f03():");
+  for (let i = errors.length - 1; i >= 0; i--) if (errors[i].includes("ERR_CONNECTION_REFUSED")) errors.splice(i, 1);
+  await picture("29-the-server-again-after-a-change-above");
+});

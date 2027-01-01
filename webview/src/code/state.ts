@@ -7,7 +7,7 @@ import type { StructureResult } from "@vnoc/shared/messages.ts";
 import type { ContextId, Session } from "@vnoc/shared/session.ts";
 
 import { on, request, vscode } from "../host.ts";
-import { type Follow, type Target, placeShown, selectionSeen } from "./place.ts";
+import { type Follow, type Found, type Target, placeShown, selectionSeen } from "./place.ts";
 
 /** How long after a write the file is read once more: the index says nothing of a change that moves no function, and a moved one it says first. */
 const INDEX_MS = 500;
@@ -21,16 +21,33 @@ interface Code {
   disk: number;
 }
 
+/** A node that was shown, and the target that gave it. */
+export type Shown = Found & { target: Target };
+
 interface Saved {
   target?: Target;
+  /** which node was on the screen: a target's range is of the file as it was then */
+  shown?: Shown;
 }
 
-export const useCode = create<Code>(() => ({ follow: { target: vscode.getState<Saved>()?.target ?? null, selected: undefined }, context: "main", structure: null, disk: 0 }));
+const saved = vscode.getState<Saved>();
+
+export const useCode = create<Code>(() => ({ follow: { target: saved?.target ?? null, selected: undefined }, context: "main", structure: null, disk: 0 }));
+
+/** what was on the screen before the page was loaded again */
+export const shownBefore = saved?.shown;
+let shownNode = shownBefore;
+const save = () => vscode.setState<Saved>({ target: useCode.getState().follow.target ?? undefined, shown: shownNode });
 
 // a page that is loaded again shows what it showed
 useCode.subscribe(({ follow }, was) => {
-  if (follow.target !== was.follow.target) vscode.setState<Saved>({ target: follow.target ?? undefined });
+  if (follow.target !== was.follow.target) save();
 });
+
+export function keepShown({ n, id, path, target }: Shown): void {
+  shownNode = { n, id, path, target };
+  save();
+}
 
 // only the newest ask speaks: two can cross
 let asked = 0;
