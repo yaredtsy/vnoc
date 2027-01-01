@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 
 import type { Frame, Page, Route } from "playwright-core";
 
-import { back, backgroundOf, fillOf, kind, mark as markHere, marked as isMarked, post, styled, wrongColours } from "./inPage.mjs";
+import { back, backgroundOf, fillOf, kind, mark as markHere, marked as isMarked, post, sizeOf, styled, wrongColours } from "./inPage.mjs";
 import { type Served, gitIn, pictures, served, until, vnocIn, write } from "./serve.ts";
 
 // A light and a dark theme (docs/38-standalone/06-steps.md, S6a): everything the window draws is in the theme chosen, from the first paint, and a change
@@ -290,6 +290,9 @@ test("a tour: its cover, its diagram and its code, in both", async () => {
   await both("13-the-cover-of-a-tour");
   await stage.getByRole("button", { name: /Start/ }).click();
   await stage.locator(".tour-diagram-drawn svg").waitFor();
+  // two boxes, one under the other: with Reduce Motion on, which this browser has, a transition of any length put them more than 1200 px apart
+  const size = await stage.locator(".tour-diagram-drawn svg").first().evaluate(sizeOf);
+  assert.ok(size.width < 400 && size.height < 400, `the diagram is ${size.width} by ${size.height}`);
   /** what Mermaid filled a node with */
   const node = () => stage.locator(".tour-diagram-drawn svg .node rect").first().evaluate(fillOf);
   await page.emulateMedia({ colorScheme: "dark" });
