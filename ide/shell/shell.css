@@ -171,6 +171,16 @@ iframe.canvas {
   flex: 1;
 }
 
+/* in a narrow pane the editor's name is cut, not the ✕ */
+.tabs .open-in {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* a line of one pixel, which takes the mouse a few pixels to each side of it */
 .divider {
   position: relative;

@@ -11,6 +11,7 @@ import { type Home, isObject } from "./home.ts";
 import { type LogLines, logLines } from "./logLines.ts";
 import { type Project, createProject } from "./project.ts";
 import type { Front, Lines } from "./socket.ts";
+import { type OpenIn, createOpenIn } from "./openIn.ts";
 import { type Themes, createThemes } from "./themes.ts";
 
 // The projects the server knows (`projects.json`, docs/38-standalone/03-the-server.md §1) and those that are open, by id. A project opens, and its core
@@ -56,6 +57,8 @@ export interface ProjectsOptions {
   log(line: string): void;
   /** the colours, the same for every project */
   themes?: Themes;
+  /** the editors of the computer */
+  openIn?: OpenIn;
   /** what a person could act on: a file of the home folder that cannot be written */
   tell(line: string): void;
   idleMs?: number;
@@ -74,7 +77,7 @@ export interface Projects extends Lines {
   stop(): Promise<void>;
 }
 
-export function createProjects({ home, link, log, tell, themes = createThemes(home), idleMs = IDLE_PROJECT_MS, closed = () => {} }: ProjectsOptions): Projects {
+export function createProjects({ home, link, log, tell, themes = createThemes(home), openIn = createOpenIn(home), idleMs = IDLE_PROJECT_MS, closed = () => {} }: ProjectsOptions): Projects {
   /** `timer`: runs while no tab has the project */
   interface Held {
     folder: string;
@@ -170,6 +173,7 @@ export function createProjects({ home, link, log, tell, themes = createThemes(ho
           log: said,
           logText: kept.text,
           themes,
+          openIn,
         });
         held = { folder: known.path, project };
         open.set(id, held);

@@ -17,6 +17,7 @@ import { BrowserPages } from "./editor/pages.ts";
 import { createShow } from "./editor/show.ts";
 import type { KeptStore } from "./editor/store.ts";
 import { MENU, notYet, withNotYet } from "./notYet.ts";
+import type { Found, OpenIn } from "./openIn.ts";
 import type { Front } from "./socket.ts";
 import type { Themes } from "./themes.ts";
 import { type Watcher, createWatcher } from "./watch.ts";
@@ -41,6 +42,8 @@ export interface ProjectOptions {
   logText(): string;
   /** the colours, the same for every project */
   themes: Themes;
+  /** the editors of the computer */
+  openIn: OpenIn;
   /** a test stands in for the watcher of the files */
   watch?: typeof createWatcher;
 }
@@ -49,7 +52,7 @@ export interface Project extends Front {
   stop(): Promise<void>;
 }
 
-export function createProject({ folder, store, link, trust, trusted, log, logText, themes, watch = createWatcher }: ProjectOptions): Project {
+export function createProject({ folder, store, link, trust, trusted, log, logText, themes, openIn, watch = createWatcher }: ProjectOptions): Project {
   const pages = new BrowserPages();
   const tellState = (state: State) => pages.tell({ state });
   const showLog = () => pages.tell({ show: "log", text: logText() });
@@ -59,6 +62,8 @@ export function createProject({ folder, store, link, trust, trusted, log, logTex
   /** the menus' keys, as the window has set them */
   const keys = new Map<string, unknown>();
   let window: VnocWindow | undefined;
+  /** the files as that window reads them */
+  let files: Editor["files"] | undefined;
   /** that of the window's files */
   let watcher: Watcher | undefined;
   /** that the folder is not followed was said, or waits for a tab to be said to: once for a project */
@@ -71,6 +76,10 @@ export function createProject({ folder, store, link, trust, trusted, log, logTex
   let tour: string | null = null;
   /** what the code editor shows, as it said last */
   let drawn: Extract<Notes, { type: "codeDrawn" }> | undefined;
+  /** the editors for *Open in …*: looked for when the code editor is first there */
+  let editors: Promise<Found[]> | undefined;
+  /** the same, when they were found */
+  let found: Found[] | undefined;
   /** what still holds */
   const notices = new Map<NoticeKind, string>();
   /** a start of the core that was asked for by a button */
@@ -93,6 +102,31 @@ export function createProject({ folder, store, link, trust, trusted, log, logTex
   const codeChanged = () => {
     if (drawn) pages.toCode("codeChanged", { path: drawn.path });
   };
+
+  const openState = () => (found ? { openIn: { editors: found.map(({ id, name }) => ({ id, name })), last: openIn.last() } } : {});
+  const lookForEditors = () =>
+    (editors = openIn.find(folder).then((all) => {
+      found = all;
+      tellState(openState());
+      return all;
+    }));
+
+  /** *Open in …*: what the code editor shows, at its line, in one of the editors that were found. The file is checked as for a read. */
+  async function openElsewhere(id: unknown): Promise<void> {
+    const editor = found?.find((one) => one.id === id);
+    if (!editor) return log(`no editor was found of this name: ${String(id)}`);
+    const file = drawn && path.join(folder, drawn.path);
+    if (file !== undefined && !(await files!.exists(file))) return void dialogs.say("error", `${drawn!.path} is not there any more.`);
+    try {
+      await openIn.open(editor, folder, file, Math.max(1, Math.floor(Number(drawn?.line)) || 1));
+    } catch (e) {
+      log(`${editor.program} could not be started: ${wordsOf(e)}`);
+      void dialogs.say("error", `${editor.name} could not be started: ${wordsOf(e)}`);
+      await lookForEditors();
+      return;
+    }
+    tellState(openState());
+  }
 
   /** The files of the window's folder, as far as its core reads them: followed from when the core has said its languages. */
   function follow(vnoc: VnocWindow): Watcher {
@@ -144,15 +178,16 @@ export function createProject({ folder, store, link, trust, trusted, log, logTex
   };
 
   /** all of it, for a tab that connects */
-  const whole = (): State => ({ keys: Object.fromEntries(keys), names: [...MENU], busy: dialogs.isBusy(), attention: attentionOf(window!), tour, trusted: trusted(), theme: themes.current() });
+  const whole = (): State => ({ keys: Object.fromEntries(keys), names: [...MENU], busy: dialogs.isBusy(), attention: attentionOf(window!), tour, trusted: trusted(), theme: themes.current(), ...openState() });
 
   const open = (): VnocWindow => {
     keys.clear();
     tour = null;
+    files = createFiles(async () => [folder, (await vnocFolder()) ?? folder], vnocFolder);
     const editor: Editor = {
       folder,
       store,
-      files: createFiles(async () => [folder, (await vnocFolder()) ?? folder], vnocFolder),
+      files,
       dialogs,
       show: createShow(folder, pages, (message) => pages.tell(message), dialogs.say),
       pages,
@@ -251,6 +286,7 @@ export function createProject({ folder, store, link, trust, trusted, log, logTex
     }
     // what nothing watches (a README) may have changed while the other tab was in front
     if ("codeFront" in message) return codeChanged();
+    if ("openIn" in message) return void openElsewhere(message.openIn).catch((e) => log(`*Open in*: ${wordsOf(e)}`));
     if ("trust" in message) return trustFolder();
     if ("tryAgain" in message) return tryAgain();
     if ("showLog" in message) return showLog();
@@ -259,6 +295,7 @@ export function createProject({ folder, store, link, trust, trusted, log, logTex
 
   function fromPage(vnoc: VnocWindow, page: Frame, said: RequestMessage | Notes): void {
     pages.heard(page);
+    if (page === "code" && !editors) void lookForEditors().catch((e) => log(`the editors were not looked for: ${wordsOf(e)}`));
     if (said.type === "req") {
       const answer = pages.answerTo(page);
       void serve(handlers, said).then(answer);

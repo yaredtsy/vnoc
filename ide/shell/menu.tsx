@@ -16,6 +16,8 @@ export interface OpenMenu {
   argument: unknown;
   /** what has the keyboard again when the menu closes */
   from: HTMLElement | null;
+  /** for a menu that is not of the extension's table: what its entry does */
+  choose?(command: string): void;
 }
 
 const MARGIN = 4;
@@ -43,7 +45,8 @@ export function Menu({ menu, choose, close }: { menu: OpenMenu; choose(command: 
   };
   const run = (command: string) => {
     done(); // first, so that what the entry opens has the keyboard from where it was
-    choose(command, menu.argument);
+    if (menu.choose) menu.choose(command);
+    else choose(command, menu.argument);
   };
 
   const onKeyDown = (e: KeyboardEvent) => {

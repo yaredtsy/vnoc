@@ -58,6 +58,8 @@ export interface State {
   trusted?: boolean;
   /** the colours, the same for every project */
   theme?: Theme;
+  /** the editors this computer has for *Open in …*, and the id of the one used last; there when the code editor was opened */
+  openIn?: { editors: { id: string; name: string }[]; last?: string };
 }
 
 /** shell → server: what the person did with a message or a question */
@@ -77,6 +79,8 @@ export type ToServer =
   | { front: boolean }
   /** the shell took this page's frame away */
   | { closed: Frame }
+  /** *Open in …*: a program of the computer is started, on what the code editor shows. Only the shell's button sends this */
+  | { openIn: string }
   /** the code editor's tab came to the front: a file that nothing watches is read again */
   | { codeFront: true }
   /** the tour's item at the foot was clicked */

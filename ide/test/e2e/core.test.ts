@@ -12,6 +12,7 @@ import { findPrograms } from "../../launcher/programs.ts";
 import { ProcessLink } from "../../server/coreLink.ts";
 import { createStore } from "../../server/editor/store.ts";
 import { openHome } from "../../server/home.ts";
+import { createOpenIn } from "../../server/openIn.ts";
 import { createProject } from "../../server/project.ts";
 import { createThemes } from "../../server/themes.ts";
 import type { ToShell } from "../../wire.ts";
@@ -40,6 +41,7 @@ test("*Add Doc* writes the ID line on disk: the core takes the document as the s
     log: (line) => lines.push(line),
     logText: () => lines.join("\n"),
     themes: createThemes(openHome(path.join(tmp, "home"), () => {})),
+    openIn: createOpenIn(openHome(path.join(tmp, "home"), () => {})),
   });
   t.after(async () => {
     await project.stop();

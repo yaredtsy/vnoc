@@ -34,7 +34,7 @@ const FRONT_KEY = `vnoc:${HOME}front`;
 const WIDTHS_KEY = `vnoc:${HOME}widths`;
 /** what a `when` reads of the page a right-click was in: VS Code's `webviewId` */
 const VIEW: Record<Frame, string> = { sidebar: "vnoc.structure", canvas: "vnoc.canvas", docs: "vnoc.docs", code: "vnoc.code" };
-const NOTHING: Required<Omit<State, "theme">> & Pick<State, "theme"> = { keys: {}, names: [], busy: false, attention: [], tour: null, trusted: true };
+const NOTHING: Required<Omit<State, "theme" | "openIn">> & Pick<State, "theme" | "openIn"> = { keys: {}, names: [], busy: false, attention: [], tour: null, trusted: true };
 /** what the button at the foot says of the colours */
 const THEMES: Record<Theme, string> = { system: "Same as the Computer", dark: "Dark", light: "Light" };
 /** the colours of the HTML, and from then on those the server says */
@@ -236,6 +236,15 @@ function Shell() {
     setAsked(page);
     setWanted({ page });
   };
+  /** *Open in …*: the one used last is the button, the others are in its list */
+  const elsewhere = ui.openIn?.editors ?? [];
+  const used = elsewhere.find((editor) => editor.id === ui.openIn?.last) ?? elsewhere[0];
+  const openIn = (editor: string) => line.current?.openIn(editor);
+  const otherEditors = (from: HTMLElement) => {
+    const box = from.getBoundingClientRect();
+    const group = elsewhere.filter((editor) => editor !== used).map((editor) => ({ command: editor.id, title: `Open in ${editor.name}` }));
+    setMenu({ x: box.left, y: box.bottom, groups: [group], argument: undefined, from, choose: openIn });
+  };
   const closeFront = () => {
     line.current?.close(front);
     if (front === "code") setCode(false);
@@ -294,6 +303,18 @@ function Shell() {
                       </button>
                     </div>
                     <span className="space" />
+                    {front === "code" && used !== undefined && (
+                      <>
+                        <button className="icon open-in" title={`Open this line in ${used.name}`} onClick={() => openIn(used.id)}>
+                          Open in {used.name}
+                        </button>
+                        {elsewhere.length > 1 && (
+                          <button className="icon" title="Open in…" aria-label="Open in another editor" onClick={(e) => otherEditors(e.currentTarget)}>
+                            <Icon name="chevron-down" />
+                          </button>
+                        )}
+                      </>
+                    )}
                     <button className="icon close" title={`Close ${front === "code" ? "the Code" : "the Docs"}`} aria-label={`Close ${front === "code" ? "the code editor" : "the docs"}`} onClick={closeFront}>
                       <Icon name="close" />
                     </button>

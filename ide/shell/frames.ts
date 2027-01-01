@@ -59,6 +59,8 @@ export interface Line {
   showLog(): void;
   /** the colours at the foot were clicked */
   chooseTheme(): void;
+  /** *Open in …*, by the editor's id */
+  openIn(editor: string): void;
   /** the code editor's tab came to the front */
   codeFront(): void;
   /** the colours are these now: every frame is told, and one that loads later too */
@@ -176,6 +178,7 @@ export function connect(address: string, events: LineEvents): Line {
     tryAgain: () => send({ tryAgain: true }),
     showLog: () => send({ showLog: true }),
     chooseTheme: () => send({ theme: true }),
+    openIn: (editor) => send({ openIn: editor }),
     codeFront: () => send({ codeFront: true }),
     theme: (next) => {
       theme = next;

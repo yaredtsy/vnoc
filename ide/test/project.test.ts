@@ -11,6 +11,7 @@ import { BrowserPages } from "../server/editor/pages.ts";
 import { createStore } from "../server/editor/store.ts";
 import { openHome } from "../server/home.ts";
 import { logLines } from "../server/logLines.ts";
+import { type Places, createOpenIn } from "../server/openIn.ts";
 import { NOT_YET } from "../server/notYet.ts";
 import { createProject } from "../server/project.ts";
 import { createThemes } from "../server/themes.ts";
@@ -18,7 +19,10 @@ import type { WatcherOptions } from "../server/watch.ts";
 import type { Frame, State, ToShell } from "../wire.ts";
 
 /** A project over a pretend core, and a tab that records what it is sent. */
-function open(t: TestContext, folder: string = ROOT) {
+/** no editor of the computer is ever found, or started, by a test that does not bring its own */
+const NOWHERE: Places = { env: {}, platform: process.platform, applications: path.join(os.tmpdir(), "vnoc-no-applications") };
+
+function open(t: TestContext, folder: string = ROOT, places: Places = NOWHERE) {
   const link = new PretendLink();
   const lines: string[] = [];
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "vnoc-project-"));
@@ -43,6 +47,7 @@ function open(t: TestContext, folder: string = ROOT) {
     log: (line) => (lines.push(line), kept.add(line)),
     logText: kept.text,
     themes,
+    openIn: createOpenIn(opened, places),
     watch: (options) => {
       const held = { options, asked: [] as [string[], string[]][], stopped: false };
       watchers.push(held);
@@ -524,4 +529,51 @@ test("the code editor: opened by what asks for code, not by a click; a click is 
   await first.ask("sidebar", "rowClick", { context: "main", id: A });
   first.line.receive({ codeFront: true });
   assert.deepEqual([opened().length, said("showCode").length, said("codeChanged").length], [2, 3, 2], "closed, it is told nothing");
+});
+
+test("*Open in …*: looked for with the code editor; only the shell starts one, on a file of the project", { skip: process.platform === "win32" }, async (t) => {
+  const tmp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "vnoc-elsewhere-")));
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  const folder = path.join(tmp, "shop");
+  fs.mkdirSync(folder);
+  fs.writeFileSync(path.join(folder, "a file.py"), "def a():\n    return 1\n");
+  fs.writeFileSync(path.join(tmp, "outside.py"), "x = 1\n");
+  fs.symlinkSync(path.join(tmp, "outside.py"), path.join(folder, "link.py"));
+  // a pretend VS Code, which writes down what it is given
+  const said = path.join(tmp, "said");
+  const bin = path.join(tmp, "bin");
+  fs.mkdirSync(bin);
+  fs.writeFileSync(path.join(bin, "code"), `#!/bin/sh\n{ echo start; for a in "$@"; do printf '%s\\n' "$a"; done; } >> '${said}'\n`, { mode: 0o755 });
+  const { link, tab, lines } = open(t, folder, { env: { PATH: `${bin}:/bin:/usr/bin` }, platform: "linux", applications: "" });
+  link.replies["vnoc/structure"] = { ...STRUCTURE, git_root: folder };
+  const first = tab();
+  const states = () => first.got.flatMap((m) => ("state" in m && m.state.openIn ? [m.state.openIn] : []));
+  await first.ask("canvas", "structure");
+  assert.deepEqual(states(), [], "nothing is looked for before the code editor is there");
+  await first.ask("code", "session");
+  await until("the editors", () => states().length > 0);
+  assert.deepEqual(states()[0], { editors: [{ id: "vscode", name: "VS Code" }], last: undefined });
+
+  const drawn = (file: string, line: number) => first.note("code", { type: "codeDrawn", node: null, path: file, firstLine: 1, line });
+  drawn("a file.py", 2);
+  // a page that says what only the shell says starts nothing
+  first.line.receive({ page: "code", message: { openIn: "vscode" } } as never);
+  first.line.receive({ openIn: "no-such-editor" });
+  first.line.receive({ openIn: "vscode" });
+  await until("the program", () => fs.existsSync(said) && fs.readFileSync(said, "utf8").endsWith(":2\n"));
+  // once: neither the page's message nor the unknown name started anything
+  const once = ["start", folder, "--goto", `${path.join(folder, "a file.py")}:2`, ""];
+  assert.deepEqual(fs.readFileSync(said, "utf8").split("\n"), once);
+  await until("it is remembered", () => states().at(-1)!.last === "vscode");
+  assert.equal(lines.filter((line) => line.startsWith("no editor was found")).length, 1);
+
+  // outside the project, by its name or by a link: nothing is started
+  const refused = () => first.got.filter((m) => "ask" in m && m.kind === "say").length;
+  for (const file of ["../outside.py", "link.py"]) {
+    const before = refused();
+    drawn(file, 1);
+    first.line.receive({ openIn: "vscode" });
+    await until(`${file} to be refused`, () => refused() > before);
+  }
+  assert.deepEqual(fs.readFileSync(said, "utf8").split("\n"), once);
 });
