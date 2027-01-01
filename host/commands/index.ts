@@ -1,7 +1,8 @@
 import type { Core } from "../core.ts";
 import type { Docs } from "../docs.ts";
-import type { Editor } from "../editor.ts";
+import type { Dialogs, Editor } from "../editor.ts";
 import type { SessionStore } from "../session.ts";
+import { callCommands } from "./calls.ts";
 import { codeCommands } from "./code.ts";
 import { docCommands } from "./docs.ts";
 import { missingCommands } from "./missing.ts";
@@ -18,11 +19,13 @@ export interface Pieces {
   docs: Docs;
   /** a doc was added to a node (`WindowActions.docAdded`) */
   docAdded(): void;
+  /** where the list of **Open Tour…** is shown: the editor's dialogs, but for the window suite */
+  openTourDialogs: Pick<Dialogs, "pick">;
 }
 
 export type Commands = ReturnType<typeof createCommands>;
 
 /** The table: name → function. */
 export function createCommands(pieces: Pieces) {
-  return { ...nodeCommands(pieces), ...codeCommands(pieces), ...docCommands(pieces), ...tourCommands(pieces), ...missingCommands(pieces) };
+  return { ...nodeCommands(pieces), ...codeCommands(pieces), ...docCommands(pieces), ...tourCommands(pieces), ...missingCommands(pieces), ...callCommands(pieces) };
 }

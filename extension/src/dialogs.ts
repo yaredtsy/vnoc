@@ -1,11 +1,11 @@
 import * as vscode from "vscode";
 
-import type { Dialogs, PickItem } from "@vnoc/host/editor.ts";
+import type { Dialogs, PickItem, PickOptions } from "@vnoc/host/editor.ts";
 
 // A list to pick from and a box to type in (`host/editor.ts`), as VS Code has them. Both stay open when the focus goes elsewhere: from the ⋯ of a page the menu gives the focus back to the page
 // a moment after they open, and one that closed with the focus would be gone at once.
 
-export const pick: Dialogs["pick"] = async <T extends PickItem>(items: T[], options: Parameters<Dialogs["pick"]>[1]) => {
+export const pick: Dialogs["pick"] = async <T extends PickItem>(items: T[], options: PickOptions<T>) => {
   const rows = items.map((item) => ({
     item: item as T,
     label: item.label,
@@ -15,15 +15,32 @@ export const pick: Dialogs["pick"] = async <T extends PickItem>(items: T[], opti
     ...(item.icon ? { iconPath: new vscode.ThemeIcon(item.icon) } : {}),
     ...(item.heading ? { kind: vscode.QuickPickItemKind.Separator } : {}),
   }));
-  const picked = await vscode.window.showQuickPick(rows, {
-    title: options.title,
-    placeHolder: options.placeholder,
-    matchOnDescription: options.match?.includes("description") ?? false,
-    matchOnDetail: options.match?.includes("detail") ?? false,
-    ignoreFocusOut: true,
-    onDidSelectItem: (row) => options.onActive?.((row as (typeof rows)[number]).item),
+  const matchOnDescription = options.match?.includes("description") ?? false;
+  const matchOnDetail = options.match?.includes("detail") ?? false;
+  if (!options.onActive) {
+    return (await vscode.window.showQuickPick(rows, { title: options.title, placeHolder: options.placeholder, matchOnDescription, matchOnDetail, ignoreFocusOut: true }))?.item;
+  }
+  // a list that shows what each row is about as it is moved through (Go to Call Site) is a box of our own
+  const onActive = options.onActive;
+  return new Promise<T | undefined>((resolve) => {
+    const box = vscode.window.createQuickPick<(typeof rows)[number]>();
+    box.title = options.title;
+    box.placeholder = options.placeholder;
+    box.matchOnDescription = matchOnDescription;
+    box.matchOnDetail = matchOnDetail;
+    box.ignoreFocusOut = true;
+    box.items = rows;
+    box.onDidChangeActive(([row]) => row && onActive(row.item));
+    box.onDidAccept(() => {
+      resolve(box.selectedItems[0]?.item);
+      box.hide();
+    });
+    box.onDidHide(() => {
+      resolve(undefined);
+      box.dispose();
+    });
+    box.show();
   });
-  return picked?.item;
 };
 
 export const input: Dialogs["input"] = (options) =>

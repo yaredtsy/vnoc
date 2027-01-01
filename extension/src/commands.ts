@@ -1,7 +1,7 @@
 import * as path from "path";
 import * as vscode from "vscode";
 
-import { type CallId, isCallId, listedSites, resolveCall, siteChoice } from "@vnoc/shared/calls.ts";
+import { type CallId, isCallId, resolveCall } from "@vnoc/shared/calls.ts";
 import type { CallTreeNode, Range, TreeNode } from "@vnoc/shared/messages";
 import { chainAt, findNode, nodeAtPath } from "@vnoc/shared/tree";
 import type { EditDiffParams, EditSaveParams, EditSaveResult, EditStartResult, Events } from "@vnoc/shared/messages";
@@ -19,12 +19,9 @@ import type { Surfaces } from "./surfaces";
 import { type ContextId, type ContextState, MAIN } from "@vnoc/shared/session.ts";
 import type { SessionStore } from "@vnoc/host/session.ts";
 import type { VnocWindow } from "@vnoc/host/window.ts";
-import { attachMissingHere } from "./relink";
 import type { CliSetup } from "./cliSetup";
 import { emptyTrash } from "./trash";
 import { absolute } from "./files";
-import { pickItem } from "@vnoc/host/tours.ts";
-import type { ToursAnswer } from "@vnoc/shared/tours.ts";
 
 // Every `vnoc.*` command: what a sidebar row, a card's right-click menu, the Explorer and the editor's menu run. Each one turns its argument into a
 // node (`nodeFor`), then changes the session or shows something. The commands never keep state of their own.
@@ -113,8 +110,8 @@ export class Commands {
         const call = this.callFor(arg);
         this.store.dispatch({ type: "explore", call: call.id, activate: true }, call.context);
       }),
-      on("vnoc.goToCallSite", (arg) => this.goToCallSite(this.callFor(arg).node)),
-      on("vnoc.openTour", (arg) => this.openTour(arg)),
+      on("vnoc.goToCallSite", (arg) => this.shared.goToCallSite(this.callFor(arg).node)),
+      on("vnoc.openTour", (arg) => this.shared.openTour(arg)),
       // **Show Tours** in a node's menu (card and row), when the node is on tours: the same as a click on its `▶ N`
       on("vnoc.showTours", async (arg, selected) => this.shared.showToursOf((await this.nodeFor(arg, selected)).id, this.contextOf(arg))),
       // the menu of a tour's card and of a stop's row (design 04 §7): the real file, and MAIN on that node (the tour stays where it was)
@@ -166,8 +163,7 @@ export class Commands {
       on("vnoc.attachMissingDocHere", async (arg, selected) => {
         const node = await this.nodeFor(arg, selected);
         if (node.id === "/") throw new Error("Docs go on a folder inside the opened folder, not on the opened folder itself.");
-        const root = await this.root();
-        return attachMissingHere((missing, to) => this.shared.relinkTo(root, missing, to), this.core.missing, node);
+        return this.shared.attachMissingHere(await this.root(), node);
       }),
       on("vnoc.writeId", async (arg, selected) => {
         const node = await this.nodeFor(arg, selected);
@@ -304,95 +300,12 @@ export class Commands {
     });
   }
 
-  /**
-   * Go to Call Site when a call has several sites (04 §2.1): a list with the line, the file and the line's own text; **moving through it previews each
-   * site** in the editor beside the canvas (`preserveFocus`), as Go to References does; Enter goes there for good, Escape leaves the editor as it was.
-   */
-  async pickCallSite(sites: { path: string; range: Range }[]) {
-    const folder = vscode.workspace.workspaceFolders?.[0];
-    if (!folder) throw new Error("Open a folder first.");
-    const lineText = async (file: string, line: number) => {
-      try {
-        return (await vscode.workspace.openTextDocument(vscode.Uri.file(path.resolve(folder.uri.fsPath, file)))).lineAt(line).text;
-      } catch {
-        return "";
-      }
-    };
-    const items = await Promise.all(sites.map(async (site) => ({ site, ...siteChoice({ ...site.range, path: site.path }, null, await lineText(site.path, site.range.start.line)) })));
-    const pick = vscode.window.createQuickPick<(typeof items)[number]>();
-    pick.title = "Go to Call Site";
-    pick.ignoreFocusOut = true;
-    pick.matchOnDetail = true;
-    pick.items = items;
-    pick.onDidChangeActive(([item]) => item && void this.shared.openAt(item.site.path, item.site.range, { keepFocus: true }).catch(() => {}));
-    pick.onDidAccept(() => {
-      const [item] = pick.selectedItems;
-      pick.hide();
-      if (item) void this.shared.openAt(item.site.path, item.site.range).catch(() => {});
-    });
-    pick.onDidHide(() => pick.dispose());
-    pick.show();
-  }
-
-  /** Go to Call Site (08 §3): one site goes there; several are a list that previews each. A call whose sites name no file of the project has nowhere to go. */
-  private async goToCallSite(node: CallTreeNode | undefined): Promise<void> {
-    const sites = node ? listedSites(node).map((site) => ({ path: site.path, range: { start: site.start, end: site.end } })) : [];
-    if (sites.length === 0) throw new Error("This call has no site to go to: its calls are not loaded yet, or none is in a file of the project.");
-    if (sites.length === 1) return this.shared.openAt(sites[0].path, sites[0].range);
-    return this.pickCallSite(sites);
-  }
-
   /** Close (08 §5): an EXPLORE context goes with its children; MAIN stays. */
-  /** The QuickPick of **Open Tour…** (design/07 §8; `ignoreFocusOut`: from the bar's ⋯ the menu gives focus back to the page a moment after the picker opens, and a picker that closes with focus would be gone at once), the suite's way in: `pickAnswers` is the label to pick (`null`: VS Code's own), `picksShown` every list shown, as its lines (a line starting `— ` is a separator). */
-  readonly tourPick: { pickAnswers: string[] | null; picksShown: string[][]; picksDescribed: string[][] } = { pickAnswers: null, picksShown: [], picksDescribed: [] };
-
-  /** The node selected in the window's active context (a tour's: the current stop's), if the tree has it. */
-  private selectedKey(): string | null {
-    const s = this.store.get();
-    const key = s.contexts[s.active]?.selected ?? null;
-    return key !== null && this.core.tree && findNode(this.core.tree, key) ? key : null;
-  }
-
   /** **Ask for a Tour…** from a node's menu, the palette, a button: the node's key for `vnoc/tourAsk` (a menu names its node; the palette and the bar's buttons mean the selected one), or none. */
   async askKeyOf(arg: unknown, selected?: unknown): Promise<string | undefined> {
     const named = isTreeNode(arg) || (typeof arg === "object" && arg !== null && "nodeKey" in arg);
     if (named) return (await this.nodeFor(arg, selected)).id;
-    return this.selectedKey() ?? undefined;
-  }
-
-  /**
-   * **Open Tour…**. With a tour's id as its argument (`executeCommand("vnoc.openTour", id)`: the host's ⋯ and the suites) it opens that tour and asks nothing. Otherwise the core's list is a QuickPick in the
-   * core's order: with a node selected, the tours on it first under a line *"on reserve_stock"* (`vnoc/tours { first_on }`; the page sorts nothing), then the others.
-   */
-  private async openTour(id?: unknown): Promise<void> {
-    if (typeof id === "string" && id !== "") {
-      const { tours } = await this.request<ToursAnswer>("vnoc/tours");
-      const row = tours.find((r) => r.id === id);
-      if (!row) throw new Error(`There is no tour with the id ${id}.`);
-      await this.shared.openTourById(row.id, row.title);
-      return;
-    }
-    if (!this.core.tree) await this.core.loadStructure();
-    const key = this.selectedKey();
-    // a node the core refuses (the project's root is every tour's) is no node here: the plain list
-    const { tours } = await (key !== null ? this.request<ToursAnswer>("vnoc/tours", { first_on: key }).catch(() => this.request<ToursAnswer>("vnoc/tours")) : this.request<ToursAnswer>("vnoc/tours"));
-    if (tours.length === 0) {
-      void vscode.window.showInformationMessage("There are no tours yet. Ask your coding agent for one: “give me a tour of …”.");
-      return;
-    }
-    const on = tours.filter((r) => r.on !== undefined && r.on !== null);
-    const rest = tours.filter((r) => !on.includes(r));
-    const name = key !== null && this.core.tree ? (findNode(this.core.tree, key)?.name ?? key) : "";
-    const separator = (label: string): vscode.QuickPickItem => ({ label, kind: vscode.QuickPickItemKind.Separator });
-    const items: (vscode.QuickPickItem & { row?: ToursAnswer["tours"][number] })[] =
-      on.length > 0 ? [separator(`on ${name}`), ...on.map(pickItem), ...(rest.length > 0 ? [separator("other tours")] : []), ...rest.map(pickItem)] : tours.map(pickItem);
-    this.tourPick.picksShown.push(items.map((i) => (i.kind === vscode.QuickPickItemKind.Separator ? `— ${i.label}` : i.label)));
-    // what each line says beside its label (a tour on the node says why: the core's `on.words`), for the suite
-    this.tourPick.picksDescribed.push(items.map((i) => i.description ?? ""));
-    const want = this.tourPick.pickAnswers?.shift();
-    const picked = this.tourPick.pickAnswers !== null ? items.find((i) => i.row !== undefined && i.label === want) : await vscode.window.showQuickPick(items, { title: "Open Tour", placeHolder: "Pick a tour", matchOnDescription: true, matchOnDetail: true, ignoreFocusOut: true });
-    if (!picked?.row) return;
-    await this.shared.openTourById(picked.row.id, picked.row.title);
+    return this.shared.selectedKey() ?? undefined;
   }
 
   /** The structure node a tour's menu acts on: `nodeKey` of what the card or the row said. A stop whose node is gone has none. */

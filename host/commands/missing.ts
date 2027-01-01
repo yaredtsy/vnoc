@@ -148,5 +148,18 @@ export function missingCommands({ core, editor }: Pieces) {
     return true;
   }
 
-  return { openProblem, relinkTo, relinkMissing, moveToTrash, moveAllToTrash, restoreEntry, removeMissing, removeAllMissing, restoreRemoved };
+  /** Attach a Missing Doc Here…: asks which Missing doc (those of the node's kind, and those that do not say) belongs to it. Resolves to whether the docs moved. */
+  async function attachMissingHere(gitRoot: string, node: TreeNode): Promise<boolean> {
+    if (node.node_id !== null) throw new Error(`${node.name} already has its own docs.`);
+    const fits = core.missing.filter((m) => fitsKind(m, node.kind));
+    if (fits.length === 0) {
+      void editor.dialogs.say("info", `V-NOC: no Missing doc is for a ${node.kind}.`);
+      return false;
+    }
+    const items = fits.map((m) => ({ label: nameOf(m), description: `${m.qualname ? `${m.path} · ` : ""}${m.docs} ${m.docs === 1 ? "doc" : "docs"}`, icon: m.kind ? (ICON[m.kind as TreeNode["kind"]] ?? "question") : "question", missing: m }));
+    const picked = await editor.dialogs.pick(items, { title: `Attach a Missing doc to ${node.name}`, placeholder: "Which doc belongs here?", match: ["description"] });
+    return picked ? relinkTo(gitRoot, picked.missing, node) : false;
+  }
+
+  return { openProblem, attachMissingHere, relinkMissing, moveToTrash, moveAllToTrash, restoreEntry, removeMissing, removeAllMissing, restoreRemoved };
 }

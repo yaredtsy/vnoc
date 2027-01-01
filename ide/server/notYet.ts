@@ -6,7 +6,7 @@ import type { WindowActions } from "@vnoc/host/window.ts";
 export const NOT_YET = "This is not in the browser yet.";
 
 /** What a page asks that the window would answer, and that needs what the browser does not have yet. */
-const REQUESTS: (keyof Handlers)[] = ["addDoc"];
+const REQUESTS: (keyof Handlers)[] = ["addDoc", "openTour", "pickCallSite"];
 
 const refuse = (log: (line: string) => void, name: string) => async (): Promise<never> => {
   log(`not in the browser yet: ${name}`);
@@ -25,11 +25,9 @@ export function notYet(log: (line: string) => void): WindowActions {
     editStartDoc: no("editStartDoc"),
     editSave: no("editSave"),
     editDiff: no("editDiff"),
-    pickCallSite: no("pickCallSite"),
     focusAttention: no("focusAttention"),
     showLog: no("showLog"),
     reportIssue: no("reportIssue"),
-    openTour: no("openTour"),
     openChange: no("openChange"),
     command: no("command"),
     tourActions: {

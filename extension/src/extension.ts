@@ -154,6 +154,17 @@ export function activate(ctx: vscode.ExtensionContext) {
   let pickAnswers: string[] | null = null;
   let inputAnswers: (string | undefined)[] | null = null;
   let fileAnswers: (string | undefined)[] | null = null;
+  // **Open Tour…**'s list, which the suite records and answers by the label of the line to pick
+  const openTourList = { answers: null as string[] | null, shown: [] as string[][], described: [] as string[][] };
+  const openTourDialogs: Pick<Dialogs, "pick"> = {
+    pick: async (items, options) => {
+      openTourList.shown.push(items.map((i) => (i.heading ? `— ${i.label}` : i.label)));
+      // what each line says beside its label (a tour on the node says why: the core's `on.words`)
+      openTourList.described.push(items.map((i) => i.description ?? ""));
+      const want = openTourList.answers?.shift();
+      return openTourList.answers !== null ? items.find((i) => !i.heading && i.label === want) : pick(items, options);
+    },
+  };
   const tourActions = new TourActions({
     request: (method, params) => core.request(method, params as object | undefined),
     view: (id) => tours.get(id),
@@ -349,12 +360,10 @@ export function activate(ctx: vscode.ExtensionContext) {
     editSave: (params) => commands.editSaveOf(params),
     editDiff: (params) => commands.editDiffOf(params),
     stageTicket: () => sentSeq,
-    pickCallSite: (sites) => commands.pickCallSite(sites),
     focusAttention: async () => void (await vscode.commands.executeCommand("vnoc.attention.focus")),
     showLog: async () => output.show(),
     reportIssue: async () => void (await vscode.commands.executeCommand("vnoc.reportIssue")),
     tourActions,
-    openTour: async () => void (await vscode.commands.executeCommand("vnoc.openTour")),
     openChange: async (file) => {
       const root = core.gitRoot ?? (await core.loadStructure()).git_root;
       const uri = vscode.Uri.file(path.join(root, file));
@@ -364,7 +373,7 @@ export function activate(ctx: vscode.ExtensionContext) {
     },
     command: async (name) => void (await (name === "openFolder" ? vscode.commands.executeCommand("workbench.action.files.openFolder") : vscode.commands.executeCommand("vnoc.refreshStructure"))),
   };
-  const vnoc = createWindow({ editor, link, actions, trail });
+  const vnoc = createWindow({ editor, link, actions, trail, suiteDialogs: { openTour: openTourDialogs } });
   running = vnoc;
   // the names the rest of this function uses
   const { core, session: store, callTrees, drafts: draftCopy, docs, tours, handlers } = vnoc;
@@ -619,9 +628,9 @@ export function activate(ctx: vscode.ExtensionContext) {
     /** the files of the two JSON dialogs, by their path (`undefined`: a dismissed dialog); `null`: VS Code's own */
     answerTourFiles: (paths: (string | undefined)[] | null) => void (fileAnswers = paths),
     /** **Open Tour…**'s QuickPick: the label to pick (`null`: VS Code's own), and every list it showed (a line that starts with `— ` is a separator) */
-    answerOpenTour: (labels: string[] | null) => void (commands.tourPick.pickAnswers = labels),
-    openTourPicks: () => commands.tourPick.picksShown,
-    openTourPickWords: () => commands.tourPick.picksDescribed,
+    answerOpenTour: (labels: string[] | null) => void (openTourList.answers = labels),
+    openTourPicks: () => openTourList.shown,
+    openTourPickWords: () => openTourList.described,
     /** every state of the canvas's doc panel (the bar's `ⓘ`), in order */
     docPanel: () => docPanelPosts,
     /** every drawing of the sidebar's TOURS section, in order */

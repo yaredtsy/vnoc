@@ -10,9 +10,10 @@ import { createCommands } from "./commands/index.ts";
 import { Core, type CoreLink } from "./core.ts";
 import { Docs } from "./docs.ts";
 import { DraftCopy } from "./draftCopy.ts";
-import type { Editor } from "./editor.ts";
+import type { Dialogs, Editor } from "./editor.ts";
 import { editorUntil, linkUntil } from "./ending.ts";
 import { type Deps, createHandlers } from "./relay.ts";
+import { saying } from "./saying.ts";
 import { SessionStore } from "./session.ts";
 import { Signal } from "./signal.ts";
 import { Tours, type ToursDeps, vnocIsAbove } from "./tours.ts";
@@ -28,11 +29,9 @@ export type WindowActions = Pick<
   Deps,
   | "editSave"
   | "editDiff"
-  | "pickCallSite"
   | "focusAttention"
   | "showLog"
   | "reportIssue"
-  | "openTour"
   | "openChange"
   | "command"
   | "tourActions"
@@ -50,6 +49,8 @@ export interface WindowOptions {
   actions: WindowActions;
   /** the suite's trail of what the tour holder asked the core and told the pages */
   trail?: ToursDeps["trail"];
+  /** the window suite's alone: it cannot click, so the list of **Open Tour…** is given dialogs of its own, which it records and answers. Nothing else asks through them */
+  suiteDialogs?: { openTour: Pick<Dialogs, "pick"> };
 }
 
 export type VnocWindow = ReturnType<typeof createWindow>;
@@ -58,7 +59,7 @@ export type VnocWindow = ReturnType<typeof createWindow>;
  * Makes the pieces of a window and wires them. It sends nothing to a page and awaits nothing: the pages are made after it, from its `handlers`, and `start()`
  * is called when they can be made. A side that listens to a piece here listens after the window does.
  */
-export function createWindow({ editor: side, link: line, actions, trail }: WindowOptions) {
+export function createWindow({ editor: side, link: line, actions, trail, suiteDialogs }: WindowOptions) {
   // after `dispose()` the pieces say nothing: they are given the side and the core only through these (`ending.ts`)
   let ended = false;
   const editor = editorUntil(side, () => ended);
@@ -110,7 +111,7 @@ export function createWindow({ editor: side, link: line, actions, trail }: Windo
   const editStart = (p: EditStartParams): Promise<EditStartResult> => (drafts.busy(p.path, p.page) ? Promise.resolve({ busy: true as const }) : actions.editStartDoc(p.path, p.saveFirst === true));
 
   const docs = new Docs(() => core.gitRoot, editor.files, editor.show, emit);
-  const commands = createCommands({ editor, core, session, docs, docAdded: () => actions.docAdded() });
+  const commands = createCommands({ editor, core, session, docs, docAdded: () => actions.docAdded(), openTourDialogs: suiteDialogs?.openTour ?? editor.dialogs });
 
   /** a tour that is being written was announced (W11): its id, and what **Open Tour** of the message does */
   const announced = new Signal<{ id: TourId; open: () => Promise<void> }>();
@@ -154,6 +155,8 @@ export function createWindow({ editor: side, link: line, actions, trail }: Windo
     rowClick: commands.rowClick,
     goToCode: commands.goToCodeOf,
     openAt: commands.openAt,
+    pickCallSite: commands.pickCallSite,
+    openTour: async () => void (await saying(editor.dialogs, commands.openTour)()),
     code: commands.codeOf,
     showDoc: commands.showDoc,
     showDocLink: commands.showDocLink,
