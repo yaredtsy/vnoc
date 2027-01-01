@@ -257,6 +257,13 @@ const closeDocs = async () => {
   await docs().getByRole("button", { name: "Close the doc panel" }).click();
   await page.locator("iframe.docs").waitFor({ state: "detached" });
 };
+/** a line of the code editor that says this */
+const codeLine = (text: string) => page.frameLocator("iframe.code").locator(".view-line").filter({ hasText: text }).first();
+const closeCode = async () => {
+  await seen();
+  await page.getByRole("button", { name: "Close the code editor" }).click();
+  await page.locator("iframe.code").waitFor({ state: "detached" });
+};
 const clipboard = () => page.evaluate(() => navigator.clipboard.readText());
 /** All at once: a message may go by itself while another is closed. */
 const closeMessages = async () => {
@@ -355,11 +362,15 @@ test("the entries of a node: focus, open and close, reveal, code, docs, path", a
   await docs().getByRole("combobox", { name: "Doc" }).waitFor();
   await closeDocs();
 
-  // a button of a card that needs the code editor says so
+  // a button of a card opens the code editor, and the entry of its menu does the same
   await fit();
   await card("app.py::helper").getByRole("button", { name: "Go to Code" }).click();
-  await message("The code editor is not in the browser yet.").waitFor();
-  await closeMessages();
+  await codeLine("def helper(y):").waitFor();
+  await closeCode();
+  await fit();
+  await choose(card("app.py::helper"), "goToCode");
+  await codeLine("def helper(y):").waitFor();
+  await closeCode();
 });
 
 test("the entries of a call card, and of a context's header", async () => {
@@ -387,6 +398,12 @@ test("the entries of a call card, and of a context's header", async () => {
   await fit();
   await choose(call("helper"), "hideCodeInCard");
   await call("helper").locator(".view-line").first().waitFor({ state: "detached" });
+  await still();
+  await fit();
+  // one call site: the caller is shown, with the call marked
+  await choose(call("helper"), "goToCallSite");
+  await codeLine("def uses(x):").waitFor();
+  await closeCode();
   await still();
   await fit();
   await choose(call("helper"), "copyPath");
@@ -700,6 +717,9 @@ test("the entries of a tour's row and of its stops", async () => {
   const stop = (id: string) => sidebar().locator(`[data-stop="${id}"]`).first();
   await choose(stop("s2"), "tourRevealInMain");
   await sidebar().locator('[role="treeitem"][aria-selected="true"]').filter({ hasText: "helper" }).waitFor();
+  await choose(stop("s2"), "tourGoToCode");
+  await codeLine("def helper(y):").waitFor();
+  await closeCode();
   await choose(stop("s1"), "tourShowDocs");
   await canvas().getByText("How uses works").first().waitFor();
 

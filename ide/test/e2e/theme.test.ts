@@ -198,6 +198,13 @@ test("the tree and the canvas, a menu, a question, a list and a message, in both
   await page.keyboard.press("Escape");
   await canvas().getByRole("button", { name: /fit view/i }).click();
   await card("app.py::helper").getByRole("button", { name: "Go to Code" }).click();
+  await page.frameLocator("iframe.code").locator(".view-line").filter({ hasText: "def helper" }).waitFor();
+  await both("03-the-code-editor");
+  await page.getByRole("button", { name: "Close the code editor" }).click();
+  // what the browser cannot do yet says so: a tour as a file
+  const tours = sidebar().locator('[data-section="tours"]');
+  await tours.locator('[data-part="more"]').click();
+  await sidebar().getByRole("menuitem", { name: "Import a Tour from JSON…" }).click();
   await page.locator(".notices .message").filter({ hasText: "not in the browser yet" }).hover();
   await both("03-a-message");
   await page.locator(".notices .message button.close").click();
@@ -302,6 +309,14 @@ test("a tour: its cover, its diagram and its code, in both", async () => {
   const dark = await node();
   await both("14-a-diagram");
   assert.notEqual(await node(), dark, "the diagram is drawn again in the other theme");
+  // and with Reduce Motion off, drawn again by the change of theme
+  await page.emulateMedia({ colorScheme: "light", reducedMotion: "no-preference" });
+  await settle();
+  await stage.locator(".tour-diagram-drawn svg").waitFor();
+  const moving = await stage.locator(".tour-diagram-drawn svg").first().evaluate(sizeOf);
+  assert.ok(moving.width < 400 && moving.height < 400, `with motion the diagram is ${moving.width} by ${moving.height}`);
+  await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
+  await settle();
   await stage.getByRole("button", { name: /Next/ }).click();
   await stage.getByText("And then").waitFor();
   await both("15-code-in-a-tour");

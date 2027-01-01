@@ -94,3 +94,27 @@ export function wrongColours({ theme, own, other }) {
   }
   return [...found];
 }
+/** what the code editor of the browser shows: the crumbs, the sentence that is over it, and the lines that are on the screen with their numbers */
+export function codePage() {
+  const words = (element) => element.textContent.replaceAll("\u00a0", " ");
+  const view = document.querySelector(".editor")?.getBoundingClientRect() ?? { top: 0, bottom: window.innerHeight };
+  // Monaco draws some lines above and below what can be seen
+  const inOrder = (selector) =>
+    [...document.querySelectorAll(selector)]
+      .map((element) => [element.getBoundingClientRect(), element])
+      .filter(([box]) => box.top + box.height / 2 > view.top && box.top < view.bottom)
+      .sort(([a], [b]) => a.top - b.top)
+      .map(([, element]) => words(element));
+  const sentence = document.querySelector(".sentence");
+  return {
+    crumbs: [...document.querySelectorAll(".crumbs .folders, .crumbs button, .crumbs .crumb > span:not([aria-hidden])")].map(words).join(" › "),
+    sentence: sentence === null ? null : words(sentence),
+    numbers: inOrder(".editor .line-numbers").filter((number) => number !== ""),
+    lines: inOrder(".editor .view-line"),
+    // what Monaco marks: found words, the word at the cursor, its bracket
+    found: document.querySelectorAll(".editor .findMatch, .editor .currentFindMatch").length,
+    words: document.querySelectorAll(".editor .wordHighlight, .editor .wordHighlightStrong, .editor .wordHighlightText").length,
+    brackets: document.querySelectorAll(".editor .bracket-match").length,
+    selected: document.querySelectorAll(".editor .selected-text").length,
+  };
+}

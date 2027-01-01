@@ -10,3 +10,4 @@ export function backgroundOf(element: unknown): string;
 export function fillOf(element: unknown): string;
 export function bordersOf(elements: unknown[]): string[];
 export function sizeOf(svg: unknown): { width: number; height: number };
+export function codePage(): { crumbs: string; sentence: string | null; numbers: string[]; lines: string[]; found: number; words: number; brackets: number; selected: number };

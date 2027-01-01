@@ -55,6 +55,8 @@ export interface Served {
   browser: Browser;
   /** `vnoc ui <folder> --no-open`: the address it printed */
   open(folder: string): Promise<string>;
+  /** `vnoc ui stop` */
+  stop(): Promise<void>;
   /** ends the server's children, as a core that crashes would */
   killCores(): void;
   /** stops the server and the browser; fails when a process is left */
@@ -102,6 +104,7 @@ export async function served(name: string): Promise<Served> {
     tmp,
     home,
     browser,
+    stop: async () => void (await vnocUi(["stop"])),
     killCores() {
       for (const pid of processes().slice(1)) if (alive(pid)) process.kill(pid, "SIGKILL");
     },
