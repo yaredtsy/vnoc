@@ -1,6 +1,6 @@
 # 38. V-NOC without VS Code
 
-Status: a plan. Nothing is built. Written 2026-12-31 against `main` at 0.7.0 (`f96c329c`).
+Status: S1 to S4 are built, on the branch `ide`. Next: S5.
 
 ## The promise
 

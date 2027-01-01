@@ -5,7 +5,7 @@ S1   move what has no VS Code in it              ─┐ the extension works as b
 S2   a window that does not know where it runs   ─┘
 S3   the first page in a browser                 ─┐ you can see it
 S4   many projects, one port, safe               ─┘
-S5   menus and dialogs                           ─┐
+S5   menus and dialogs (S5a, S5b)                ─┐
 S6   it follows the files; code, colours          │ you can use it
 S7   edit and save                               ─┘
 S8   packages, tested on five systems            ─┐ anyone can install it: the first release
@@ -64,13 +64,21 @@ is started, and whose connection it is.
 
 ## S5. Menus and dialogs
 
-The rest of `host/commands/`, `host/attention.ts`, `shared/when.ts`. The shell gets the menu, the messages, the pick, the input, Needs Attention, the foot, and dividers that move.
-The foot says *Not trusted* while the folder is not, and a click on it asks with the sentence of 03 §4.
-The canvas keeps its pan and zoom when its page is loaded again, in VS Code too. *Add Doc*, *Ask for a
-Tour*, *Pin*, *Relink*, *Write ID*, *Remove* and *Restore* work.
+**S5a, still in the extension.** What a menu entry does moves to `host/`: one table, name → function (04 §3). With it the docs' actions (*Add Doc*, *Relink*, *Write ID*, *Remove*, *Restore*), the
+pickers, the tour actions, `host/attention.ts` and `shared/when.ts`. The canvas keeps its pan and zoom when its page is loaded again, in VS Code too. **Done when** the window suite passes, unchanged, and a
+test in `host/` runs every entry of the table with the pretend editor.
 
-**Done when** the window suite passes, unchanged, and in the browser every entry of the node, call, tour and empty-space menus does what its name says. A test lists the
-entries that the browser leaves out, by name, so that none is left out by accident.
+**S5b, the browser.** The shell gets the menu, the messages, the questions, the pick, the input, Needs Attention, the `⋯` of the sidebar, the foot, and dividers that move. The foot says *Not trusted* while the
+folder is not, and a click on it asks with the sentence of 03 §4. In Rust: the core writes an ID line into the file itself when its client cannot edit (03 §4).
+
+**Done when**, in the browser, every entry of the node, call, tour and empty-space menus that is shown does what its name says, and a test lists by name the entries that are left out, each with its step:
+
+| Left out | Until |
+|---|---|
+| *Go to Code* (a node, a call, a stop), *Go to Call Site…* | S6, the code editor |
+| *Edit in Card* | S7 |
+| *Export as JSON…*, *Open as JSON*, *Help and Feedback…* | S10 |
+| *Reveal in Explorer*, *Open Canvas* | never: the browser has no Explorer, and its canvas is always there |
 
 ## S6. It follows the files; code, colours
 

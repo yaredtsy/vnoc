@@ -127,6 +127,10 @@ The shell says it in its own words, because the core's sentence names VS Code's 
 build scripts. Trust it only if you trust its code." *Trust This Folder* sets it and starts the core again. The button is the shell's: no page, and no
 doc in one, has a message that trusts.
 
+**Who writes an ID line.** The core asks its client to edit the file (`workspace/applyEdit`), because in VS Code the file can have unsaved changes. The server has no editor and says so in `initialize`
+(`capabilities.workspace.applyEdit` is missing). Then the core writes the file itself, as the command line does: it reads the file again, refuses if the text is not the one it planned for, and writes it in one move. So there is
+one careful writer of ID lines, in Rust, and the index follows by itself.
+
 ## 5. Watching
 
 VS Code tells the core which files changed (`vnoc/filesChanged`). Here the server does, with **`@parcel/watcher`**, the watcher VS Code itself uses. It is
@@ -155,10 +159,11 @@ drivers skip, a folder that appears) go to `host/` in S2, so that there is one l
 | shell → server | `{ page, message }` | what a page posted, as it was |
 | shell → server | `{ front }` `{ closed }` | whether the browser's tab is in front; a page's frame is gone |
 | server → shell | `{ to, message }` | an answer to one page, or an event to all |
-| server → shell | `{ ask, kind, … }` | say, confirm, pick, input |
+| server → shell | `{ ask, kind, … }` | say, confirm, pick, input; `ask` is a number. The same number again: what is open has other words |
+| shell → server | `{ typing, value, choice }` `{ active, value }` | the text of the box while it is typed, with the number of its `ask`; the row the person is on |
 | shell → server | `{ answer, value }` | what the person did. The tab closed: `undefined`, as a dialog that was dismissed |
 | server → shell | `{ show, … }` | open a page, its place, an address, a text to copy |
-| server → shell | `{ state, … }` | the menus' keys, Needs Attention, the tour's item, the core's state |
+| server → shell | `{ state }` | what changed of: the menus' keys, the names of the table, Needs Attention, the tour's item, whether the folder is trusted, whether something is read. All of it to a tab that connects |
 | shell → server | `{ command, argument }` | a menu entry was chosen |
 
 **The line of a project** is `/p/<id>/socket`, that of the list is `/socket`. Both begin with the key. **The codes of a close:** 4000 another tab has the project, 4001 no key,

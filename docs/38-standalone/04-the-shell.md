@@ -34,9 +34,9 @@ calls `acquireVsCodeApi()` once.
 | messages with buttons | a small box at the bottom right. An error stays until it is closed | S5 |
 | a modal question | a dialog | S5 |
 | QuickPick, InputBox | one dialog at the top: a box, and a list under it | S5 |
-| the Needs Attention tree | rows under the sidebar, from `host/attention.ts` | S5 |
-| the progress line | the same thin line, above the sidebar | S5 |
-| the status bar item of a tour | the foot | S5 |
+| the Needs Attention tree | rows under the sidebar, from `host/attention.ts`, with the same buttons and menu | S5 |
+| the progress line | the same thin line, above the sidebar. With a title: a message that stays until it is done | S5 |
+| the status bar item of a tour, *Restricted Mode* | the foot | S5 |
 | the clipboard | the browser's. If it refuses, the box shows the text with a *Copy* button | S5 |
 | Go to Code, the editor | our code editor (§5), with *Open in …* | S6, S7 |
 | the theme | `theme.css` | S6 |
@@ -53,8 +53,16 @@ calls `acquireVsCodeApi()` once.
 `menus.json`. The part that reads a `when` exists already, in `extension/src/menus.test.ts` (`evalWhen`). It moves to `shared/when.ts`, and the test and
 the shell both use it.
 
-An entry is shown when its `when` is true **and the host has a command with that name**. So an entry for something VS Code alone can do
-(*Reveal in Explorer*) is not in the browser's menu, and no list of exceptions is kept.
+**What an entry does is one table in `host/menu.ts`:** the command's name → a function that takes what the page said of the thing that was clicked. VS Code registers the table as its commands. A menu of its own (the
+Explorer, the editor, the palette) gives a `Uri` or nothing: `extension/src/arguments.ts` turns that into the same argument first.
+
+An entry is shown when its `when` is true **and the table has its name**. So an entry for something VS Code alone can do (*Reveal in Explorer*) is not in the browser's menu. What the browser cannot do yet is one
+short list, `ide/server/notYet.ts`, which S6 to S10 empty.
+
+`menus.json` has three menus: `webview/context` (a right-click in a page), `view/title` (the `⋯` beside the project's name, and that of Needs Attention) and `view/item/context` (a row of Needs Attention).
+
+**The shell decides on a right-click by itself**, with no question to the server: the page says what was clicked, the server has sent the keys (`vnoc.focused` …) each time one changed. While a menu is open a clear sheet
+lies over the whole window, so that a click in any frame closes it.
 
 ## 4. Colours
 

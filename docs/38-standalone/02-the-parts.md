@@ -29,7 +29,7 @@ So, how is a thing added or changed?
 | Change | Where | Sides to touch |
 |---|---|---|
 | a new button that asks the core something | `shared/messages.ts`, `host/relay.ts`, the page | none |
-| a new menu entry | `extension/package.json`, `host/commands.ts` | none |
+| a new menu entry | `extension/package.json`, `host/menu.ts` | none |
 | a new page (Tasks) | the page in `webview/`, its name in `host/editor.ts` | one entry in each |
 | a new kind of dialog | `host/editor.ts` | one function in each. TypeScript names both places until it is done |
 
@@ -38,7 +38,7 @@ So, how is a thing added or changed?
 ```
 host/                          package @vnoc/host, private
   editor.ts                    the interfaces (below). Types only
-  window.ts                    createWindow({ editor, link, actions, trail }): wires the pieces. `actions`: what the commands do, until S5
+  window.ts                    createWindow({ editor, link, actions, trail }): wires the pieces. `actions`: what the side still answers itself. Smaller with each step
   core.ts                      the running core and its last structure, over a CoreLink
   session.ts  callTree.ts  draftCopy.ts  docs.ts  dirtyFiles.ts
   signal.ts                    an event with listeners, as VS Code's EventEmitter delivers it
@@ -46,9 +46,9 @@ host/                          package @vnoc/host, private
   watchRules.ts                which files that changed the core is told of
   relay.ts  tours.ts  tourActions.ts  saveDraft.ts  askAgain.ts  trustNotice.ts  addDocBox.ts
   commands/                    one file for each group, as the menus are grouped
-    index.ts                   the table: name → function
-    nodes.ts  code.ts  edit.ts  docs.ts  tours.ts  missing.ts
+    nodes.ts  calls.ts  code.ts  edit.ts  docs.ts  tours.ts  missing.ts
     inFolder.ts                a path that a page sends stays inside the opened folder
+  menu.ts                      the table of the menus: a command's name → function (04 §3)
   attention.ts                 the rows of Needs Attention, as data
   boundary.test.ts             rules 1 and 2
   pretend.ts                   for the tests: a window in a pretend editor, over a pretend core
@@ -74,7 +74,7 @@ ide/                           package @vnoc/ide, private. What is published is 
     editor/                    host/editor.ts, for a browser: files.ts dialogs.ts show.ts store.ts pages.ts
   shell/                       the page around the pages (React)
     main.tsx  frames.ts  menu.tsx  dialogs.tsx  attention.tsx  projects.tsx  theme.css
-    bridge.ts                  the script inside each frame: acquireVsCodeApi, right-click, theme
+    bridge.ts                  the script inside each frame: acquireVsCodeApi, right-click, the window's keys, theme
   test/                        server tests (node --test) and e2e/ (Playwright)
 
 extension/src/
@@ -125,10 +125,15 @@ export interface Files {
   dirty(): string[];                                                             // S2
   open(path: string): Promise<Doc>;                                              // S3a
   exists(path: string): Promise<boolean>;                                        // S3a
-  move(from: string, to: string): Promise<void>;
+  kind(path: string): Promise<"file" | "folder" | undefined>;                    // S5a
+  /** all of them, or none. Nothing is written over */
+  move(moves: { from: string; to: string }[]): Promise<void>;                    // S5a
 }
 
 export interface Doc {                                                           // S3a, but `replace`
+  /** `file://…` of the path that was asked for, not of what a link leads to: the core compares it */
+  readonly uri: string;                                                          // S5a
+  /** fits in 31 bits: the core reads it as an i32 */
   readonly version: number;
   readonly dirty: boolean;
   readonly eol: "\n" | "\r\n";
@@ -144,10 +149,26 @@ export interface Dialogs {
   say(level: "info" | "warn" | "error", text: string, buttons?: string[]): Promise<string | undefined>;   // S2
   /** title null: the thin line above the tree */
   progress<T>(title: string | null, run: () => Promise<T>): Promise<T>;          // S2
-  /** stops everything until it is answered */
-  confirm(text: string, yes: string, detail?: string): Promise<boolean>;
-  pick<T extends PickItem>(items: T[], options: PickOptions<T>): Promise<T | undefined>;
-  input(options: InputOptions): Promise<string | undefined>;
+  /** stops everything until it is answered: the button, or undefined for Cancel, which each side adds */
+  confirm(text: string, buttons: string[], detail?: string): Promise<string | undefined>;                // S5a
+  pick<T extends PickItem>(items: T[], options: PickOptions<T>): Promise<T | undefined>;                 // S5a
+  input(options: InputOptions): Promise<{ value: string; choice: number } | undefined>;                  // S5a
+}
+
+/** `heading`: a line between the items, which cannot be picked. `icon`: a codicon's name */
+export interface PickItem { label: string; description?: string; detail?: string; icon?: string; heading?: boolean; picked?: boolean }
+export interface PickOptions<T> {
+  title: string;
+  placeholder?: string;
+  /** what the typed text is looked for in, beside the label */
+  match?: ("description" | "detail")[];
+  /** the row the person is on, before it is picked */
+  onActive?(item: T): void;
+}
+export interface InputOptions {
+  value: string;
+  /** what the box says for this text. `problem`: it cannot be accepted. `button`: pressed, `choice` is one more. Asked at the start and after each change */
+  words(value: string, choice: number): { title: string; prompt: string; problem?: string; button?: { icon: string; tooltip: string } };
 }
 
 export interface Show {
@@ -160,6 +181,8 @@ export interface Show {
   folder(path: string): Promise<void>;                                           // S3a
   /** two texts beside each other */
   diff(left: { title: string; text: string }, path: string): Promise<void>;
+  /** a doc that was just made, to write in: an editor at that line, or the docs page */
+  newDoc(node: string, file: string, line: number): Promise<void>;               // S5a
   /** the file against the last commit */
   changes(path: string): Promise<void>;
 }
@@ -167,7 +190,7 @@ export interface Show {
 export interface Pages {
   /** to every open page */
   emit<E extends keyof Events>(name: E, data: Events[E]): void;                  // S2
-  open(page: Page, how?: { keepFocus?: boolean }): void;                         // S2, `how` S3a
+  open(page: Page, how?: { keepFocus?: boolean; beside?: boolean }): void;       // S2, `how` S3a, `beside` S5a
   /** the docs page, pinned to a node, with one doc of it chosen */
   openDocs(node: string, doc?: string): void;                                    // S3a
   /** the sidebar comes up. Resolves when its page has drawn, so that an event sent then is heard */
@@ -204,7 +227,7 @@ export interface CoreLink {                                                     
 ```
 
 **A rule of `Doc` that must not be lost.** Save reads the version and the text, then writes, with no `await` between (`commands.ts`, `editSaveOf`).
-The function moves to `host/commands/edit.ts` as it is. In VS Code `replace` is `applyEdit`. On disk, `replace` reads the file again, compares,
+The function moves to `host/commands/edit.ts` as it is, in S7. In VS Code `replace` is `applyEdit`. On disk, `replace` reads the file again, compares,
 and writes, all with the synchronous calls, and answers `false` when the text is not what was read.
 
 ## What each file of `extension/src/` becomes
@@ -215,11 +238,11 @@ and writes, all with the synchronous calls, and answers `false` when the text is
 | `session` `callTree` `draftCopy` `docs` | `host/`, over `Store`, `Files`, `Show`, an `AbortSignal` and a small emitter | S2 |
 | `core` | `host/core.ts` (what is held), `extension/src/coreLink.ts` (the client), `extension/src/watch.ts` (the watcher) | S2 |
 | `extension` | the wiring goes to `host/window.ts`. `activate()` and the test API stay | S2 |
-| `commands` | the functions go to `host/commands/`: what a page asks for in S3a, the menus and Save in S5. Reading a `Uri` and the cursor stays, in `extension/src/arguments.ts` | S3a, S5 |
-| `addDoc` `relink` `trash` `writeId` | `host/commands/`, over `Dialogs` and `Files` | S5 |
-| `attentionView` | the rows go to `host/attention.ts`; the tree view stays | S5 |
-| `surfaces` `sidebarSlot` `sidebarView` `dirtyWatch` `draftDocs` `files` `progress` | `extension/src/editor/`, as VS Code's side | S2, S5 |
+| `commands` | the functions go to `host/commands/`: what a page asks for in S3a, the menus in S5a, Save in S7. Reading a `Uri` and the cursor stays, in `extension/src/arguments.ts` | S3a, S5a, S7 |
+| `addDoc` `relink` `trash` `writeId` | `host/commands/`, over `Dialogs` and `Files`. *Empty Trash* stays: it needs the system's trash | S5a |
+| `attentionView` | the rows go to `host/attention.ts`; the tree view stays | S5a |
+| `surfaces` `sidebarSlot` `sidebarView` `dirtyWatch` `draftDocs` `files` `progress` | `extension/src/editor/`, as VS Code's side | when `tasks-plan` is on `main` |
 | `cliInstall` `cliSetup` `agentsJson` `help` `report` `links` | stay | |
 
-**The window suite is the safety net.** The extension must behave the same after S1, S2, S3a and S5, and the suite's test API keeps its names. A step
+**The window suite is the safety net.** The extension must behave the same after S1, S2, S3a and S5a, and the suite's test API keeps its names. A step
 that has to change a window test (other than an import) stops and says why.
