@@ -68,11 +68,16 @@ function load<T>(file: string, is: (value: unknown) => value is T): { value?: T;
 /** A file of the home folder for a process that is not the server: nothing is made, moved or said. */
 export const peek = <T>(folder: string, name: string, is: (value: unknown) => value is T): T | undefined => load(path.join(folder, name), is).value;
 
-/** Windows refuses a rename over a file that another program is just reading (a virus scanner): a few short tries. */
-function replace(from: string, to: string): void {
+/**
+ * Windows refuses a rename over a file that another program is just reading (a virus scanner): a few short tries. `still` is asked before each: `false`, and
+ * nothing is renamed.
+ */
+export function replace(from: string, to: string, still: () => boolean = () => true): boolean {
   for (let attempt = 1; ; attempt++) {
+    if (!still()) return false;
     try {
-      return fs.renameSync(from, to);
+      fs.renameSync(from, to);
+      return true;
     } catch (e) {
       if (process.platform !== "win32" || attempt === 5 || !["EPERM", "EACCES", "EBUSY"].includes(codeOf(e)!)) throw e;
       Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20 * attempt);

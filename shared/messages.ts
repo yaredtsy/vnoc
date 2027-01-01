@@ -288,13 +288,15 @@ export interface CodeResult {
   prefix: string;
   eol: "\n" | "\r\n";
   dirty: boolean;
+  /** why the file can be read and not edited, in words for the person (the browser: not valid UTF-8, or no permission to write) */
+  readOnly?: string;
 }
 
 /**
  * What the doc panel's pencil answers (§8): the same baseline for a whole doc, with the whole file as the range as the host reads it now. Or that the doc's file has unsaved changes in
  * a tab (`dirty`), or that the other page has a draft of it (`busy`): one draft per doc, across the canvas and the docs tab.
  */
-export type EditStartResult = { dirty: true } | { busy: true } | { text: string; version: number; prefix: string; eol: "\n" | "\r\n"; range: Range };
+export type EditStartResult = { dirty: true } | { busy: true } | { readOnly: string } | { text: string; version: number; prefix: string; eol: "\n" | "\r\n"; range: Range };
 
 /** What the pencil sends: the doc file's absolute path (`DocInfo.path`, which the host checks lies in `<git root>/.vnoc/nodes/`), and the page that asks, so the host can say the other page has it. */
 export type EditStartParams = { kind: "doc"; path: string; saveFirst?: boolean; page: Page };

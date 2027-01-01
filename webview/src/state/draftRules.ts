@@ -160,11 +160,12 @@ export const canSave = (d: Draft | undefined): d is Draft => d !== undefined && 
  * stays until the file is saved. `error`: the request failed; it stays with the draft. A conflict and a gone function are states of the draft, and their line is `stateLine`.
  */
 export interface Notice {
-  kind: "written" | "error";
+  /** `readOnly`: not a Save's doing, but why there is none to press */
+  kind: "written" | "error" | "readOnly";
   text: string;
 }
 
-export function noticeFor(kind: Notice["kind"], file: string, detail?: string): Notice {
+export function noticeFor(kind: "written" | "error", file: string, detail?: string): Notice {
   switch (kind) {
     case "written":
       return { kind, text: `Written into ${file}, not saved.` };
@@ -236,6 +237,8 @@ export interface CodeFacts {
   dirty: boolean;
   /** the card pressed Save on the file and is waiting for the index to read it */
   settling: boolean;
+  /** why the file can be read and not edited (`CodeResult.readOnly`) */
+  readOnly?: string;
   file: string;
   notice?: Notice;
 }
@@ -264,6 +267,7 @@ export function codeMark(f: CodeFacts): CodeMark | null {
     return f.notice ? { kind: "notice", notice: f.notice } : null;
   }
   if (f.settling) return { kind: "saving", text: `Saving ${f.file}…` };
+  if (f.readOnly !== undefined) return { kind: "notice", notice: { kind: "readOnly", text: f.readOnly } };
   if (f.dirty) return { kind: "saveFirst", text: f.notice?.kind === "written" ? `${f.notice.text} Save to edit here` : `Save ${f.file} to edit here` };
   return f.notice ? { kind: "notice", notice: f.notice } : null;
 }
@@ -272,8 +276,8 @@ export function codeMark(f: CodeFacts): CodeMark | null {
  * Whether Monaco takes typing: while it shows a draft that is `editing`, or while it shows the code with no draft, the file saved, and the card not waiting for the index. Never while
  * another card holds the node's draft. (A dirty file is read-only because the card's range comes from the last save and can point at the wrong lines.)
  */
-export function isWritable(f: Pick<CodeFacts, "hasDraft" | "holder" | "state" | "dirty" | "settling">): boolean {
+export function isWritable(f: Pick<CodeFacts, "hasDraft" | "holder" | "state" | "dirty" | "settling" | "readOnly">): boolean {
   if (f.holder !== null) return false;
   if (f.hasDraft) return f.state === "editing";
-  return !f.dirty && !f.settling;
+  return !f.dirty && !f.settling && f.readOnly === undefined;
 }

@@ -4,7 +4,9 @@ import * as path from "node:path";
 import { pathToFileURL } from "node:url";
 
 import type { Doc, Files } from "@vnoc/host/editor.ts";
-import type { Position } from "@vnoc/shared/messages";
+import type { Position, Range } from "@vnoc/shared/messages";
+
+import { readOnlyWhy, writeFile } from "./write.ts";
 
 // The files from the disk. There is no editor here, so nothing is ever unsaved. Nothing outside the project is read, by a link either: every path is
 // resolved with `realpath` before it is compared (docs/38-standalone/03-the-server.md §3).
@@ -12,35 +14,63 @@ import type { Position } from "@vnoc/shared/messages";
 /** The same text has the same version: a number made from it, of 31 bits, because the core reads it as an i32. */
 const versionOf = (text: string) => createHash("sha256").update(text).digest().readUInt32BE(0) >>> 1;
 
-/** A file as VS Code's document gives it: without a byte order mark, lines counted as it counts them, a position past an end brought back to it. */
-export function textDoc(content: string): Omit<Doc, "uri"> {
+/**
+ * A file as VS Code's document gives it: without a byte order mark, lines counted as it counts them, a position past an end brought back to it. `offsets`: where
+ * a range starts and ends in that text.
+ */
+export function textDoc(content: string) {
   const text = content.startsWith("\uFEFF") ? content.slice(1) : content;
   // where each line starts and where it ends, without its line ending
   const lines: { start: number; end: number }[] = [];
   let start = 0;
+  // the ending most of the lines have is the file's, as VS Code takes it
+  let crlf = 0;
   for (const ending of text.matchAll(/\r\n|\r|\n/g)) {
     lines.push({ start, end: ending.index });
     start = ending.index + ending[0].length;
+    if (ending[0] === "\r\n") crlf++;
   }
+  const eol: Doc["eol"] = crlf * 2 > lines.length ? "\r\n" : "\n";
   lines.push({ start, end: text.length });
   const offset = ({ line, character }: Position) => {
     if (line >= lines.length) return text.length;
     const at = lines[Math.max(0, line)];
     return Math.min(at.start + Math.max(0, character), at.end);
   };
+  const offsets = (range: Range) => [offset(range.start), offset(range.end)] as const;
   return {
     version: versionOf(text),
     dirty: false,
-    eol: text.includes("\r\n") ? "\r\n" : "\n",
-    text: (range) => (range ? text.slice(offset(range.start), offset(range.end)) : text),
-    line: (n) => {
+    eol,
+    offsets,
+    text: (range?: Range) => (range ? text.slice(...offsets(range)) : text),
+    line: (n: number) => {
       const at = lines[Math.max(0, Math.min(n, lines.length - 1))];
       return text.slice(at.start, at.end);
     },
-    replace: async () => {
-        throw new Error("This is not in the browser yet.");
-      },
-      save: async () => true,
+  };
+}
+
+/** A file of the disk as a document: what it held when it was read, and `replace`, which writes only while it still holds that. */
+function diskDoc(file: string, real: string, bytes: Buffer): Doc {
+  const content = bytes.toString("utf8");
+  const { offsets, ...read } = textDoc(content);
+  const readOnly = readOnlyWhy(file, real, bytes);
+  return {
+    ...read,
+    uri: pathToFileURL(file).href,
+    readOnly,
+    replace: async (range, text) => {
+      if (readOnly !== undefined) throw new Error(readOnly);
+      // half of a character is written as another one
+      if (/\p{Surrogate}/u.test(text)) throw new Error("The text holds half of a character, so it was not written.");
+      // the range's bytes: the file is valid UTF-8, so the text before a place has as many bytes there as here. A byte order mark comes before all of it
+      const mark = content.startsWith("\uFEFF") ? 1 : 0;
+      const [from, to] = offsets(range).map((offset) => Buffer.byteLength(content.slice(0, offset + mark)));
+      return writeFile({ file, real, read: bytes, written: Buffer.concat([bytes.subarray(0, from), Buffer.from(text), bytes.subarray(to)]) });
+    },
+    // there is no buffer: `replace` wrote the file
+    save: async () => true,
   };
 }
 
@@ -73,7 +103,7 @@ export function createFiles(roots: () => Promise<string[]>, vnocFolder: () => Pr
     const real = await inside(file);
     // asked before it is read: a file of any size may be there
     if (atMost !== undefined && (await fs.stat(real)).size > atMost) throw Object.assign(new Error(`${file} has more than ${atMost} bytes`), { code: "EFBIG" });
-    return { ...textDoc(await fs.readFile(real, "utf8")), uri: pathToFileURL(file).href };
+    return diskDoc(file, real, await fs.readFile(real));
   };
 
   /** One move of `move`: both ends in V-NOC's folder, and nothing written over. */

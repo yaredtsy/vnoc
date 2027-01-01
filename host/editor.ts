@@ -54,10 +54,12 @@ export interface Doc {
   readonly version: number;
   readonly dirty: boolean;
   readonly eol: "\n" | "\r\n";
+  /** why it can be read and not written, in words for the person; undefined: it may be written, or the side's editor says so itself */
+  readonly readOnly?: string;
   text(range?: Range): string;
   /** one line, without its end. A line past the last is the last */
   line(n: number): string;
-  /** false: nothing was written. No `await` of the caller's is to come between its last read of the document and this call */
+  /** false: nothing was written (on a disk: the file is not what was read). No `await` of the caller's is to come between its last read of the document and this call */
   replace(range: Range, text: string): Promise<boolean>;
   save(): Promise<boolean>;
 }

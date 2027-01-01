@@ -324,3 +324,10 @@ test("a save that takes the lines it took before is one the index says nothing o
   assert.equal(sameShape({ ...d, text: "def a():\n\n    return 2" }), false);
   assert.equal(sameShape({ ...d, text: "def b():\n    return 2" }), true); // a new name moves nothing either: the index says it, and the card has read by then
 });
+
+test("a file that cannot be edited: the card says why, and its code takes no typing", () => {
+  const facts: CodeFacts = { hasDraft: false, holder: null, state: null, dirty: false, settling: false, file: "a.py", readOnly: "a.py is read-only, so it can be read here and not edited." };
+  assert.deepEqual(codeMark(facts), { kind: "notice", notice: { kind: "readOnly", text: facts.readOnly } });
+  assert.equal(isWritable(facts), false);
+  assert.equal(isWritable({ ...facts, readOnly: undefined }), true);
+});

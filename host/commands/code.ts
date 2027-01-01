@@ -2,6 +2,7 @@ import * as path from "path";
 
 import type { CodeResult, Range } from "@vnoc/shared/messages";
 
+import type { Doc } from "../editor.ts";
 import { fileIn } from "./inFolder.ts";
 import type { Pieces } from "./index.ts";
 
@@ -17,6 +18,8 @@ const REFUSED: Record<string, string> = {
   EFBIG: "is too large to show: it has more than 5 MB.",
 };
 
+const readOnlyOf = (doc: Doc) => (doc.readOnly === undefined ? {} : { readOnly: doc.readOnly });
+
 export function codeCommands({ editor }: Pieces) {
   /** the files whose code a page was given, by their path below the opened folder: a write of one is told to the pages */
   const given = new Set<string>();
@@ -30,7 +33,7 @@ export function codeCommands({ editor }: Pieces) {
       const doc = await editor.files.open(fileIn(editor.folder, relative), WHOLE_BYTES);
       const text = doc.text();
       if (text.includes("\0")) throw new Error(`${relative} is not a text file.`);
-      return { text, version: doc.version, prefix: "", eol: doc.eol, dirty: doc.dirty };
+      return { text, version: doc.version, prefix: "", eol: doc.eol, dirty: doc.dirty, ...readOnlyOf(doc) };
     } catch (e) {
       const why = REFUSED[(e as NodeJS.ErrnoException).code ?? ""];
       throw why ? new Error(`${relative} ${why}`) : e;
@@ -53,6 +56,7 @@ export function codeCommands({ editor }: Pieces) {
       prefix: doc.line(range.start.line).slice(0, range.start.character),
       eol: doc.eol,
       dirty: doc.dirty,
+      ...readOnlyOf(doc),
     };
   }
 

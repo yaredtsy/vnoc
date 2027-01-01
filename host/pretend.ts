@@ -47,6 +47,8 @@ export interface PretendDocument {
   readOnly?: boolean;
   /** it is there and cannot be read: opening it fails */
   unreadable?: boolean;
+  /** as a document read from a disk: it says what was there when it was opened, and `replace` writes only while that is there */
+  onDisk?: boolean;
 }
 
 export class PretendLink implements CoreLink {
@@ -179,14 +181,16 @@ export function open(t: TestContext, saved = new Map<string, string>()) {
     const held = documents.get(file);
     if (!held) throw new Error(`there is no ${file}`);
     if (held.unreadable) throw Object.assign(new Error(`EACCES: ${file}`), { code: "EACCES" });
-    const eol = () => (held.content.includes("\r\n") ? "\r\n" : "\n");
-    const lines = () => held.content.split(eol());
+    const opened = { content: held.content, version: held.version };
+    const now = () => (held.onDisk ? opened : held);
+    const eol = () => (now().content.includes("\r\n") ? "\r\n" : "\n");
+    const lines = () => now().content.split(eol());
     const offset = ({ line, character }: Range["start"]) => lines().slice(0, line).reduce((sum, l) => sum + l.length + eol().length, 0) + character;
     return {
       uri: pathToFileURL(file).href,
       // live, as VS Code's documents are: what is read is what is there now
       get version() {
-        return held.version;
+        return now().version;
       },
       get dirty() {
         return held.dirty;
@@ -194,12 +198,13 @@ export function open(t: TestContext, saved = new Map<string, string>()) {
       get eol() {
         return eol();
       },
-      text: (at) => (at ? held.content.slice(offset(at.start), offset(at.end)) : held.content),
+      text: (at) => (at ? now().content.slice(offset(at.start), offset(at.end)) : now().content),
       line: (n) => lines()[Math.min(n, lines().length - 1)],
       replace: async (at, text) => {
+        if (held.onDisk && held.content !== opened.content) return false;
         held.content = held.content.slice(0, offset(at.start)) + text + held.content.slice(offset(at.end));
         held.version++;
-        held.dirty = true;
+        held.dirty = !held.onDisk;
         return true;
       },
       save: async () => {
@@ -296,7 +301,7 @@ export function open(t: TestContext, saved = new Map<string, string>()) {
   /** the data of every event of that name the pages were sent, in order */
   const sent = <E extends keyof Events>(name: E) => events.filter((e) => e.name === name).map((e) => e.data as Events[E]);
   const intent = (intent: Parameters<typeof vnoc.session.dispatch>[0]) => vnoc.note({ type: "intent", context: "main", intent });
-  return { vnoc, link, saved, events, sent, intent, said, answers, untrusted, stopped, opened, pagesOpen, pagesRunning, shown, sidebarDrew, setting, documents, saves, keys, confirmed, picks, choices, inputs, typed, moved, copied, folders, added, statuses };
+  return { vnoc, editor, link, saved, events, sent, intent, said, answers, untrusted, stopped, opened, pagesOpen, pagesRunning, shown, sidebarDrew, setting, documents, saves, keys, confirmed, picks, choices, inputs, typed, moved, copied, folders, added, statuses };
 }
 
 export async function until(what: string, check: () => boolean): Promise<void> {

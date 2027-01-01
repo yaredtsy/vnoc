@@ -182,3 +182,58 @@ test("Open in Editor and Show Diff on a file that is not there any more say so, 
   assert.deepEqual(w.shown, []);
 });
 
+test("a document read from a disk: the file changed while the core was looking, so the rows run again on what is there", async (t) => {
+  // elsewhere in the file: written where the function is by then
+  const moved = await ready(t, ADDED + TEXT, 8);
+  Object.assign(moved.held, { onDisk: true });
+  let looked = 0;
+  const locate = async (_key: string, document: { text: string }) => {
+    if (looked++ === 0) moved.edit("# above", "# above\n# more");
+    const line = document.text.split("\n").indexOf("def a():");
+    return at(line, line + 1);
+  };
+  assert.deepEqual(await moved.save(draft(), locate), { saved: true });
+  assert.equal(looked, 2);
+  assert.equal(moved.held.content, `# above\n# more\n\n${TEXT.replace("return 1", "return 10")}`);
+
+  // in the function: judged again, a conflict
+  const changed = await ready(t, ADDED + TEXT, 8);
+  Object.assign(changed.held, { onDisk: true });
+  assert.deepEqual(await changed.save(draft(), changed.found(at(2, 3), () => changed.held.content.includes("return 3") || changed.edit("return 1", "return 3"))), { conflict: true });
+  assert.equal(changed.held.content, ADDED + TEXT.replace("return 1", "return 3"));
+
+  // the version is the draft's and the file changes between the read and the write: `replace` says no, and the core is asked
+  const late = await ready(t);
+  Object.assign(late.held, { onDisk: true });
+  const { files } = late.editor;
+  const open = files.open;
+  let opened = 0;
+  files.open = async (file) => {
+    const doc = await open(file);
+    if (opened++ === 0) late.edit("def a():", "# new\ndef a():");
+    return doc;
+  };
+  assert.deepEqual(await late.save(draft(), late.found(at(1, 2))), { saved: true });
+  assert.equal(late.held.content, `# new\n${TEXT.replace("return 1", "return 10")}`);
+});
+
+test("a file that changes each time it is judged is a conflict after three more tries, and is not written", async (t) => {
+  const w = await ready(t, ADDED + TEXT, 8);
+  Object.assign(w.held, { onDisk: true });
+  let looked = 0;
+  assert.deepEqual(await w.save(draft(), w.found(at(2, 3), () => w.edit("return 2", `return 2${looked++}`))), { conflict: true });
+  assert.equal(looked, 4);
+  assert.ok(w.held.content.includes("return 1\n"));
+});
+
+test("a file that cannot be edited says why: to a card with its code, and to the pencil of a doc", async (t) => {
+  const w = await ready(t);
+  const why = "app.py is read-only, so it can be read here and not edited.";
+  const open = w.editor.files.open;
+  w.editor.files.open = async (file) => ({ ...(await open(file)), readOnly: why });
+  assert.equal((await w.vnoc.handlers.code({ path: "app.py", range: at(0, 1) })).readOnly, why);
+  assert.equal((await w.vnoc.handlers.code({ path: "app.py", range: null })).readOnly, why);
+  w.documents.set(DOC, { content: "# n\n", version: 1, dirty: false });
+  assert.deepEqual(await w.vnoc.handlers.editStart({ kind: "doc", path: DOC, page: "docs" }), { readOnly: why });
+});
+

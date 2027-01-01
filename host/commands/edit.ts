@@ -12,6 +12,9 @@ import type { Pieces } from "./index.ts";
 
 // What Edit, Save and Show Diff on a draft do (docs/17-edit-in-canvas.md §4 to §8). The rules of Save are `saveDraft.ts`.
 
+/** How often the rows of Save are run again on a file that changed while it was being saved. */
+const AGAIN = 3;
+
 /** Where the function of a draft is in a document's text now, or null: the core's `vnoc/locate`. A parameter of Save so that a test can pass its own. */
 export type Locate = (key: string, document: { uri: string; version: number; text: string }) => Promise<Range | null>;
 
@@ -29,6 +32,7 @@ export function editCommands({ editor, core, docs }: Pieces) {
       if (!saveFirst) return { dirty: true };
       if (!(await doc.save())) throw new Error(`${path.basename(file)} could not be saved.`);
     }
+    if (doc.readOnly !== undefined) return { readOnly: doc.readOnly };
     const text = doc.text();
     return { text, version: doc.version, prefix: "", eol: doc.eol, range: wholeRange(text) };
   }
@@ -51,21 +55,23 @@ export function editCommands({ editor, core, docs }: Pieces) {
    * read and the call to `replace`**: any await lets the document move on, and nothing after it would notice. A draft that was written already answers `saved`,
    * and writes nothing. The file is saved only if it was not dirty before: unsaved work of the user's own in a tab is never saved for them.
    *
-   * §7: a draft that takes the function's `ID:` away asks first (`ask`, a parameter so a test can answer), in the row that writes and in no other. The question is the one
+   * §7: a draft that takes the function's `ID:` away asks first (`ask`, a parameter so a test can answer), in the row that writes and in no other. The question is an
    * await before the write, so the document may have changed while it was open: after Save Anyway the rows run again from the top, reading the version again, and the
    * second pass does not ask again. Cancel answers `{ cancelled: true }` and writes nothing.
+   *
+   * A document that was read from a disk says what the file held then, and no more (an editor's own is always as it is now). So when the rows did not write, and the
+   * file holds something else by then, they run again on what it holds, at most {@link AGAIN} times; after that it is a conflict.
    */
   async function editSaveOf(p: EditSaveParams, locate?: Locate, ask: AskToDropId = askToDropId): Promise<EditSaveResult> {
-    const held = await draftDocument(p);
-    if (held === null) return { gone: true };
-    const { file, doc } = held;
     // §8: a doc is all of one file, so the core has nothing to look for (the whole document is where it is), and a doc has no ID line to take away
     const where: Locate = locate ?? (p.kind === "doc" ? docLocate : locateInCore);
     const written = reindent(p.text, p.base, p.prefix, p.eol);
     const takesId = p.kind !== "doc" && dropsId(p.base, written);
-    for (let asked = false; ; asked = true) {
-      // the file may have gone while the question was open, and an editor that still holds it would make it again
-      if (asked && (await editor.files.missing(file))) return { gone: true };
+    let asked = false;
+    for (let again = 0; ; ) {
+      const held = await draftDocument(p);
+      if (held === null) return { gone: true };
+      const { file, doc } = held;
       // from here to the first `await` (the core's answer, or the question) or to `replace`: synchronous
       let at = p.range;
       const step = firstStep({ draftVersion: p.version, version: doc.version, current: doc.text(p.range), base: p.base, written });
@@ -74,22 +80,29 @@ export function editCommands({ editor, core, docs }: Pieces) {
       else {
         const sent = doc.version;
         const found = await where(p.key, { uri: doc.uri, version: sent, text: doc.text() });
-        if (await editor.files.missing(file)) return { gone: true }; // it went while the core was looking
+        if (await editor.files.missing(file)) return { gone: true }; // it went while the core was looking, and an editor that still holds it would make it again
         if (found) at = found;
         row = afterLocate({ found: found !== null, sentVersion: sent, version: doc.version, current: found ? doc.text(found) : "", base: p.base, written });
       }
-      if (row === "gone") return { gone: true };
-      if (row === "conflict") return { conflict: true };
-      if (row === "already") return answerForAlready(doc.dirty) === "saved" ? { saved: true } : { written: true };
-      if (takesId && !asked) {
-        if (!(await ask(p.key))) return { cancelled: true };
-        continue; // the document may have moved while the question was open: choose the row again
+      if (row === "write") {
+        if (takesId && !asked) {
+          if (!(await ask(p.key))) return { cancelled: true };
+          asked = true;
+          continue; // the document may have moved while the question was open: choose the row again
+        }
+        const wasDirty = doc.dirty;
+        if (await doc.replace(at, written)) {
+          const outcome = outcomeAfterApply(true, !wasDirty && (await doc.save()));
+          return outcome === "saved" ? { saved: true } : { written: true };
+        }
       }
-      const wasDirty = doc.dirty;
-      const applied = await doc.replace(at, written);
-      const saved = applied && !wasDirty && (await doc.save());
-      const outcome = outcomeAfterApply(applied, saved);
-      return outcome === "conflict" ? { conflict: true } : outcome === "saved" ? { saved: true } : { written: true };
+      if (again < AGAIN && (await draftDocument(p))?.doc.version !== doc.version) {
+        again++;
+        continue;
+      }
+      if (row === "gone") return { gone: true };
+      if (row === "already") return answerForAlready(doc.dirty) === "saved" ? { saved: true } : { written: true };
+      return { conflict: true };
     }
   }
 

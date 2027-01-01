@@ -217,6 +217,11 @@ export async function openDocSource(doc: DocRef, saveFirst = false, refresh = fa
     }
     setRefused(doc.path, false);
     setElsewhere(doc.path, false);
+    if ("readOnly" in got) {
+      setNotice(doc.path, { kind: "readOnly", text: got.readOnly });
+      setBaseline(doc.path, null);
+      return "refused";
+    }
     setBaseline(doc.path, docBaselineOf(doc, got));
     if (!refresh) requestCodeFocus(doc.path);
     return "shown";

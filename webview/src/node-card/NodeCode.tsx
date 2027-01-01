@@ -13,7 +13,7 @@ import { CodeEditor } from "./CodeEditor.tsx";
 import { Elsewhere, SaveFirst, SaveNotice, StateLine, Waiting } from "./DraftLines.tsx";
 import { editStateOf } from "./editState.ts";
 
-type State = { text: string; prefix: string; dirty: boolean } | { error: string } | null;
+type State = { text: string; prefix: string; dirty: boolean; readOnly?: string } | { error: string } | null;
 
 /**
  * The node's own source, read by the host from VS Code's document (so unsaved edits show), shown in Monaco coloured by Shiki. **It takes typing whenever it is shown** (docs/17-edit-in-canvas.md
@@ -45,9 +45,9 @@ export function NodeCode({ node }: { node: Placed }) {
     request("code", { path: node.path, range: node.range! }).then(
       (got) => {
         if (!live) return;
-        setState({ text: got.text, prefix: got.prefix, dirty: got.dirty });
-        // the baseline a draft starts from: not of a file with unsaved changes (the card is read-only then)
-        setBaseline(node.id, got.dirty || node.key === null ? null : baselineOf({ id: node.id, key: node.key, path: node.path, range: node.range! }, got));
+        setState({ text: got.text, prefix: got.prefix, dirty: got.dirty, readOnly: got.readOnly });
+        // the baseline a draft starts from: not of a file that cannot be edited now (unsaved changes, or not to be written)
+        setBaseline(node.id, got.dirty || got.readOnly !== undefined || node.key === null ? null : baselineOf({ id: node.id, key: node.key, path: node.path, range: node.range! }, got));
         post({ type: "codeShown", key: node.id, dirty: dirtyNow.current, text: dedent(got.text, got.prefix) });
       },
       (e: Error) => live && setState({ error: e.message }),
@@ -69,7 +69,8 @@ export function NodeCode({ node }: { node: Placed }) {
   }, [dirty, node.id]);
   const file = node.path.slice(node.path.lastIndexOf("/") + 1);
   const fileDirty = dirty || (state !== null && "text" in state && state.dirty);
-  const facts: CodeFacts = { hasDraft, holder, state: draft?.state ?? null, dirty: fileDirty, settling, file, notice };
+  const readOnly = state && "text" in state ? state.readOnly : undefined;
+  const facts: CodeFacts = { hasDraft, holder, state: draft?.state ?? null, dirty: fileDirty, settling, readOnly, file, notice };
   const mark = codeMark(facts);
   useEffect(() => {
     post({ type: "editState", key: node.id, state: editState, elsewhere: holder !== null, mark: mark?.kind ?? null });
