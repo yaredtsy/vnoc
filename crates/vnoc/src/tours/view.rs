@@ -1200,12 +1200,12 @@ impl OnView {
 /// The rows of `list`, in the order the store gives them (newest first, what cannot be read last). The same id in both folders: the project's row,
 /// then the private one marked `(private copy)`.
 /// `checks` are the answers known (recorded and valid, or just made); a fresh one is said in the row only with `say_fresh` (`list --check`).
-/// `in_repository` says whether git has a pinned commit (`pin::has_commit`), asked only for a tour whose pin still holds.
+/// `in_repository` says whether git has a pinned commit (`pin::has_commit`; none when it was not asked), asked only for a tour whose pin still holds.
 pub fn list_rows<R: std::borrow::Borrow<Row>>(
     rows: &[R],
     checks: &BTreeMap<TourId, Recorded>,
     say_fresh: bool,
-    in_repository: &dyn Fn(&Commit) -> bool,
+    in_repository: &dyn Fn(&Commit) -> Option<bool>,
 ) -> Vec<ListRowView> {
     let rows: Vec<&Row> = rows.iter().map(std::borrow::Borrow::borrow).collect();
     rows.iter()
@@ -1220,7 +1220,7 @@ pub fn list_rows<R: std::borrow::Borrow<Row>>(
                     let recorded = checks.get(&row.id);
                     let held = match &tour.pin {
                         Some(pin) if tour.pinned() => in_repository(&pin.commit),
-                        _ => true,
+                        _ => Some(true),
                     };
                     ListRowView {
                         id: view.id.clone(),
@@ -1237,7 +1237,7 @@ pub fn list_rows<R: std::borrow::Borrow<Row>>(
                         steps: Some(view.steps),
                         pinned: Some(view.pinned),
                         pin: view.pin.clone(),
-                        pin_in_repository: view.pin.as_ref().map(|_| held),
+                        pin_in_repository: view.pin.as_ref().and(held),
                         skipped: (!view.problems.is_empty()).then_some(view.problems.len()),
                         check: recorded.map(|r| if r.fresh() { "fresh" } else { "changed" }),
                         on: None,
@@ -1773,7 +1773,7 @@ mod tests {
                 }),
             ),
         ];
-        let views = list_rows(&rows, &BTreeMap::new(), false, &|_| true);
+        let views = list_rows(&rows, &BTreeMap::new(), false, &|_| Some(true));
         assert!(views[1].private_copy);
         assert!(!views[0].private_copy);
         assert!(!views[2].readable);
@@ -2028,7 +2028,7 @@ mod tests {
             &[row("checkout-order-7k2q", place, Ok(tour))],
             &BTreeMap::new(),
             false,
-            &|_| true,
+            &|_| Some(true),
         )
         .remove(0)
     }
@@ -2140,7 +2140,7 @@ mod tests {
             )],
             &BTreeMap::new(),
             false,
-            &|_| true,
+            &|_| Some(true),
         );
         assert_eq!(broken[0].words, "cannot be read");
     }

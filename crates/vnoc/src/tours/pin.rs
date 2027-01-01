@@ -15,12 +15,15 @@
 //! literal names (`--literal-pathspecs` for the calls that run no hook; `:(literal)` for the commit, whose hooks must not inherit it): a file called
 //! `a*.py` is that file.
 //!
+//! **Git runs programs that a folder's settings name** (`core.fsmonitor`, a filter, a hook), so [`git`] starts it only for a folder that is trusted and
+//! has a `.git` at its root, and never lets it take the folder's own files for a repository (`safe.bareRepository`). `vnoc check --changed` asks here
+//! too.
+//!
 //! Nothing here checks anything out: the code of a pinned commit is read with `git show`, and kept in memory by commit and path.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt;
 use std::io;
-use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex, OnceLock};
 
@@ -38,9 +41,13 @@ use crate::userdata::layout;
 
 // ---------------------------------------------------------------------------------------------------------------------------------------- git
 
-/// Why git could not be run at all.
+/// Why git was not run.
 #[derive(Debug, Clone, PartialEq, Eq)]
-enum Unrun {
+pub(crate) enum Unrun {
+    /// the folder is not trusted
+    Untrusted,
+    /// there is no `.git` at the git root
+    NoRepository,
     /// `git` is not on the `PATH`
     NotFound,
     /// it could not be started for another reason
@@ -48,19 +55,19 @@ enum Unrun {
 }
 
 /// What git answered: its exit code (none when a signal ended it), standard output and the standard error as text.
-struct Said {
+pub(crate) struct Said {
     code: Option<i32>,
-    out: Vec<u8>,
+    pub(crate) out: Vec<u8>,
     err: String,
 }
 
 impl Said {
-    fn ok(&self) -> bool {
+    pub(crate) fn ok(&self) -> bool {
         self.code == Some(0)
     }
 
     /// The first line git said on standard error, for a sentence.
-    fn first_line(&self) -> String {
+    pub(crate) fn first_line(&self) -> String {
         self.err
             .lines()
             .map(str::trim)
@@ -76,8 +83,16 @@ thread_local! {
     pub(crate) static GIT_CALLS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
-/// `git -C <root> <args>`. `literal` reads every path as a name and not as a pattern; it is not used for the commit, whose hooks would inherit it.
-fn git(root: &Path, literal: bool, args: &[&str]) -> Result<Said, Unrun> {
+/// `git -C <git root> <args>`: the one place that starts git. `literal` reads every path as a name and not as a pattern; it is not used for the commit,
+/// whose hooks would inherit it.
+pub(crate) fn git(project: &Project, literal: bool, args: &[&str]) -> Result<Said, Unrun> {
+    if !project.trusted() {
+        return Err(Unrun::Untrusted);
+    }
+    let root = project.git_root();
+    if !root.join(".git").exists() {
+        return Err(Unrun::NoRepository);
+    }
     #[cfg(test)]
     GIT_CALLS.with(|n| n.set(n.get() + 1));
     let mut command = Command::new("git");
@@ -85,6 +100,8 @@ fn git(root: &Path, literal: bool, args: &[&str]) -> Result<Said, Unrun> {
         command.arg("--literal-pathspecs");
     }
     let output = command
+        // a `.git` that is no repository must not leave the folder's own files to be taken for one
+        .args(["-c", "safe.bareRepository=explicit"])
         .arg("-C")
         .arg(root)
         .args(args)
@@ -105,6 +122,8 @@ fn git(root: &Path, literal: bool, args: &[&str]) -> Result<Said, Unrun> {
 
 fn unrun_reason(unrun: Unrun) -> Reason {
     match unrun {
+        Unrun::Untrusted => Reason::Untrusted,
+        Unrun::NoRepository => Reason::NotARepository,
         Unrun::NotFound => Reason::GitNotFound,
         Unrun::Other(why) => Reason::GitFailed {
             why: format!("git could not be run ({why})"),
@@ -155,6 +174,8 @@ pub enum Reason {
     Unfinished,
     /// no stop of the tour is written: there is no code to pin
     NoStops,
+    /// the folder is not trusted, so git was not asked
+    Untrusted,
     NotARepository,
     GitNotFound,
     /// `rev-parse --verify -q HEAD` says there is none
@@ -219,6 +240,10 @@ impl Reason {
         match self {
             Reason::Unfinished => "the tour is still being written: finish it first".to_string(),
             Reason::NoStops => "no stop is written: there is no code to pin".to_string(),
+            Reason::Untrusted => {
+                "this folder is not trusted, and git can run programs the folder chooses"
+                    .to_string()
+            }
             Reason::NotARepository => "this is not a git repository".to_string(),
             Reason::GitNotFound => "git was not found: pinning needs it".to_string(),
             Reason::NoCommit => "this repository has no commit yet".to_string(),
@@ -318,8 +343,7 @@ pub fn head(project: &Project, tour: &Tour) -> Result<Commit, Vec<Reason>> {
     if !tour.stops.iter().any(|s| s.written) {
         return Err(vec![Reason::NoStops]);
     }
-    let root = project.git_root();
-    let said = git(root, false, &["rev-parse", "--verify", "-q", "HEAD"])
+    let said = git(project, false, &["rev-parse", "--verify", "-q", "HEAD"])
         .map_err(|u| vec![unrun_reason(u)])?;
     let hex = String::from_utf8_lossy(&said.out).trim().to_string();
     let head = match said.code {
@@ -339,7 +363,7 @@ pub fn head(project: &Project, tour: &Tour) -> Result<Commit, Vec<Reason>> {
             }]);
         }
     };
-    if let Some(what) = in_progress(root) {
+    if let Some(what) = in_progress(project) {
         return Err(vec![Reason::InProgress { what }]);
     }
     Ok(head)
@@ -347,9 +371,10 @@ pub fn head(project: &Project, tour: &Tour) -> Result<Commit, Vec<Reason>> {
 
 /// `a merge`, `a rebase`, `a cherry-pick` or `a revert`, when one is in the middle: `MERGE_HEAD`, `rebase-merge` or `rebase-apply`, `CHERRY_PICK_HEAD`,
 /// `REVERT_HEAD` exist in the git folder (`--git-path` finds it for a worktree too).
-fn in_progress(root: &Path) -> Option<&'static str> {
+fn in_progress(project: &Project) -> Option<&'static str> {
+    let root = project.git_root();
     let exists = |name: &str| {
-        let said = git(root, false, &["rev-parse", "--git-path", name]).ok()?;
+        let said = git(project, false, &["rev-parse", "--git-path", name]).ok()?;
         if !said.ok() {
             return None;
         }
@@ -373,10 +398,10 @@ fn in_progress(root: &Path) -> Option<&'static str> {
 
 /// `git status --porcelain -z --untracked-files=all -- <paths>`: what has something in it that is not committed, by path. A rename's old name (the entry
 /// after it) is skipped: it is not a file of the tour.
-fn status_of(root: &Path, paths: &[RepoPath]) -> Result<BTreeMap<String, String>, Reason> {
+fn status_of(project: &Project, paths: &[RepoPath]) -> Result<BTreeMap<String, String>, Reason> {
     let mut args = vec!["status", "--porcelain", "-z", "--untracked-files=all", "--"];
     args.extend(names(paths));
-    let said = git(root, true, &args).map_err(unrun_reason)?;
+    let said = git(project, true, &args).map_err(unrun_reason)?;
     if !said.ok() {
         return Err(Reason::GitFailed {
             why: format!("git status failed ({})", said.first_line()),
@@ -398,10 +423,10 @@ fn status_of(root: &Path, paths: &[RepoPath]) -> Result<BTreeMap<String, String>
 }
 
 /// `git ls-tree --name-only -z HEAD -- <paths>`: the paths HEAD holds as files.
-fn held_by_head(root: &Path, paths: &[RepoPath]) -> Result<BTreeSet<String>, Reason> {
+fn held_by_head(project: &Project, paths: &[RepoPath]) -> Result<BTreeSet<String>, Reason> {
     let mut args = vec!["ls-tree", "--name-only", "-z", "HEAD", "--"];
     args.extend(names(paths));
-    let said = git(root, true, &args).map_err(unrun_reason)?;
+    let said = git(project, true, &args).map_err(unrun_reason)?;
     if !said.ok() {
         return Err(Reason::GitFailed {
             why: format!("git ls-tree failed ({})", said.first_line()),
@@ -415,7 +440,7 @@ fn held_by_head(root: &Path, paths: &[RepoPath]) -> Result<BTreeSet<String>, Rea
 }
 
 /// The submodule a path is in, if one of the folders above it is a commit entry of HEAD (mode `160000`).
-fn submodule_of(root: &Path, path: &RepoPath) -> Option<String> {
+fn submodule_of(project: &Project, path: &RepoPath) -> Option<String> {
     let mut above = Vec::new();
     let mut at = 0;
     while let Some(slash) = path.as_str()[at..].find('/') {
@@ -428,7 +453,7 @@ fn submodule_of(root: &Path, path: &RepoPath) -> Option<String> {
     }
     let mut args = vec!["ls-tree", "-z", "HEAD", "--"];
     args.extend(above);
-    let said = git(root, true, &args).ok()?;
+    let said = git(project, true, &args).ok()?;
     if !said.ok() {
         return None;
     }
@@ -441,8 +466,8 @@ fn submodule_of(root: &Path, path: &RepoPath) -> Option<String> {
 
 /// Whether git ignores a path: `git check-ignore -q`, exit 0. Only to word a reason. (`check-ignore` refuses `--literal-pathspecs`: "pathspec magic not
 /// supported by this command"; a file called `a*.py` is only worded wrongly, never pinned wrongly.)
-fn ignored(root: &Path, path: &RepoPath) -> bool {
-    git(root, false, &["check-ignore", "-q", "--", path.as_str()]).is_ok_and(|said| said.ok())
+fn ignored(project: &Project, path: &RepoPath) -> bool {
+    git(project, false, &["check-ignore", "-q", "--", path.as_str()]).is_ok_and(|said| said.ok())
 }
 
 /// The questions 1 and 2 of 01 §8, for a tour whose [`head`] held. `recorded` and `placed` are of one check made just now (`check::check_placed`).
@@ -470,12 +495,11 @@ pub fn can_pin(
     if files.is_empty() {
         return Pinnable::Yes { head };
     }
-    let root = project.git_root();
-    let status = match status_of(root, &files) {
+    let status = match status_of(project, &files) {
         Ok(status) => status,
         Err(reason) => return Pinnable::No(vec![reason]),
     };
-    let held = match held_by_head(root, &files) {
+    let held = match held_by_head(project, &files) {
         Ok(held) => held,
         Err(reason) => return Pinnable::No(vec![reason]),
     };
@@ -494,14 +518,14 @@ pub fn can_pin(
         if held.contains(path.as_str()) || status.contains_key(path.as_str()) {
             continue;
         }
-        reasons.push(match submodule_of(root, path) {
+        reasons.push(match submodule_of(project, path) {
             Some(module) => Reason::Submodule {
                 path: path.clone(),
                 module,
             },
             None => Reason::NotHeld {
                 path: path.clone(),
-                ignored: ignored(root, path),
+                ignored: ignored(project, path),
             },
         });
     }
@@ -563,7 +587,7 @@ pub fn uncommitted_files_of(project: &Project, tours: &[&Tour]) -> Vec<Vec<Chang
     if union.is_empty() {
         return wanted.iter().map(|_| Vec::new()).collect();
     }
-    let Ok(status) = status_of(project.git_root(), &union) else {
+    let Ok(status) = status_of(project, &union) else {
         return wanted.iter().map(|_| Vec::new()).collect();
     };
     wanted
@@ -606,7 +630,7 @@ pub fn node_files(project: &Project, tour: &Tour) -> Vec<Changed> {
     if paths.is_empty() {
         return Vec::new();
     }
-    let Ok(status) = status_of(root, &paths) else {
+    let Ok(status) = status_of(project, &paths) else {
         return Vec::new();
     };
     paths
@@ -651,7 +675,7 @@ pub fn settle_index(project: &Project, files: &[RepoPath]) {
     }
     let mut args = vec!["reset", "-q", "--"];
     args.extend(names(files));
-    let _ = git(project.git_root(), true, &args);
+    let _ = git(project, true, &args);
 }
 
 // ----------------------------------------------------------------------------------------------------------------------------- commit_files
@@ -683,9 +707,10 @@ pub fn commit_files(
     files: &[Changed],
     message: &str,
 ) -> Result<Committed, CommitError> {
-    let root = project.git_root();
     let run = |literal: bool, args: &[&str]| {
-        git(root, literal, args).map_err(|u| match u {
+        git(project, literal, args).map_err(|u| match u {
+            Unrun::Untrusted => CommitError::Git(Reason::Untrusted.words()),
+            Unrun::NoRepository => CommitError::Git(Reason::NotARepository.words()),
             Unrun::NotFound => CommitError::Git("git was not found".to_string()),
             Unrun::Other(why) => CommitError::Git(format!("git could not be run ({why})")),
         })
@@ -719,7 +744,7 @@ pub fn commit_files(
             // taken in by `add` a moment ago, and not committed: put back as they were
             let mut undo = vec!["reset", "-q", "--"];
             undo.extend(&untracked);
-            let _ = git(root, true, &undo);
+            let _ = git(project, true, &undo);
         }
         let mut printed = String::from_utf8_lossy(&said.out).trim().to_string();
         if !said.err.trim().is_empty() {
@@ -774,12 +799,7 @@ pub fn as_written(
         None => {
             // no `--`: after it the argument is a path and git prints nothing and succeeds (TR0). `--no-textconv`: the bytes the commit has
             let object = format!("{}:{}", commit.as_str(), path.as_str());
-            let said = git(
-                project.git_root(),
-                false,
-                &["show", "--no-textconv", &object],
-            )
-            .ok()?;
+            let said = git(project, false, &["show", "--no-textconv", &object]).ok()?;
             if !said.ok() {
                 return None;
             }
@@ -805,17 +825,22 @@ pub fn as_written(
 
 // ------------------------------------------------------------------------------------------------------------------------------ reachable
 
-/// Whether the commit is in this repository at all: `git cat-file -e <commit>^{commit}`.
-pub fn has_commit(project: &Project, commit: &Commit) -> bool {
+/// Whether the commit is in this repository at all: `git cat-file -e <commit>^{commit}`. `None` when the folder is not trusted and git was not asked:
+/// not known, which is not the same as not here.
+pub fn has_commit(project: &Project, commit: &Commit) -> Option<bool> {
     let object = format!("{}^{{commit}}", commit.as_str());
-    git(project.git_root(), false, &["cat-file", "-e", &object]).is_ok_and(|said| said.ok())
+    match git(project, false, &["cat-file", "-e", &object]) {
+        Ok(said) => Some(said.ok()),
+        Err(Unrun::Untrusted) => None,
+        Err(_) => Some(false),
+    }
 }
 
 /// Whether HEAD is the commit or has it behind it: `git merge-base --is-ancestor <commit> HEAD`. False for a commit this repository does not have
 /// (a shallow clone, a rewritten history), and for no git. A pin that is not reachable can be made again (01 §8).
 pub fn reachable(project: &Project, commit: &Commit) -> bool {
     git(
-        project.git_root(),
+        project,
         false,
         &["merge-base", "--is-ancestor", commit.as_str(), "HEAD"],
     )

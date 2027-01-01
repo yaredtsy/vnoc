@@ -2,7 +2,6 @@
 //! failure: it exits `1` when a finding fails, after it printed them.
 
 use std::collections::HashSet;
-use std::process::Command;
 
 use serde::Serialize;
 use vnoc_domain::{NodeId, RepoPath};
@@ -14,6 +13,7 @@ use super::{Failure, Format, Global, style};
 use crate::check::{Finding, FindingKind, check};
 use crate::project::Project;
 use crate::quote;
+use crate::tours::pin::{self, Unrun};
 
 pub async fn missing(global: &Global) -> Result<(), Failure> {
     let opened = open_from(global).await?;
@@ -163,24 +163,20 @@ pub async fn run(global: &Global, args: &super::args::CheckArgs) -> Result<(), F
 /// The files `git status` says differ from HEAD, as repo paths (git's paths are relative to the git root, as the index's are): staged, unstaged,
 /// untracked, and **both** names of a rename (a Missing node is anchored at the old one). Why it could not be asked, as a sentence, when it cannot.
 fn changed_files(project: &Project) -> Result<Vec<RepoPath>, String> {
-    let root = project.git_root();
-    if !root.join(".git").exists() {
-        return Err(format!("{} is not a git repository", root.display()));
+    let args = ["status", "--porcelain", "-z", "--untracked-files=all"];
+    let said = pin::git(project, false, &args).map_err(|unrun| match unrun {
+        // a command counts the folder as trusted, so this is not reached
+        Unrun::Untrusted => pin::Reason::Untrusted.words(),
+        Unrun::NoRepository => {
+            format!("{} is not a git repository", project.git_root().display())
+        }
+        Unrun::NotFound => "git could not be run (it was not found)".to_string(),
+        Unrun::Other(why) => format!("git could not be run ({why})"),
+    })?;
+    if !said.ok() {
+        return Err(format!("git status failed ({})", said.first_line()));
     }
-    let output = Command::new("git")
-        .arg("-C")
-        .arg(root)
-        .args(["status", "--porcelain", "-z", "--untracked-files=all"])
-        .output()
-        .map_err(|e| format!("git could not be run ({e})"))?;
-    if !output.status.success() {
-        let said = String::from_utf8_lossy(&output.stderr);
-        return Err(format!(
-            "git status failed ({})",
-            said.lines().next().unwrap_or("no message").trim()
-        ));
-    }
-    Ok(parse_status(&String::from_utf8_lossy(&output.stdout)))
+    Ok(parse_status(&String::from_utf8_lossy(&said.out)))
 }
 
 /// `git status --porcelain -z`: entries `XY path`, and for a rename or a copy the old path as the next entry.

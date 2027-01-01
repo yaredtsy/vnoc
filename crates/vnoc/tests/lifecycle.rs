@@ -68,6 +68,20 @@ impl Core {
         root: &std::path::Path,
         env: &[(&str, &str)],
     ) -> Core {
+        Core::start_in(driver, root, env, true)
+    }
+
+    /// The core on a folder that is not trusted: an editor in Restricted Mode, the server before *Trust This Folder*.
+    fn start_untrusted(root: &std::path::Path) -> Core {
+        Core::start_in(Some(driver_path()), root, &[], false)
+    }
+
+    fn start_in(
+        driver: Option<PathBuf>,
+        root: &std::path::Path,
+        env: &[(&str, &str)],
+        trusted: bool,
+    ) -> Core {
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_vnoc"));
         cmd.stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -88,10 +102,10 @@ impl Core {
             editor_applies_edits: true,
             edit_requests: vec![],
         };
-        let options = driver.map_or(
-            json!({ "root": root }),
-            |d| json!({ "driverPath": d, "root": root }),
-        );
+        let mut options = json!({ "root": root, "trusted": trusted });
+        if let Some(driver) = driver {
+            options["driverPath"] = json!(driver);
+        }
         let init = core.request("initialize", json!({ "processId": null, "rootUri": null, "capabilities": {}, "initializationOptions": options })).expect("initialize answers");
         assert_eq!(init["serverInfo"]["name"], "vnoc");
         core.notify("initialized", json!({}));
@@ -5695,4 +5709,236 @@ fn a_read_of_the_tour_answered_after_a_move_has_the_place_of_the_move() {
         answers[&read]["place"]
     );
     core.finish();
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------- git, and trust
+//
+// A folder's git settings can name programs (`core.fsmonitor`, a filter), and `git status` runs them.
+
+/// A project whose git settings name a script that only notes that it ran, with a finished tour that is pinned and one that is not. The settings are
+/// there twice: in `.git/`, and in git's files at the top of the folder, which git takes for a repository when there is no `.git` it can use.
+struct Named {
+    root: PathBuf,
+    /// written by the script, and by nothing else
+    ran: PathBuf,
+    pinned: String,
+    unpinned: String,
+}
+
+fn git_config(file: &Path, key: &str, value: &str) {
+    let out = Command::new("git")
+        .args(["config", "-f"])
+        .arg(file)
+        .args([key, value])
+        .output()
+        .expect("git is installed");
+    assert!(out.status.success(), "git config {key}");
+}
+
+fn names_a_program(label: &str) -> Named {
+    let root = tour_git_project(label);
+    let pinned = finished_tour(&root, "pinned", &[PARSE]);
+    let unpinned = finished_tour(&root, "not pinned", &[PLACE]);
+    let file = tour_file(&root, &unpinned);
+    let without: String = std::fs::read_to_string(&file)
+        .unwrap()
+        .lines()
+        .filter(|l| !l.contains("\"type\":\"pin\""))
+        .map(|l| format!("{l}\n"))
+        .collect();
+    std::fs::write(&file, without).unwrap();
+    leave_uncommitted(&root);
+
+    // git's files at the top, with the same commit as in `.git/`
+    for name in ["HEAD", "config", "index"] {
+        std::fs::copy(root.join(".git").join(name), root.join(name)).unwrap();
+    }
+    for name in ["objects", "refs"] {
+        copy_tree(&root.join(".git").join(name), &root.join(name));
+    }
+
+    // only now, so that nothing above has run it
+    let slashes = |path: &Path| path.display().to_string().replace('\\', "/");
+    let ran = root.join("note/ran");
+    let script = root.join("note/note.sh");
+    std::fs::create_dir_all(root.join("note")).unwrap();
+    std::fs::write(&script, format!("echo ran >> '{}'\n", slashes(&ran))).unwrap();
+    let named = format!("sh '{}'", slashes(&script));
+    for config in [root.join(".git/config"), root.join("config")] {
+        git_config(&config, "core.fsmonitor", &named);
+        git_config(&config, "filter.note.clean", &format!("{named} && cat"));
+    }
+    git_config(&root.join("config"), "core.bare", "false");
+    git_config(&root.join("config"), "core.worktree", ".");
+    std::fs::write(root.join(".gitattributes"), "*.py filter=note\n").unwrap();
+    Named {
+        root,
+        ran,
+        pinned,
+        unpinned,
+    }
+}
+
+/// Every request there is about tours, for both tours, as a page or a person can make them; those that write come last. After each, the script has
+/// not run.
+fn ask_everything_about_tours(core: &mut Core, named: &Named) {
+    let mut asked: Vec<(&str, Value)> = vec![
+        ("vnoc/tours", json!({})),
+        (
+            "vnoc/tours",
+            json!({ "check": [named.pinned, named.unpinned] }),
+        ),
+        ("vnoc/tours", json!({ "check_all": true })),
+        ("vnoc/tours", json!({ "on": PARSE })),
+        ("vnoc/tourCounts", json!({})),
+        ("vnoc/tourSettings", json!({})),
+    ];
+    for id in [&named.pinned, &named.unpinned] {
+        asked.extend([
+            ("vnoc/tour", json!({ "id": id })),
+            ("vnoc/tourOpen", json!({ "id": id, "open": true })),
+            ("vnoc/tourGo", json!({ "id": id, "move": "s1" })),
+            ("vnoc/tourCode", json!({ "id": id, "stop": "s1" })),
+            ("vnoc/tourCalls", json!({ "id": id })),
+            ("vnoc/tourPin", json!({ "id": id, "dry": true })),
+            ("vnoc/tourPin", json!({ "id": id })),
+            (
+                "vnoc/tourPin",
+                json!({ "id": id, "commit": { "message": "m" } }),
+            ),
+            ("vnoc/tourHalt", json!({ "id": id })),
+            ("vnoc/tourEdit", json!({ "id": id, "title": "again" })),
+            ("vnoc/tourShare", json!({ "id": id, "share": true })),
+            ("vnoc/tourShare", json!({ "id": id, "share": false })),
+        ]);
+    }
+    asked.push((
+        "vnoc/tourSettings",
+        json!({ "ids": "ask", "commit": "always" }),
+    ));
+    asked.extend([
+        ("vnoc/tourIds", json!({ "id": named.unpinned })),
+        ("vnoc/tours", json!({})),
+    ]);
+    for (method, params) in asked {
+        let _ = core.request(method, params.clone());
+        assert!(
+            !named.ran.exists(),
+            "a program the folder names ran: {method} {params}"
+        );
+    }
+    // an import finishes the tour, which tries the pin (`[tours] commit` is `always` here)
+    if let Ok(exported) = core.request("vnoc/tourExport", json!({ "id": named.pinned })) {
+        let _ = core.request(
+            "vnoc/tourImport",
+            json!({ "text": exported["text"], "replace": named.pinned }),
+        );
+        assert!(
+            !named.ran.exists(),
+            "a program the folder names ran: vnoc/tourImport"
+        );
+    }
+    if let Ok(deleted) = core.request("vnoc/tourDelete", json!({ "id": named.pinned })) {
+        let _ = core.request("vnoc/tourRestore", json!({ "token": deleted["token"] }));
+    }
+    assert!(!named.ran.exists(), "a program the folder names ran");
+}
+
+fn ready(core: &mut Core) {
+    core.request("vnoc/structure", Value::Null).unwrap();
+    core.wait_for("vnoc/indexChanged");
+}
+
+#[test]
+fn a_folder_that_is_not_trusted_starts_no_git_whatever_is_asked_about_tours() {
+    let named = names_a_program("untrusted-git");
+    // the same folder, trusted, runs it: so what is below can fail
+    let (mut core, _) = ready_core(&named.root);
+    core.request("vnoc/tours", json!({})).unwrap();
+    core.finish();
+    assert!(named.ran.exists(), "trusted: git status ran the script");
+    std::fs::remove_file(&named.ran).unwrap();
+
+    let mut core = Core::start_untrusted(&named.root);
+    ready(&mut core);
+    ask_everything_about_tours(&mut core, &named);
+    core.finish();
+}
+
+#[test]
+fn a_tour_in_a_folder_that_is_not_trusted_says_that_git_was_not_asked() {
+    let root = tour_git_project("untrusted-words");
+    let pinned = finished_tour(&root, "pinned", &[PARSE]);
+    leave_uncommitted(&root);
+    let unpinned = finished_tour(&root, "not pinned", &[PLACE]);
+    let mut core = Core::start_untrusted(&root);
+    ready(&mut core);
+
+    let rows = core.request("vnoc/tours", json!({})).unwrap()["tours"].clone();
+    for row in rows.as_array().unwrap() {
+        // "not known": the key is left out, and nothing is offered
+        assert_eq!(row.get("pin_in_repository"), None, "{row}");
+        assert_eq!(row["offers"], Value::Null, "{row}");
+        assert!(!row["words"].to_string().contains("repository"), "{row}");
+    }
+    let shown = core.tour(&pinned);
+    assert_eq!(shown["pinned"], json!(true), "{shown}");
+    assert_eq!(shown.get("pin_in_repository"), None, "{shown}");
+    assert_eq!(shown["offers"], Value::Null, "{shown}");
+    let code = core.request("vnoc/tourCode", json!({ "id": pinned, "stop": "s1" }));
+    assert_eq!(code.unwrap(), Value::Null);
+
+    let said = json!([{
+        "code": "untrusted",
+        "words": "this folder is not trusted, and git can run programs the folder chooses",
+    }]);
+    for params in [
+        json!({ "id": unpinned, "dry": true }),
+        json!({ "id": unpinned }),
+        json!({ "id": unpinned, "commit": { "message": "m" } }),
+        json!({ "id": pinned }),
+    ] {
+        let answer = core.request("vnoc/tourPin", params.clone()).unwrap();
+        assert_eq!(answer["state"], "not_pinned", "{params}: {answer}");
+        assert_eq!(answer["reasons"], said, "{params}: {answer}");
+    }
+    core.finish();
+}
+
+#[test]
+fn a_trusted_folder_with_no_git_folder_takes_nothing_at_its_top_for_one() {
+    for (label, empty_folder) in [("no-git", false), ("empty-git", true)] {
+        let named = names_a_program(label);
+        std::fs::remove_dir_all(named.root.join(".git")).unwrap();
+        if empty_folder {
+            std::fs::create_dir(named.root.join(".git")).unwrap();
+        }
+        let (mut core, _) = ready_core(&named.root);
+        ask_everything_about_tours(&mut core, &named);
+        core.finish();
+    }
+}
+
+#[test]
+fn a_command_takes_nothing_at_the_top_of_a_folder_for_a_repository() {
+    for (label, empty_folder) in [("cli-no-git", false), ("cli-empty-git", true)] {
+        let named = names_a_program(label);
+        std::fs::remove_dir_all(named.root.join(".git")).unwrap();
+        if empty_folder {
+            std::fs::create_dir(named.root.join(".git")).unwrap();
+        }
+        for args in [
+            vec!["check", "--changed"],
+            vec!["tour", "list"],
+            vec!["tour", "show", &named.pinned],
+            vec!["tour", "pin", &named.unpinned],
+            vec!["tour", "pin", &named.unpinned, "--commit"],
+        ] {
+            vnoc_tour(&named.root, &args, "");
+            assert!(
+                !named.ran.exists(),
+                "a program the folder names ran: {label}: vnoc {args:?}"
+            );
+        }
+    }
 }

@@ -292,7 +292,7 @@ export interface PinChanged {
 /** Why a tour is not pinned (`code` says which; the rest of the keys depend on it). */
 /** Why a tour is not pinned. Each reason says itself, in the core's words (`words`, one sentence, no full stop): a page makes no sentence from a `code`. */
 export type PinReason = { words: string } & (
-  | { code: "unfinished" | "no_stops" | "not_a_repository" | "git_not_found" | "no_commit" }
+  | { code: "unfinished" | "no_stops" | "untrusted" | "not_a_repository" | "git_not_found" | "no_commit" }
   | { code: "in_progress"; what: string }
   | { code: "hook_changed"; path: string; tour: TourId }
   | { code: "stale"; changed: StopId[]; gone: StopId[] }

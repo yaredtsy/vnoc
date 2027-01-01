@@ -290,6 +290,8 @@ The hash is the whole rule, in one function (`tours/hash.rs`).
 **Pinned** means one thing: *there is a commit in which every stop of this tour is exactly the code the tour was written about.* That
 commit is in the tour's `pin` record. A tour that is not pinned has no commit in it at all.
 
+**Git only in a trusted folder.** A folder's git settings can name programs, and `git status` runs them. So in a folder that is not trusted V-NOC starts no git: no offer to commit, no code of a pinned commit, `pin` says `this folder is not trusted, and git can run programs the folder chooses`, and whether this repository has a pinned commit is not known. A trusted folder, as every command's is, needs a `.git` at its git root, and git's files at the top of a folder are not taken for a repository (`safe.bareRepository`).
+
 **How a tour gets pinned.** `finish` tries; `vnoc tour pin` tries again later ([`02`](02-commands.md) §8). Three questions, in order:
 
 ```

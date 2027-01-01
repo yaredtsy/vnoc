@@ -2,7 +2,7 @@
   "name": "vnoc",
   "displayName": "V-NOC",
   "description": "Browse code as a tree and a canvas, and attach docs that stay with the code when it is renamed or moved. Python, TypeScript, JavaScript, Rust and Bend.",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "publisher": "vnoc",
   "license": "Apache-2.0",
   "icon": "media/icon.png",
@@ -62,7 +62,7 @@
   "capabilities": {
     "untrustedWorkspaces": {
       "supported": "limited",
-      "description": "In Restricted Mode V-NOC ignores the executable paths set in workspace settings, and reads no call tree of a language for which that runs programs the folder can choose.",
+      "description": "In Restricted Mode V-NOC ignores the executable paths set in workspace settings, reads no call tree of a language for which that runs programs the folder can choose, and runs no git: a tour cannot be pinned there or show the code of its commit.",
       "restrictedConfigurations": [
         "vnoc.server.path",
         "vnoc.driver.path",

@@ -132,6 +132,7 @@ break what that promises.
   for again after each edit, and that must not bring the message back. The tree, the docs, search and IDs work: they only read text.
 - The core reads a missing `trusted` as not trusted.
 - The CLI counts as trusted: a person started it in that folder. `vnoc guide` says that call trees on Rust run `cargo`.
+- The same trust covers git, whose settings in a folder can name programs too: in a folder that is not trusted the core starts none (docs/26-tours/01 §8).
 
 ### 4.3 Loading is slow and big
 

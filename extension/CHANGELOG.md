@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.7.1
+
+A security fix. Everyone should update.
+
+### Security
+
+- **V-NOC starts git only in a folder you trust.** The `vnoc` command counts the folder as trusted.
+- **In Restricted Mode** a tour has no offer to commit or pin, and does not show the code of its commit.
+
 ## 0.7.0
 
 Rust, as a fourth language.

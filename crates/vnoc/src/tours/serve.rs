@@ -467,7 +467,7 @@ pub fn show_view(
     let mut shown = view::tour_view(tour, folder);
     shown.quiet = view::is_quiet(tour.state, file_age(path));
     if let Some(pin) = tour.pin.as_ref().filter(|_| tour.pinned()) {
-        shown.pin_in_repository = Some(pin::has_commit(project, &pin.commit));
+        shown.pin_in_repository = pin::has_commit(project, &pin.commit);
     }
     shown.place = view::place_view(tour, place.cloned().unwrap_or_default());
     shown.offers = Offering::of(project).offers(project, tour);
@@ -510,6 +510,10 @@ impl Offering {
     /// [`Offering::offers`] for the rows of a list: **one** `git status` for all the rows (the union of their paths), and one question "does HEAD have this
     /// commit behind it" for each distinct pinned commit. One answer per tour, in the order given; the same answers as asking one tour at a time.
     pub fn offers_of(&self, project: &Project, tours: &[&Tour]) -> Vec<Option<view::OffersView>> {
+        // nothing is offered in a folder that is not trusted: git cannot be asked what there is to commit
+        if !project.trusted() {
+            return tours.iter().map(|_| None).collect();
+        }
         let asks = self.commit == settings::Choice::Ask;
         let mut reachable: BTreeMap<String, bool> = BTreeMap::new();
         // the tours whose commit files are looked at: finished, and not pinned at a commit HEAD has behind it

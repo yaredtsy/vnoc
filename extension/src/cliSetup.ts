@@ -5,7 +5,7 @@ import * as path from "path";
 import * as vscode from "vscode";
 
 import { allowFlag, allowQuestion, type AgentRow, type Changes, decideOffer, detectedNames, errorLine, left, lineOf, type OfferDecision, parseChanges, parseList, parseStatus, rulesFile, setUpArgument, touching } from "./agentsJson.ts";
-import { addToPath, cliInstalled, type Facts, linkPath, type Place, planInstall, planMove, planUninstall, parseWrapper, removeFromPath, type Step, wrapperText } from "./cliInstall.ts";
+import { addToPath, cliInstalled, type Facts, linkPath, type Place, planInstall, planMove, planUninstall, parseWrapper, removeFromPath, type Step, windowsProgram, wrapperText } from "./cliInstall.ts";
 import type { Core } from "./core";
 
 // The command line's two commands and the offer (docs/21-agent-cli/07-install.md §3): *Install `vnoc` Command in PATH*, *Uninstall `vnoc` Command from PATH*, *Set Up Coding Agents*.
@@ -334,7 +334,7 @@ const run = (file: string, args: string[]) =>
 async function readUserPath(): Promise<string | undefined> {
   if (process.platform !== "win32") return undefined;
   try {
-    const out = await run("reg.exe", ["query", "HKCU\\Environment", "/v", "Path"]);
+    const out = await run(windowsProgram("reg", process.env.SystemRoot), ["query", "HKCU\\Environment", "/v", "Path"]);
     return out.match(/^\s*Path\s+REG_(?:EXPAND_)?SZ\s+(.*)$/im)?.[1].trimEnd();
   } catch {
     return undefined; // no `Path` value yet: `reg query` says so with an error
@@ -342,10 +342,10 @@ async function readUserPath(): Promise<string | undefined> {
 }
 
 async function writeUserPath(value: string): Promise<void> {
-  await run("reg.exe", ["add", "HKCU\\Environment", "/v", "Path", "/t", "REG_EXPAND_SZ", "/d", value, "/f"]);
+  await run(windowsProgram("reg", process.env.SystemRoot), ["add", "HKCU\\Environment", "/v", "Path", "/t", "REG_EXPAND_SZ", "/d", value, "/f"]);
   const broadcast =
     "Add-Type -Namespace Vnoc -Name Env -MemberDefinition '[DllImport(\"user32.dll\", SetLastError=true, CharSet=CharSet.Auto)] public static extern IntPtr SendMessageTimeout(IntPtr h, uint m, UIntPtr w, string l, uint f, uint t, out UIntPtr r);';" +
     "$r=[UIntPtr]::Zero; [void][Vnoc.Env]::SendMessageTimeout([IntPtr]0xffff, 0x1A, [UIntPtr]::Zero, 'Environment', 2, 5000, [ref]$r)";
-  await run("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", broadcast]);
+  await run(windowsProgram("powershell", process.env.SystemRoot), ["-NoProfile", "-NonInteractive", "-Command", broadcast]);
 }
 

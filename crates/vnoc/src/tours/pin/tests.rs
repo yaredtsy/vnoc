@@ -6,6 +6,7 @@ use std::process::Command;
 use vnoc_domain::RepoPath;
 
 use super::*;
+use crate::project::Trust;
 use crate::tours::check::{Placed, Recorded};
 use crate::tours::fold::fold;
 use crate::tours::record::{Lines, StepId, WhereAt};
@@ -59,8 +60,9 @@ fn commit_all(root: &Path, files: &[(&str, &str)]) {
     git(root, &["commit", "-qm", "base"]);
 }
 
+/// The folder as a person who trusts it has it.
 fn project(root: &Path) -> Project {
-    Project::open(root).unwrap()
+    Project::open(root).unwrap().with_trust(Trust::given())
 }
 
 fn path(text: &str) -> RepoPath {
@@ -670,6 +672,25 @@ fn as_written_is_none_for_a_commit_this_repository_lacks_a_path_it_lacks_and_wha
     }
 }
 
+// ------------------------------------------------------------------------------------------------------------------------ trust
+
+#[test]
+fn a_folder_that_is_not_trusted_has_git_asked_nothing_and_a_pin_says_why() {
+    let root = repo("untrusted");
+    commit_all(&root, &[("a.py", "one\n")]);
+    let commit = head_of(&root);
+    let tour = finished(&["a.py"]);
+    let p = Project::open(&root).unwrap();
+    let calls = calls_of(|| {
+        assert_eq!(head(&p, &tour), Err(vec![Reason::Untrusted]));
+        assert!(uncommitted_files(&p, &tour).is_empty());
+        assert_eq!(has_commit(&p, &commit), None, "not known, never \"no\"");
+        assert!(!reachable(&p, &commit));
+        assert_eq!(as_written(&p, commit.as_str(), "a.py", 1, 1), None);
+    });
+    assert_eq!(calls, 0);
+}
+
 // ------------------------------------------------------------------------------------------------------------------------ reachable
 
 #[test]
@@ -678,7 +699,7 @@ fn a_commit_is_reachable_when_head_has_it_behind_it() {
     commit_all(&root, &[("a.py", "one\n")]);
     let first = head_of(&root);
     let p = project(&root);
-    assert!(has_commit(&p, &first));
+    assert_eq!(has_commit(&p, &first), Some(true));
     assert!(reachable(&p, &first), "HEAD itself");
     git(&root, &["checkout", "-q", "-b", "side"]);
     commit_all(&root, &[("a.py", "two\n")]);
@@ -686,11 +707,11 @@ fn a_commit_is_reachable_when_head_has_it_behind_it() {
     assert!(reachable(&p, &first), "behind HEAD");
     git(&root, &["checkout", "-q", "-"]);
     // on the other branch the side commit is in the repository and not behind HEAD: a pin to it can be made again
-    assert!(has_commit(&p, &side));
+    assert_eq!(has_commit(&p, &side), Some(true));
     assert!(!reachable(&p, &side));
     // a commit the repository has never had
     let lacking = Commit::parse("0123456789abcdef0123456789abcdef01234567").unwrap();
-    assert!(!has_commit(&p, &lacking));
+    assert_eq!(has_commit(&p, &lacking), Some(false));
     assert!(!reachable(&p, &lacking));
 }
 
