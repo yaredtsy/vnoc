@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import * as esbuild from "esbuild";
 
 import { codiconsCss } from "./codicons.mjs";
+import { menusOf } from "./menus.mjs";
 
 const ide = join(fileURLToPath(import.meta.url), "..", "..");
 const dist = join(ide, "dist");
@@ -38,5 +39,6 @@ await Promise.all([
   esbuild.build({ ...browser, entryPoints: ["shell/bridge.ts"], outfile: "dist/shell/bridge.js", format: "iife" }),
 ]);
 cpSync(pages, join(dist, "pages"), { recursive: true });
+writeFileSync(join(dist, "shell", "menus.json"), JSON.stringify(menusOf(JSON.parse(readFileSync(join(ide, "..", "extension", "package.json"), "utf8")))));
 writeFileSync(join(dist, "shell", "codicons.css"), codiconsCss(readFileSync(join(pages, "assets", "index.css"), "utf8")));
 cpSync(join(ide, "..", "extension", "media", "icon.png"), join(dist, "shell", "icon.png"));

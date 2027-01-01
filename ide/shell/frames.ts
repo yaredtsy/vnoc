@@ -1,4 +1,5 @@
-import { type Answered, type Asked, type Frame, GONE, type Hello, KEY_ITEM, type ListRow, NO_KEY, type NoticeKind, type Remove, TAKEN, type ToServer, type ToShell, UNKNOWN } from "../wire.ts";
+import { type Answered, type Asked, type Frame, GONE, type Hello, KEY_ITEM, type ListRow, NO_KEY, type NoticeKind, type Remove, type State, TAKEN, type ToServer, type ToShell, UNKNOWN } from "../wire.ts";
+import { type FromBridge, isFromBridge } from "./frameMessages.ts";
 
 // The line to the server, and what goes between it and the frames. It decides nothing about V-NOC.
 
@@ -19,6 +20,10 @@ export interface LineEvents {
   /** the line of a project, the key was right: the frames are made now */
   project?(name: string): void;
   show?(message: Extract<ToShell, { show: string }>): void;
+  /** what the shell draws by itself has changed */
+  update?(changed: State): void;
+  /** what the bridge of a frame says to the shell: a right-click, the key of Search */
+  bridge?(page: Frame, frame: HTMLIFrameElement, message: FromBridge): void;
   /** a message, a question, a list, a box, or progress */
   ask?(asked: Asked): void;
   /** something to tell, with a button */
@@ -40,6 +45,8 @@ export interface Line {
   remove(id: string): void;
   /** *Use Here*: connects again, and the tab that has the project loses it */
   useHere(): void;
+  /** a menu entry was chosen */
+  command(name: string, argument?: unknown): void;
   /** what the person did with a message or a question */
   answer(message: Answered): void;
   /** *Trust This Folder* */
@@ -67,7 +74,9 @@ export function connect(address: string, events: LineEvents): Line {
   // only our own frames are heard: a frame inside one of them is another window
   window.addEventListener("message", (e: MessageEvent) => {
     for (const [page, element] of frames) {
-      if (element.contentWindow === e.source) return send({ page, message: e.data });
+      if (element.contentWindow !== e.source) continue;
+      // what the bridge says is the shell's, and the rest is the page's
+      return isFromBridge(e.data) ? events.bridge?.(page, element, e.data) : send({ page, message: e.data });
     }
   });
 
@@ -89,6 +98,7 @@ export function connect(address: string, events: LineEvents): Line {
     if ("show" in message) return events.show?.(message);
     if ("notice" in message) return events.notice?.(message.notice, message.text);
     if ("ask" in message) return events.ask?.(message);
+    if ("state" in message) return events.update?.(message.state);
     frames.get(message.to)?.contentWindow?.postMessage(message.message, location.origin);
   };
 
@@ -141,6 +151,7 @@ export function connect(address: string, events: LineEvents): Line {
     remove: (id) => send({ remove: id }),
     useHere: open,
     answer: send,
+    command: (name, argument) => send({ command: name, argument }),
     trust: () => send({ trust: true }),
     tryAgain: () => send({ tryAgain: true }),
   };

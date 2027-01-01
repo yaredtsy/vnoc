@@ -8,13 +8,13 @@ import { type Handlers, serve } from "@vnoc/host/relay.ts";
 import { type VnocWindow, createWindow } from "@vnoc/host/window.ts";
 import type { Notes, RequestMessage } from "@vnoc/shared/messages";
 
-import type { Frame, NoticeKind, ToServer } from "../wire.ts";
+import type { Frame, NoticeKind, State, ToServer } from "../wire.ts";
 import { createDialogs } from "./editor/dialogs.ts";
 import { createFiles } from "./editor/files.ts";
 import { BrowserPages } from "./editor/pages.ts";
 import { createShow } from "./editor/show.ts";
 import type { KeptStore } from "./editor/store.ts";
-import { notYet, withNotYet } from "./notYet.ts";
+import { MENU, notYet, withNotYet } from "./notYet.ts";
 import type { Front } from "./socket.ts";
 
 // One open project: a core and a window of V-NOC over it (docs/38-standalone/03-the-server.md §4). The window is made when the first tab connects and
@@ -39,7 +39,10 @@ export interface Project extends Front {
 
 export function createProject({ folder, store, link, trust, log }: ProjectOptions): Project {
   const pages = new BrowserPages();
-  const dialogs = createDialogs({ tell: (message) => pages.tell(message), there: () => pages.hasTab(), log, busy: () => {} });
+  const tellState = (state: State) => pages.tell({ state });
+  const dialogs = createDialogs({ tell: (message) => pages.tell(message), there: () => pages.hasTab(), log, busy: (busy) => tellState({ busy }) });
+  /** the menus' keys, as the window has set them */
+  const keys = new Map<string, unknown>();
   let window: VnocWindow | undefined;
   /** what its pages ask goes to these */
   let handlers: Handlers;
@@ -58,6 +61,7 @@ export function createProject({ folder, store, link, trust, log }: ProjectOption
   };
 
   const open = (): VnocWindow => {
+    keys.clear();
     const editor: Editor = {
       folder,
       store,
@@ -69,8 +73,10 @@ export function createProject({ folder, store, link, trust, log }: ProjectOption
       dialogs,
       show: createShow((message) => pages.tell(message), log, dialogs.say),
       pages,
-      // the menus' keys are read by the menu, which is S5
-      setKey: () => {},
+      setKey: (key, value) => {
+        keys.set(key, value);
+        tellState({ keys: { [key]: value } });
+      },
       log,
       treeClick: () => "auto",
       copy: async (text) => pages.tell({ show: "copy", text }),
@@ -79,11 +85,25 @@ export function createProject({ folder, store, link, trust, log }: ProjectOption
       untrusted: (message) => notice("untrusted", message),
       coreStopped: (reason) => notice("coreStopped", reason),
     };
-    const made = createWindow({ editor, link: link(), actions: notYet(log, dialogs.say) });
+    const actions = notYet(log, dialogs.say);
+    const noCommand = actions.command;
+    // the button of the sidebar's states; there is always a folder here, so *Open Folder* is never asked
+    actions.command = async (name) => {
+      if (name !== "refreshStructure") return noCommand(name);
+      await window!.menu["vnoc.refreshStructure"]();
+    };
+    const made = createWindow({ editor, link: link(), actions });
     handlers = withNotYet(made.handlers, log, dialogs.say);
     made.start();
     return made;
   };
+
+  /** An entry of a menu. Only a name that the table has and the browser draws; what only a side knows of a click (`How`) is not the shell's to say. */
+  function choose(vnoc: VnocWindow, name: unknown, argument: unknown): void {
+    const known = MENU.find((entry) => entry === name);
+    if (known) void vnoc.menu[known](argument);
+    else log(`not an entry of a menu: ${String(name)}`);
+  }
 
   /** The core is started again, and hears at `initialize` that the folder is trusted. The call tree that was refused is asked for again by itself. */
   function trustFolder(): void {
@@ -106,6 +126,7 @@ export function createProject({ folder, store, link, trust, log }: ProjectOption
       if (!there) return;
       pages.anew();
       pages.tell({ project: path.basename(folder) });
+      tellState({ keys: Object.fromEntries(keys), names: [...MENU], busy: dialogs.isBusy() });
     })().catch((e) => notice("coreStopped", wordsOf(e)));
   }
 
@@ -115,6 +136,7 @@ export function createProject({ folder, store, link, trust, log }: ProjectOption
     if ("page" in message) return fromPage(vnoc, message.page, message.message);
     if ("front" in message) return pages.setFront(message.front);
     if ("answer" in message || "typing" in message || "active" in message) return dialogs.receive(message);
+    if ("command" in message) return choose(vnoc, message.command, message.argument);
     if ("closed" in message) {
       pages.closed(message.closed);
       if (message.closed !== "sidebar") vnoc.pageClosed(message.closed);
@@ -145,6 +167,7 @@ export function createProject({ folder, store, link, trust, log }: ProjectOption
       pages.connect(send, frames);
       there = true;
       window ??= open();
+      tellState({ keys: Object.fromEntries(keys), names: [...MENU], busy: dialogs.isBusy() });
       for (const [kind, text] of notices) pages.tell({ notice: kind, text });
       dialogs.reopen();
       return {

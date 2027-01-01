@@ -31,6 +31,16 @@ export type Ask =
 
 export type Asked = { ask: number } & Ask;
 
+/** What the shell draws by itself: all of it to a tab that connects, and after that what changed. */
+export interface State {
+  /** the menus' keys (`vnoc.focused` …): these are added to those the shell has */
+  keys?: Record<string, unknown>;
+  /** the entries of the table that the browser runs */
+  names?: string[];
+  /** something is being read */
+  busy?: boolean;
+}
+
 /** shell → server: what the person did with a message or a question */
 export type Answered =
   /** a button's text, the index of a picked item, `{ value, choice }` of the box; no `value`: it was dismissed */
@@ -51,6 +61,8 @@ export type ToServer =
   /** the button of a notice. Only the shell's own buttons send these: what a page posts is always `{ page, message }` */
   | { trust: true }
   | { tryAgain: true }
+  /** a menu entry was chosen: its name, and what the page said of the thing that was clicked */
+  | { command: string; argument?: unknown }
   /** only the shell answers: what a page posts is always `{ page, message }` */
   | Answered;
 
@@ -93,6 +105,7 @@ export type ToShell =
   /** what a person can do something about, with the core's sentence: `untrusted` (Rust calls) or `coreStopped`. A tab that connects later is told it too */
   | { notice: NoticeKind; text: string }
   | Asked
+  | { state: State }
   /** the line of the list: its rows, at the start and after each change */
   | { projects: ListRow[] };
 

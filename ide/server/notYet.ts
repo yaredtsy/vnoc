@@ -1,4 +1,5 @@
 import type { Dialogs } from "@vnoc/host/editor.ts";
+import { MENU_NAMES, type MenuName } from "@vnoc/host/menu.ts";
 import type { Handlers } from "@vnoc/host/relay.ts";
 import type { WindowActions } from "@vnoc/host/window.ts";
 
@@ -14,6 +15,19 @@ const REQUESTS: Partial<Record<keyof Handlers, string>> = {
   pickCallSite: NO_EDITOR, // S6
   tourImportFile: NOT_YET, // S10
 };
+
+/** The entries of the menus that the browser leaves out, beside those that are not in the table at all (docs/38-standalone/06-steps.md, S5). */
+const MENU_NOT_YET: ReadonlySet<MenuName> = new Set<MenuName>([
+  "vnoc.goToCode", // S6, as the next two
+  "vnoc.tourGoToCode",
+  "vnoc.goToCallSite",
+  "vnoc.editInCard", // S7
+  "vnoc.tourExportJson", // S10, as the next
+  "vnoc.tourOpenJson",
+]);
+
+/** The names of the menus' table that the browser draws, and runs. */
+export const MENU: readonly MenuName[] = MENU_NAMES.filter((name) => !MENU_NOT_YET.has(name));
 
 type Say = Dialogs["say"];
 

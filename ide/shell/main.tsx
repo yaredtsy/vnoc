@@ -3,10 +3,13 @@ import "./shell.css";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 
-import type { Answered, Frame, NoticeKind } from "../wire.ts";
+import type { Answered, Frame, NoticeKind, State } from "../wire.ts";
 import { Messages, Modal, useAsks } from "./dialogs.tsx";
+import { type Menus, groupsOf } from "./entries.ts";
 import { type Line, type LineState, connect } from "./frames.ts";
+import { isSearchKey, onMac } from "./keys.ts";
 import { List } from "./list.tsx";
+import { Menu, type OpenMenu } from "./menu.tsx";
 import { NO_KEY_SENTENCE, Notice, STOPPED, Sentence } from "./notice.tsx";
 import { noticeText } from "./words.ts";
 
@@ -17,6 +20,9 @@ import { noticeText } from "./words.ts";
 const HOME = location.pathname;
 /** that the docs page is open: a reload of the browser's tab is where it was */
 const DOCS_KEY = `vnoc:${HOME}docs`;
+/** what a `when` reads of the page a right-click was in: VS Code's `webviewId` */
+const VIEW: Record<Frame, string> = { sidebar: "vnoc.structure", canvas: "vnoc.canvas", docs: "vnoc.docs" };
+const NOTHING: Required<State> = { keys: {}, names: [], busy: false };
 /** the one button of each notice */
 const BUTTON: Record<NoticeKind, string> = { untrusted: "Trust This Folder", coreStopped: "Try Again" };
 
@@ -34,6 +40,27 @@ function Shell() {
   const [notices, setNotices] = useState<Partial<Record<NoticeKind, string>>>({});
   const forget = (kind: NoticeKind) => setNotices(({ [kind]: _, ...rest }) => rest);
   const send = useCallback((message: Answered) => line.current?.answer(message), []);
+  /** what the server said of what the shell draws */
+  const [ui, setUi] = useState(NOTHING);
+  const [menus, setMenus] = useState<Menus | null>(null);
+  const [menu, setMenu] = useState<OpenMenu | null>(null);
+  const closeMenu = useCallback(() => setMenu(null), []);
+  /** as of the last draw, for what is heard by a listener that was made once */
+  const now = useRef({ ui, menus });
+  now.current = { ui, menus };
+
+  const openMenu = useCallback((which: keyof Menus, context: Record<string, unknown>, place: { x: number; y: number }, argument: unknown, from: HTMLElement | null) => {
+    const { ui, menus } = now.current;
+    if (!menus) return;
+    const groups = groupsOf(menus[which], { ...context, ...ui.keys }, new Set(ui.names));
+    if (groups.length > 0) setMenu({ ...place, groups, argument, from });
+  }, []);
+
+  const run = useCallback((command: string, argument?: unknown) => {
+    // Search is the sidebar's box: the cursor goes into it, so its frame has the keyboard first
+    if (command === "vnoc.search") line.current?.focus("sidebar");
+    line.current?.command(command, argument);
+  }, []);
   const asks = useAsks(send);
 
   /** a page takes the keyboard, but not from a question that is open */
@@ -47,6 +74,7 @@ function Shell() {
         setState(next);
         // what was asked over the line that is gone is answered by nobody
         asks.clear();
+        setMenu(null);
         if (gone !== undefined) setFolder(gone);
       },
       frames: () => (docsOpen.current ? ["sidebar", "canvas", "docs"] : ["sidebar", "canvas"]),
@@ -55,6 +83,8 @@ function Shell() {
         // what still holds comes after this
         setNotices({});
         asks.clear();
+        setMenu(null);
+        setUi(NOTHING);
         setName(next);
         document.title = `${next} · V-NOC`;
         setGeneration((n) => n + 1);
@@ -63,6 +93,13 @@ function Shell() {
       },
       notice: (kind, text) => setNotices((held) => ({ ...held, [kind]: text })),
       ask: asks.receive,
+      update: (changed) => setUi((held) => ({ ...held, ...changed, keys: { ...held.keys, ...changed.keys } })),
+      bridge: (page, frame, message) => {
+        if (document.querySelector('[aria-modal="true"]')) return;
+        if (message.vnocBridge === "search") return run("vnoc.search");
+        const at = frame.getBoundingClientRect();
+        openMenu("webview/context", { ...message.context, webviewId: VIEW[page] }, { x: at.left + message.x, y: at.top + message.y }, message.context, frame);
+      },
       show: (message) => {
         if (message.show === "url") {
           if (/^https?:\/\//i.test(message.url)) window.open(message.url, "_blank", "noopener,noreferrer");
@@ -83,6 +120,22 @@ function Shell() {
   }, []);
 
   useEffect(() => {
+    void fetch("/shell/menus.json")
+      .then((answer) => answer.json())
+      .then((read) => setMenus(read as Menus));
+  }, []);
+
+  useEffect(() => {
+    const search = (e: KeyboardEvent) => {
+      if (!isSearchKey(e, onMac()) || document.querySelector('[aria-modal="true"]')) return;
+      e.preventDefault();
+      run("vnoc.search");
+    };
+    window.addEventListener("keydown", search);
+    return () => window.removeEventListener("keydown", search);
+  }, [run]);
+
+  useEffect(() => {
     docsOpen.current = docs !== null;
     if (docs === null) sessionStorage.removeItem(DOCS_KEY);
     else sessionStorage.setItem(DOCS_KEY, "open");
@@ -96,6 +149,7 @@ function Shell() {
       {generation > 0 && (
         <main>
           <div className="side">
+            {ui.busy && <div className="busy" role="progressbar" aria-label="Reading" />}
             <a className="project" href="/" title="All projects">
               {name}
             </a>
@@ -105,6 +159,7 @@ function Shell() {
           {docs !== null && <PageFrame key={`docs ${generation}`} page="docs" title={`${name}: docs`} query={docs} line={line} />}
         </main>
       )}
+      {menu !== null && <Menu menu={menu} choose={run} close={closeMenu} />}
       <Modal entries={asks.entries} answer={asks.answer} send={send} />
       <div className="notices">
         {(Object.keys(notices) as NoticeKind[]).map((kind) => (

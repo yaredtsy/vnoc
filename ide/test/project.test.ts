@@ -4,7 +4,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { type TestContext, test } from "node:test";
 
-import { A, PretendLink, ROOT, until } from "@vnoc/host/pretend.ts";
+import { A, B, PretendLink, ROOT, until } from "@vnoc/host/pretend.ts";
 import type { Notes, Requests } from "@vnoc/shared/messages";
 
 import { BrowserPages } from "../server/editor/pages.ts";
@@ -84,7 +84,7 @@ test("what the browser cannot do yet says so", async (t) => {
   const { lines, tab } = open(t);
   const first = tab();
   assert.equal((await first.ask("canvas", "addDoc", { key: A })).error, NOT_YET);
-  assert.equal((await first.ask("sidebar", "command", { name: "refreshStructure" })).error, NOT_YET);
+  assert.equal((await first.ask("sidebar", "command", { name: "openFolder" })).error, NOT_YET);
   assert.ok(lines.includes("not in the browser yet: addDoc"));
   assert.equal((await first.ask("canvas", "stageTicket")).result, 0);
 });
@@ -212,6 +212,36 @@ test("only the shell answers: what a page posts does not answer a question", asy
     first.line.receive({ page: "canvas", message } as never);
   }
   assert.ok(first.got.every((m) => !("ask" in m) || m.kind === "say"), "nothing more was asked");
+});
+
+test("the shell is told the entries and the menus' keys; an entry runs by its name, and nothing else does", async (t) => {
+  const { link, lines, tab } = open(t);
+  const first = tab();
+  await first.ask("sidebar", "structure");
+  first.note("sidebar", { type: "intent", context: "main", intent: { type: "select", id: A } });
+  const states = () => first.got.flatMap((m) => ("state" in m ? [m.state] : []));
+  const names = states().find((s) => s.names)!.names!;
+  assert.ok(names.includes("vnoc.collapseAll") && !names.includes("vnoc.goToCode") && !names.includes("vnoc.editInCard"));
+  const keys = () => Object.assign({}, ...states().map((s) => s.keys ?? {})) as Record<string, unknown>;
+  assert.deepEqual([keys()["vnoc.hasSelection"], keys()["vnoc.focused"]], [true, false]);
+  assert.deepEqual(keys()["vnoc.callTreeExtensions"], [".py"]);
+
+  const selected = async () => (await first.ask("canvas", "session")).result!.contexts.main.selected;
+  for (const command of ["constructor", "__proto__", "toString", "vnoc.goToCode", "vnoc.nothing", 5]) first.line.receive({ command, argument: { nodeKey: A } } as never);
+  assert.equal(await selected(), A);
+  assert.deepEqual(lines.filter((l) => l.startsWith("not an entry")).length, 6);
+  first.line.receive({ command: "vnoc.clearSelection" });
+  assert.equal(await selected(), null);
+  // what only a side knows of a click is never taken from the argument
+  first.line.receive({ command: "vnoc.openInCanvas", argument: { nodeKey: A, node: { id: B } } });
+  await until("the node that was named", () => first.got.some((m) => "show" in m && m.show === "page"));
+  assert.equal(await selected(), A);
+  first.line.receive({ command: "vnoc.refreshStructure" });
+  await until("the core is told", () => link.notified.some((n) => n.method === "vnoc/rebuild"));
+
+  // a page cannot choose an entry
+  first.line.receive({ page: "canvas", message: { command: "vnoc.clearSelection" } } as never);
+  assert.equal(await selected(), A);
 });
 
 test("a core that stays down: the reason, to a later tab too, and *Try Again* makes a new core and new pages", async (t) => {

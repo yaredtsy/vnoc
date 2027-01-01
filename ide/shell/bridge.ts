@@ -1,5 +1,9 @@
+import { ATTRIBUTE, contextOf } from "./context.ts";
+import type { FromBridge } from "./frameMessages.ts";
+import { isSearchKey, onMac } from "./keys.ts";
+
 // The script in front of each page, in its frame (docs/38-standalone/04-the-shell.md §1): what a VS Code webview gives a page and a browser does not. The
-// pages run unchanged over it. The right-click menu and the keys of the window are S5.
+// pages run unchanged over it.
 
 /** What the page keeps across a reload of its frame: by project and page, which is what the path of the frame says. */
 const KEY = `vnoc:${location.pathname}`;
@@ -33,6 +37,51 @@ window.addEventListener(
   (e: MessageEvent) => {
     const type = (e.data as { type?: unknown } | null)?.type;
     if ((type === "res" || type === "event") && e.source !== window.parent) e.stopImmediatePropagation();
+  },
+  true,
+);
+
+const say = (message: FromBridge) => window.parent.postMessage(message, location.origin);
+
+/** Our menu for what is there, when it says there is one: `preventDefaultContextMenuItems`. Else the browser's own, so that text in a doc can be copied. */
+function menu(element: Element, x: number, y: number): boolean {
+  const context = contextOf(element);
+  if (!context?.preventDefaultContextMenuItems) return false;
+  say({ vnocBridge: "menu", x, y, context });
+  return true;
+}
+
+// heard after the page's own listeners: one that has its own menu keeps it. An HTML doc's frame has no bridge, and is not touched
+window.addEventListener("contextmenu", (e) => {
+  if (e.defaultPrevented || !(e.target instanceof Element)) return;
+  if (menu(e.target, e.clientX, e.clientY)) e.preventDefault();
+});
+
+/** The element the keyboard is at: the row a list names, and the card inside a node of the canvas. */
+function atKeyboard(): Element | null {
+  const focused = document.activeElement;
+  const named = focused?.getAttribute("aria-activedescendant");
+  const element = (named ? document.getElementById(named) : null) ?? focused;
+  return element?.closest(".react-flow__node")?.querySelector(`[${ATTRIBUTE}]`) ?? element;
+}
+
+// the menu key and Shift+F10 open it there; the browser's own `contextmenu` for them would be at the focused element, which is not always the row
+window.addEventListener("keydown", (e) => {
+  if (e.defaultPrevented || (e.key !== "ContextMenu" && !(e.shiftKey && e.key === "F10"))) return;
+  const element = atKeyboard();
+  if (!element) return;
+  const at = element.getBoundingClientRect();
+  if (menu(element, at.left + Math.min(at.width / 2, 24), Math.min(at.bottom, window.innerHeight))) e.preventDefault();
+});
+
+// before the page hears it: an editor in it would take the key
+window.addEventListener(
+  "keydown",
+  (e) => {
+    if (!isSearchKey(e, onMac())) return;
+    e.preventDefault();
+    e.stopPropagation();
+    say({ vnocBridge: "search" });
   },
   true,
 );
