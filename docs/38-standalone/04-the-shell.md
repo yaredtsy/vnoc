@@ -83,7 +83,8 @@ Here the editor holds that function and nothing else.
 
 ```
 │ Docs │ Code                                           Open in Cursor ▾  ✕ │   the shell
-│ orders.py › OrderService › reserve_stock                                │   the page
+│ reserve_stock ● │ orders.py ✕ │ hold ✕                                  │   the page: one tab for each node
+│ orders.py › OrderService › reserve_stock                      Save  ↶   │   the page
 │ 138   def reserve_stock(self, order):                                   │
 │ 139       """Holds the items for 15 minutes."""                         │
 │ 140       for item in order.items:                                      │
@@ -122,6 +123,7 @@ card's code is Monaco with our colours, line numbers and drafts (`webview/src/no
 | comment a line | `⌘/` | a part, and the language's settings | S7b |
 | move, copy, delete a line | `⌥↑↓` `⇧⌥↑↓` `⇧⌘K` | a part | S7b |
 | several cursors | `⌘D` `⌥⌘↑↓` | a part | S7b |
+| by word: move, delete | `⌥←→` `⌥⌫` | a part | S7b |
 | indent | `Tab` `⌘]` `⌘[` | a part | S7b |
 | the closing bracket or quote is typed for you | none | the language's settings | S7b |
 | save | `⌘S` | ours | S7b |
@@ -138,10 +140,29 @@ On Windows and Linux they are VS Code's keys there. Monaco has them; they were n
   opens the file there.
 - **The browser keeps some keys.** A page cannot take `⌘W`, `⌘T` or `⌘N`, so `⌘W` closes the browser's tab, not a node's. The drafts are kept (S7a).
 
-- **Saving is what a card does** (docs/17 §6): the draft is checked against the file, and only the node's own lines are written.
-- **One draft for each node.** The card and the editor never both hold one. The rule exists between the canvas and the docs page (`busyWith` in `shared/drafts.ts`), for docs;
-  it grows to a third page, and to code.
-- **Tabs come with typing (S7b):** a click reuses one tab, with its name in italics. Typing, or a double click, keeps it. A node with a draft keeps its tab.
+- **Saving is what a card does** (docs/17 §6): the draft is checked against the file, and only the node's own lines are written. The lines above the code are a card's too: conflict, *gone*, read only, away.
+- **Typing never stops for a save.** A card takes no typing until the index has answered. Here a person presses `⌘S` and types on. So the answer of a save says which version was
+  written and where its lines are now, and what was typed since is a new draft on top of that. Nothing is read from the disk into a text that has a draft.
+- **A whole file is saved as a whole**: its range is all of it, as a doc's is, and a change anywhere in it since is a conflict. A file above 500 KB is read only, and so is one in `.vnoc/`: a doc is edited on the docs page.
+- **What is saved can be more than the node**: a second function typed below the first, an import above it. It is in the file and not in the node, so the text would be shorter after the
+  save, as if it was lost. The editor says so in a line, with *Show the File*.
+- **A function renamed by its own save** keeps its tab: the tab goes on with the node that starts on that line now.
+
+**Comments at the end belong to the function.** The core ends a Python function at its last statement. A comment typed after it is saved, and was then not shown any more, in a card of VS Code too. So the host adds to
+the range what a reader takes for the function's: the comment behind the last statement, and the comment lines after it that are indented deeper than the `def`. Python and Bend only: elsewhere a bracket ends
+a function. It is one function in `host/`, for what is shown and for what a save looks up. The core's own range stays, because docs and tours are checked against it.
+
+**One draft for the same lines.** The host tells each page which nodes the other pages have a draft of. A node that has one elsewhere takes no typing, and a line says where it is being edited; a click on it goes there.
+The same holds for a node **inside** it or **around** it: with an import typed in `orders.py` and not saved, its functions wait, or the second of the two saves would be a conflict that the person made with
+themselves. What is inside what, the tree says. If two drafts are there all the same (two keys in the same moment), both are kept, and the second save is a conflict. In VS Code it holds between the cards.
+
+**Tabs** are in the page, above the path.
+- A click reuses one tab, with its name in italics. Typing, or a double click on the tab or on the row in the tree, keeps it.
+- A tab with a draft has a dot where the *✕* is, and cannot be closed: *Save* or *Discard* first. No question, and nothing to lose.
+- A middle click closes one. When the one in front is closed, the one used before it comes. They scroll when they are too many.
+- They come back after a reload, and when the project is opened again the code editor opens by itself if it has a draft, as the docs page does.
+- *✕* of the whole editor closes it with its drafts kept. The canvas' count of unsaved drafts has them too, and a click on it opens the editor at that tab.
+
 - **Not here:** completions, errors under the code, rename. They need a language server for each language.
 
 *Open in …* is for those. It starts a program on the computer, so:

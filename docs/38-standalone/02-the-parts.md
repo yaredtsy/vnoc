@@ -236,6 +236,12 @@ and writes, all with the synchronous calls, and answers `false` when the text is
 permissions stay. Nothing but the node's own lines changes: not a line ending, not a byte order mark, not the last line's end. A file that is not UTF-8 can be read and not edited, because what could not be
 read would be written back wrong.
 
+- From the second read to the rename nothing waits, and the bytes are compared once more right before the rename. What another program writes in the instant between those two is lost: no system lets us
+  close that gap, and VS Code has a wider one.
+- A file with a second hard link, or one that belongs to another user, is written in place, because a rename would cut it loose. Its old bytes lie beside it (`.vnoc-tmp`) until it is done; a server killed in that
+  moment leaves them there.
+- A rename does not keep what the system hangs on a file beside its mode: Finder tags, ACLs.
+
 ## What each file of `extension/src/` becomes
 
 | Today | Becomes | Step |

@@ -102,8 +102,15 @@ the question about a lost ID, Show Diff. The browser cannot ask to save when a t
 - a file that another program changes between the read and the write is never written over;
 - a browser tab closed with a draft has it at the next visit, and a second tab never brings an old one back.
 
-**S7b, typing in the code editor.** Tabs, and the rest of the keys of 04 §5. One draft for each node, across the cards, the docs and the editor. **Done when** a function edited in the editor is saved as a card saves it,
-and a card that shows it says it is being edited; each key in the table of 04 §5 has a test that presses it, on a Mac and on Linux. Undo is also pressed after a visit to another node, and after a save.
+**S7b, typing in the code editor.** 04 §5: typing and saving, tabs, the rest of the keys, one draft for the same lines across the cards and the editor, comments at the end of a function. And a card makes room for the
+line above its code, which covers the code today.
+
+**Done when:**
+
+- a function, a class and a whole file edited in the editor are saved as a card saves them, byte for byte, and keys pressed while a save runs are all there;
+- a card says it is being edited in the editor, and the other way round, for a node inside or around it too;
+- undo works after a visit to another node, and after a save;
+- each key of the table in 04 §5 has a test that presses it, as a Mac and in a browser that says it is on Linux. The real Linux and Windows are in S8.
 
 *Here the user tries it on a project of their own, with its work committed, before it is packed.*
 
