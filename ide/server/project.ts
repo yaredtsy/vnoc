@@ -4,7 +4,7 @@ import * as path from "node:path";
 import type { CoreLink } from "@vnoc/host/core.ts";
 import type { Editor } from "@vnoc/host/editor.ts";
 import { wordsOf } from "@vnoc/host/askAgain.ts";
-import { serve } from "@vnoc/host/relay.ts";
+import { type Handlers, serve } from "@vnoc/host/relay.ts";
 import { type VnocWindow, createWindow } from "@vnoc/host/window.ts";
 import type { Notes, RequestMessage } from "@vnoc/shared/messages";
 
@@ -14,7 +14,7 @@ import { createFiles } from "./editor/files.ts";
 import { BrowserPages } from "./editor/pages.ts";
 import { createShow } from "./editor/show.ts";
 import type { KeptStore } from "./editor/store.ts";
-import { notYet } from "./notYet.ts";
+import { notYet, withNotYet } from "./notYet.ts";
 import type { Front } from "./socket.ts";
 
 // One open project: a core and a window of V-NOC over it (docs/38-standalone/03-the-server.md §4). The window is made when the first tab connects and
@@ -40,6 +40,8 @@ export interface Project extends Front {
 export function createProject({ folder, store, link, trust, log }: ProjectOptions): Project {
   const pages = new BrowserPages();
   let window: VnocWindow | undefined;
+  /** what its pages ask goes to these */
+  let handlers: Handlers;
   /** there is a tab */
   let there = false;
   /** what still holds */
@@ -77,6 +79,7 @@ export function createProject({ folder, store, link, trust, log }: ProjectOption
       coreStopped: (reason) => notice("coreStopped", reason),
     };
     const made = createWindow({ editor, link: link(), actions: notYet(log) });
+    handlers = withNotYet(made.handlers, log);
     made.start();
     return made;
   };
@@ -122,7 +125,7 @@ export function createProject({ folder, store, link, trust, log }: ProjectOption
     pages.heard(page);
     if (said.type === "req") {
       const answer = pages.answerTo(page);
-      void serve(vnoc.handlers, said).then(answer);
+      void serve(handlers, said).then(answer);
     } else if (said.type === "close") {
       // the shell takes the frame away and says `closed`
       if (page !== "sidebar") pages.tell({ show: "close", page });

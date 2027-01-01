@@ -54,6 +54,9 @@ export class PretendLink implements CoreLink {
   /** what `later` named waits here, and is answered by `answerLater` whether or not it was cancelled */
   later: string[] = [];
   private readonly waiting: (() => void)[] = [];
+  /** what a method is answered with, before the small data below; an `Error` is thrown */
+  replies: Record<string, unknown> = {};
+  readonly notified: { method: string; params: object | undefined }[] = [];
   /** call trees are refused because the folder is not trusted */
   refuse = false;
   private readonly heard = new Map<string, (params: never) => void>();
@@ -77,6 +80,11 @@ export class PretendLink implements CoreLink {
 
   private async answer(method: string, params: Asked["params"], signal: AbortSignal | undefined): Promise<unknown> {
     if (this.later.includes(method)) await new Promise<void>((resolve) => this.waiting.push(resolve));
+    if (method in this.replies) {
+      const reply = this.replies[method];
+      if (reply instanceof Error) throw reply;
+      return reply;
+    }
     if (method === "vnoc/structure") return STRUCTURE;
     if (method === "vnoc/languages") return [PYTHON];
     if (method === "vnoc/tours") return { tours: [] };
@@ -87,7 +95,8 @@ export class PretendLink implements CoreLink {
     return treeOf(params!.key!);
   }
 
-  notify(): Promise<void> {
+  notify(method: string, params?: object): Promise<void> {
+    this.notified.push({ method, params });
     return Promise.resolve();
   }
 
@@ -195,7 +204,7 @@ export function open(t: TestContext, saved = new Map<string, string>()) {
       set: (key, value) => void (value === undefined ? saved.delete(key) : saved.set(key, JSON.stringify(value))),
     },
     files: {
-      text: async () => "",
+      text: async (file) => documents.get(file)?.content ?? "",
       dirty: () => [],
       open: async (file) => openDocument(file),
       exists: async (file) => documents.has(file),
@@ -250,8 +259,10 @@ export function open(t: TestContext, saved = new Map<string, string>()) {
   const unused = async (): Promise<never> => {
     throw new Error("this test does not do that");
   };
+  /** how often a doc was added */
+  const added: true[] = [];
   const actions: WindowActions = {
-    addDoc: unused,
+    docAdded: () => void added.push(true),
     editStartDoc: async (path) => {
       edits.push(path);
       return { text: "old", version: 1, prefix: "", eol: "\n", range: range(0) };
@@ -277,7 +288,7 @@ export function open(t: TestContext, saved = new Map<string, string>()) {
   /** the data of every event of that name the pages were sent, in order */
   const sent = <E extends keyof Events>(name: E) => events.filter((e) => e.name === name).map((e) => e.data as Events[E]);
   const intent = (intent: Parameters<typeof vnoc.session.dispatch>[0]) => vnoc.note({ type: "intent", context: "main", intent });
-  return { vnoc, link, saved, events, sent, intent, said, answers, untrusted, stopped, opened, pagesOpen, pagesRunning, shown, sidebarDrew, setting, documents, saves, keys, edits, confirmed, picks, choices, inputs, typed, moved, copied, folders };
+  return { vnoc, link, saved, events, sent, intent, said, answers, untrusted, stopped, opened, pagesOpen, pagesRunning, shown, sidebarDrew, setting, documents, saves, keys, edits, confirmed, picks, choices, inputs, typed, moved, copied, folders, added };
 }
 
 export async function until(what: string, check: () => boolean): Promise<void> {

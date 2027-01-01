@@ -7,7 +7,6 @@ import { chainAt, findNode, nodeAtPath } from "@vnoc/shared/tree";
 import type { EditDiffParams, EditSaveParams, EditSaveResult, EditStartResult, Events } from "@vnoc/shared/messages";
 import { reindent } from "@vnoc/shared/indent";
 import { MISSING_PIN } from "@vnoc/shared/tree";
-import { addDoc } from "./addDoc";
 import type { DraftDocs } from "./draftDocs";
 import { dropsId } from "@vnoc/shared/idLine";
 import { SAVE_ANYWAY, afterLocate, answerForAlready, docLocate, firstStep, idQuestion, outcomeAfterApply, wholeRange, withDraft } from "@vnoc/host/saveDraft.ts";
@@ -20,10 +19,9 @@ import type { Surfaces } from "./surfaces";
 import { type ContextId, type ContextState, MAIN } from "@vnoc/shared/session.ts";
 import type { SessionStore } from "@vnoc/host/session.ts";
 import type { VnocWindow } from "@vnoc/host/window.ts";
-import { attachMissingHere, relinkMissing } from "./relink";
+import { attachMissingHere } from "./relink";
 import type { CliSetup } from "./cliSetup";
-import { writeId } from "./writeId";
-import { emptyTrash, removeAllMissing, removeMissing, restoreRemoved } from "./trash";
+import { emptyTrash } from "./trash";
 import { absolute } from "./files";
 import { pickItem } from "@vnoc/host/tours.ts";
 import type { ToursAnswer } from "@vnoc/shared/tours.ts";
@@ -159,27 +157,28 @@ export class Commands {
       on("vnoc.relink", async (arg) => {
         if (!isAttentionRow(arg, "missing")) return;
         const tree = this.core.tree ?? (await this.core.loadStructure()).root;
-        return relinkMissing(this.request, await this.root(), arg.node, tree);
+        return this.shared.relinkMissing(await this.root(), arg.node, tree);
       }),
-      on("vnoc.removeMissing", async (arg) => (isAttentionRow(arg, "missing") ? removeMissing(this.core, arg.node) : undefined)),
-      on("vnoc.restoreRemoved", () => restoreRemoved(this.core)),
-      on("vnoc.removeAllMissing", () => removeAllMissing(this.core, this.core.missing)),
+      on("vnoc.removeMissing", async (arg) => (isAttentionRow(arg, "missing") ? this.shared.removeMissing(arg.node) : undefined)),
+      on("vnoc.restoreRemoved", () => this.shared.restoreRemoved()),
+      on("vnoc.removeAllMissing", () => this.shared.removeAllMissing()),
       on("vnoc.emptyTrash", () => emptyTrash(this.core, this.core.missing.length)),
       on("vnoc.attachMissingDocHere", async (arg, selected) => {
         const node = await this.nodeFor(arg, selected);
         if (node.id === "/") throw new Error("Docs go on a folder inside the opened folder, not on the opened folder itself.");
-        return attachMissingHere(this.request, await this.root(), this.core.missing, node);
+        const root = await this.root();
+        return attachMissingHere((missing, to) => this.shared.relinkTo(root, missing, to), this.core.missing, node);
       }),
       on("vnoc.writeId", async (arg, selected) => {
         const node = await this.nodeFor(arg, selected);
         if (node.node_id === null) throw new Error(`${node.name} has no docs, so there is no ID to write.`);
         if (node.link === "marker") throw new Error(`The ID of ${node.name} is already in the code.`);
-        return writeId(this.request, await this.root(), node);
+        return this.shared.writeId(await this.root(), node);
       }),
       on("vnoc.addDoc", async (arg, selected) => {
         const node = await this.nodeFor(arg, selected);
         if (node.id === "/") throw new Error("Docs go on a folder inside the opened folder, not on the opened folder itself.");
-        await this.addDocTo(node.id);
+        await this.shared.addDocTo(node.id);
       }),
       on("vnoc.refreshStructure", () => this.core.notify("vnoc/rebuild")), // the way out if the tree ever does not follow the code
       // the command line (07 §3): the palette only. Each answers what it did, for the window suite; `setUpAgents` takes `{ agents, confirm: true }` to skip its two questions
@@ -424,18 +423,6 @@ export class Commands {
     const explicit = isTreeNode(arg) || (typeof arg === "object" && arg !== null && "nodeKey" in arg) || Array.isArray(selected) || otherTab;
     this.panels.showDocs(explicit ? (await this.nodeFor(arg, selected)).id : undefined);
     this.syncCursor(); // an unpinned tab shows the cursor node: make sure the session has it, also when no cursor has moved since the window opened
-  }
-
-  /** The "Add doc" flow for the node with this id (a sidebar item, or a card on the canvas). Resolves to whether a doc was added. */
-  async addDocTo(key: string): Promise<boolean> {
-    const structure = this.core.tree ? undefined : await this.core.loadStructure();
-    const root = this.core.gitRoot ?? structure!.git_root;
-    const node = findNode(this.core.tree!, key);
-    if (!node || node.id === "/") throw new Error("That node is not in the structure any more.");
-    const added = await addDoc((method, params) => this.core.request(method, params), root, node, node.docs);
-    // the first attach in a workspace is when to offer the agents' files (07 §3): a favour, not awaited, and it never fails the attach
-    if (added) void this.cli.offerAfterFirstAttach();
-    return added;
   }
 
   /**

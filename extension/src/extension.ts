@@ -24,7 +24,6 @@ import { readingStarts, structureLine } from "./progress";
 import { registerSidebar } from "./sidebarView";
 import { docOf, vsRange } from "./files";
 import { input, pick } from "./dialogs";
-import { moveAllToTrash, moveToTrash, restoreEntry } from "./trash";
 
 /** How long after the extension starts it checks for drafts a closed canvas left: the tabs of the window are read by then, and a canvas tab VS Code restores is not mistaken for a missing one. */
 const START_CHECK_MS = 1500;
@@ -133,6 +132,7 @@ export function activate(ctx: vscode.ExtensionContext) {
   const output = new LogTee(vscode.window.createOutputChannel("V-NOC"));
   let panels: Surfaces;
   let commands: Commands;
+  let cli: CliSetup;
 
   const link = new LanguageClientLink(ctx, output);
   const draftDocs = new DraftDocs();
@@ -344,7 +344,7 @@ export function activate(ctx: vscode.ExtensionContext) {
   };
   // what the window cannot answer itself: the commands, the tour actions, and what only VS Code has
   const actions: WindowActions = {
-    addDoc: (key) => commands.addDocTo(key),
+    docAdded: () => void cli.offerAfterFirstAttach(),
     editStartDoc: (file, saveFirst) => commands.editStartDocOf(file, saveFirst),
     editSave: (params) => commands.editSaveOf(params),
     editDiff: (params) => commands.editDiffOf(params),
@@ -386,7 +386,7 @@ export function activate(ctx: vscode.ExtensionContext) {
     },
     () => vnoc.sidebarClosed(),
   );
-  const cli = new CliSetup(ctx, core, link, output);
+  cli = new CliSetup(ctx, core, link, output);
   commands = new Commands(core, store, panels, async () => void (await vscode.commands.executeCommand("vnoc.structure.focus")), callTrees, draftDocs, docs, cli, () => output.show(), vnoc.commands);
 
   // drafts a canvas left in a window that was reloaded or closed (§7): asked once, a moment after the start
@@ -637,9 +637,9 @@ export function activate(ctx: vscode.ExtensionContext) {
     /** a request to the core (the suite attaches docs through it, without the input boxes) */
     request: <T>(method: string, params?: object) => core.request<T>(method, params),
     /** Remove and Restore without the questions (the commands add those) */
-    moveToTrash: (id: string) => moveToTrash(core, id),
-    moveAllToTrash: (ids: string[]) => moveAllToTrash(core, ids),
-    restoreEntry: (entry: string) => restoreEntry(core, entry),
+    moveToTrash: (id: string) => vnoc.commands.moveToTrash(id),
+    moveAllToTrash: (ids: string[]) => vnoc.commands.moveAllToTrash(ids),
+    restoreEntry: (entry: string) => vnoc.commands.restoreEntry(entry),
     ping: () => core.request<{ pong: boolean; pid: number; version: string }>("vnoc/ping"),
     structure: () => core.request<any>("vnoc/structure"),
     /** a click on a sidebar row, as the page sends it (the click rule of 07 §4) */

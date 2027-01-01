@@ -26,7 +26,6 @@ const OPENS: ReadonlySet<Intent["type"]> = new Set<Intent["type"]>(["toggle", "e
 /** What the window cannot answer itself yet: the part of the relay's `Deps` that the side's commands do, and what the drafts need of them. */
 export type WindowActions = Pick<
   Deps,
-  | "addDoc"
   | "editSave"
   | "editDiff"
   | "pickCallSite"
@@ -41,6 +40,8 @@ export type WindowActions = Pick<
 > & {
   /** Edit on a doc: the baseline of the whole file. That the other page has the doc is the window's to say. */
   editStartDoc(path: string, saveFirst: boolean): Promise<EditStartResult>;
+  /** a doc was added: the first in a workspace is when to offer the coding agents' files (07 §3), a favour, not awaited */
+  docAdded(): void;
 };
 
 export interface WindowOptions {
@@ -109,7 +110,7 @@ export function createWindow({ editor: side, link: line, actions, trail }: Windo
   const editStart = (p: EditStartParams): Promise<EditStartResult> => (drafts.busy(p.path, p.page) ? Promise.resolve({ busy: true as const }) : actions.editStartDoc(p.path, p.saveFirst === true));
 
   const docs = new Docs(() => core.gitRoot, editor.files, editor.show, emit);
-  const commands = createCommands({ editor, core, session, docs });
+  const commands = createCommands({ editor, core, session, docs, docAdded: () => actions.docAdded() });
 
   /** a tour that is being written was announced (W11): its id, and what **Open Tour** of the message does */
   const announced = new Signal<{ id: TourId; open: () => Promise<void> }>();
@@ -149,6 +150,7 @@ export function createWindow({ editor: side, link: line, actions, trail }: Windo
   const handlers = createHandlers({
     ...actions,
     openAsk,
+    addDoc: commands.addDocTo,
     rowClick: commands.rowClick,
     goToCode: commands.goToCodeOf,
     openAt: commands.openAt,

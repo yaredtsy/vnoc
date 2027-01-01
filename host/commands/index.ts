@@ -16,6 +16,8 @@ export interface Pieces {
   core: Core;
   session: SessionStore;
   docs: Docs;
+  /** a doc was added to a node (`WindowActions.docAdded`) */
+  docAdded(): void;
 }
 
 export type Commands = ReturnType<typeof createCommands>;
