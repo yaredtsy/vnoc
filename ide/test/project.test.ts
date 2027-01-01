@@ -12,7 +12,7 @@ import { createStore } from "../server/editor/store.ts";
 import { openHome } from "../server/home.ts";
 import { NOT_YET } from "../server/notYet.ts";
 import { createProject } from "../server/project.ts";
-import type { Frame, ToShell } from "../wire.ts";
+import type { Frame, State, ToShell } from "../wire.ts";
 
 /** A project over a pretend core, and a tab that records what it is sent. */
 function open(t: TestContext) {
@@ -29,6 +29,7 @@ function open(t: TestContext) {
     store,
     link: () => (made++ === 0 ? link : links[links.push(new PretendLink()) - 1]),
     trust: () => trusted++,
+    trusted: () => trusted > 0,
     log: (line) => lines.push(line),
   });
   t.after(async () => {
@@ -192,7 +193,7 @@ test("nothing that a page posts trusts a folder or starts a core", async (t) => 
   const first = tab();
   await refused(link, first);
   link.crash("The core stopped.");
-  for (const message of [{ trust: true }, { tryAgain: true }, { type: "trust", trust: true }, { type: "tryAgain" }]) {
+  for (const message of [{ trust: true }, { tryAgain: true }, { type: "trust", trust: true }, { type: "tryAgain" }, { tourStatus: true }]) {
     for (const page of ["sidebar", "canvas", "docs"] as const) first.line.receive({ page, message } as never);
   }
   await new Promise((resolve) => setTimeout(resolve, 20));
@@ -305,4 +306,39 @@ test("the shell is told the rows of Needs Attention; a click and an entry send t
   first.line.gone();
   const again = tab();
   assert.equal(again.got.flatMap((m) => ("state" in m && m.state.attention ? m.state.attention : []))[0].drawn.label, "Missing (1)");
+});
+
+const told = <K extends keyof State>(got: ToShell[], key: K) => got.flatMap((m) => ("state" in m && m.state[key] !== undefined ? [m.state[key]] : [])) as NonNullable<State[K]>[];
+
+test("*Not trusted* is said from the start, and can be answered before anything was refused", async (t) => {
+  const { link, tab, trusted } = open(t);
+  let restarts = 0;
+  link.restart = async () => void restarts++;
+  const first = tab();
+  assert.deepEqual(told(first.got, "trusted"), [false]);
+  first.line.receive({ trust: true });
+  assert.deepEqual([trusted(), restarts, told(first.got, "trusted")], [1, 1, [false, true]]);
+  first.line.gone();
+  assert.deepEqual(told(tab().got, "trusted"), [true]);
+});
+
+test("the foot has the tour's item, and a click on it offers what can be done to the tour", async (t) => {
+  const { link, tab } = open(t);
+  const first = tab();
+  assert.deepEqual(told(first.got, "tour"), [null]);
+  const stop = { id: "s1", key: "app.py::a", path: "app.py", planned: false, beats: ["s1"] };
+  link.replies["vnoc/tour"] = { id: "t1", title: "One", state: "finished", quiet: false, folder: "private", written: 1, planned: 1, steps: 2, minutes: 1, pinned: false, writing: null, of: 2, offers: null, problems: [], stops: [stop], place: { at: "cover", stop: null, seen: [], back: [], open: true } };
+  await first.ask("sidebar", "structure");
+  first.note("sidebar", { type: "intent", context: "main", intent: { type: "tourOpen", id: "t1", title: "One" } });
+  await until("the tour's item", () => /Tour/.test(told(first.got, "tour").at(-1) ?? ""));
+  first.line.gone();
+  const again = tab();
+  assert.match(told(again.got, "tour")[0]!, /Tour/);
+
+  again.line.receive({ tourStatus: true });
+  const asked = () => again.got.find((m) => "ask" in m && m.kind === "pick") as { ask: number; items: { label: string }[] } | undefined;
+  await until("the list", () => asked() !== undefined);
+  assert.deepEqual(asked()!.items.map((i) => i.label), ["Show Tour", "Stop Playing"]);
+  again.line.receive({ answer: asked()!.ask, value: 1 });
+  await until("the item is gone", () => told(again.got, "tour").at(-1) === null);
 });

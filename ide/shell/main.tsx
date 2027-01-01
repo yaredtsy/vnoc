@@ -5,7 +5,7 @@ import { createRoot } from "react-dom/client";
 
 import type { Answered, Frame, NoticeKind, State } from "../wire.ts";
 import { Attention } from "./attention.tsx";
-import { Messages, Modal, useAsks } from "./dialogs.tsx";
+import { Messages, Modal, Question, useAsks } from "./dialogs.tsx";
 import { type Menus, groupsOf, isButtons } from "./entries.ts";
 import { type Line, type LineState, connect } from "./frames.ts";
 import { isSearchKey, onMac } from "./keys.ts";
@@ -13,7 +13,7 @@ import { Icon } from "./icon.tsx";
 import { List } from "./list.tsx";
 import { Menu, type OpenMenu } from "./menu.tsx";
 import { NO_KEY_SENTENCE, Notice, STOPPED, Sentence } from "./notice.tsx";
-import { noticeText } from "./words.ts";
+import { UNTRUSTED, noticeText } from "./words.ts";
 
 // The page around the pages (docs/38-standalone/04-the-shell.md): the sidebar, the canvas, and the docs page when it is opened, each in a frame. At `/`
 // the same bundle is the list of projects.
@@ -24,7 +24,7 @@ const HOME = location.pathname;
 const DOCS_KEY = `vnoc:${HOME}docs`;
 /** what a `when` reads of the page a right-click was in: VS Code's `webviewId` */
 const VIEW: Record<Frame, string> = { sidebar: "vnoc.structure", canvas: "vnoc.canvas", docs: "vnoc.docs" };
-const NOTHING: Required<State> = { keys: {}, names: [], busy: false, attention: [] };
+const NOTHING: Required<State> = { keys: {}, names: [], busy: false, attention: [], tour: null, trusted: true };
 /** the one button of each notice */
 const BUTTON: Record<NoticeKind, string> = { untrusted: "Trust This Folder", coreStopped: "Try Again" };
 
@@ -51,6 +51,13 @@ function Shell() {
   const now = useRef({ ui, menus });
   now.current = { ui, menus };
 
+  /** the shell asks whether the folder is to be trusted */
+  const [trusting, setTrusting] = useState(false);
+  const trust = () => {
+    line.current?.trust();
+    forget("untrusted");
+    setTrusting(false);
+  };
   /** goes up each time a page asks for Needs Attention */
   const [askedAttention, setAskedAttention] = useState(0);
 
@@ -90,6 +97,7 @@ function Shell() {
         // what was asked over the line that is gone is answered by nobody
         asks.clear();
         setMenu(null);
+        setTrusting(false);
         if (gone !== undefined) setFolder(gone);
       },
       frames: () => (docsOpen.current ? ["sidebar", "canvas", "docs"] : ["sidebar", "canvas"]),
@@ -99,6 +107,7 @@ function Shell() {
         setNotices({});
         asks.clear();
         setMenu(null);
+        setTrusting(false);
         setUi(NOTHING);
         setName(next);
         document.title = `${next} · V-NOC`;
@@ -164,47 +173,64 @@ function Shell() {
   return (
     <>
       {generation > 0 && (
-        <main>
-          <div className="side">
-            {ui.busy && <div className="busy" role="progressbar" aria-label="Reading" />}
-            <div className="head title">
-              <a className="project" href="/" title="All projects">
-                {name}
-              </a>
-              {buttons("view/title", { view: "vnoc.structure" }).map((item) => (
-                <button key={item.command} className="icon" title={item.title} aria-label={item.title} data-command={item.command} onClick={() => run(item.command)}>
-                  {item.icon === undefined ? item.title : <Icon name={item.icon} />}
+        <div className="window">
+          <main>
+            <div className="side">
+              {ui.busy && <div className="busy" role="progressbar" aria-label="Reading" />}
+              <div className="head title">
+                <a className="project" href="/" title="All projects">
+                  {name}
+                </a>
+                {buttons("view/title", { view: "vnoc.structure" }).map((item) => (
+                  <button key={item.command} className="icon" title={item.title} aria-label={item.title} data-command={item.command} onClick={() => run(item.command)}>
+                    {item.icon === undefined ? item.title : <Icon name={item.icon} />}
+                  </button>
+                ))}
+                <button className="icon" title="More Actions…" aria-label="More Actions" data-more="vnoc.structure" onClick={(e) => titleMenu("vnoc.structure", e.currentTarget)}>
+                  <Icon name="ellipsis" />
                 </button>
-              ))}
-              <button className="icon" title="More Actions…" aria-label="More Actions" data-more="vnoc.structure" onClick={(e) => titleMenu("vnoc.structure", e.currentTarget)}>
-                <Icon name="ellipsis" />
-              </button>
+              </div>
+              <PageFrame key={`sidebar ${generation}`} page="sidebar" title={`${name}: structure`} line={line} />
+              {ui.attention.length > 0 && (
+                <Attention
+                  rows={ui.attention}
+                  asked={askedAttention}
+                  buttons={({ drawn }) => buttons("view/item/context", { view: "vnoc.attention", viewItem: drawn.context })}
+                  run={run}
+                  rowMenu={({ drawn, row }, place, from) => openMenu("view/item/context", { view: "vnoc.attention", viewItem: drawn.context }, place, row, from)}
+                  titleMenu={(from) => titleMenu("vnoc.attention", from)}
+                />
+              )}
             </div>
-            <PageFrame key={`sidebar ${generation}`} page="sidebar" title={`${name}: structure`} line={line} />
-            {ui.attention.length > 0 && (
-              <Attention
-                rows={ui.attention}
-                asked={askedAttention}
-                buttons={({ drawn }) => buttons("view/item/context", { view: "vnoc.attention", viewItem: drawn.context })}
-                run={run}
-                rowMenu={({ drawn, row }, place, from) => openMenu("view/item/context", { view: "vnoc.attention", viewItem: drawn.context }, place, row, from)}
-                titleMenu={(from) => titleMenu("vnoc.attention", from)}
-              />
+            <PageFrame key={`canvas ${generation}`} page="canvas" title={`${name}: canvas`} line={line} />
+            {docs !== null && <PageFrame key={`docs ${generation}`} page="docs" title={`${name}: docs`} query={docs} line={line} />}
+          </main>
+          <footer>
+            {ui.tour !== null && (
+              <button className="tour" title="The tour: show it, stop writing it, or stop playing it" onClick={() => line.current?.tourStatus()}>
+                {ui.tour}
+              </button>
             )}
-          </div>
-          <PageFrame key={`canvas ${generation}`} page="canvas" title={`${name}: canvas`} line={line} />
-          {docs !== null && <PageFrame key={`docs ${generation}`} page="docs" title={`${name}: docs`} query={docs} line={line} />}
-        </main>
+            {!ui.trusted && (
+              <button className="trust" onClick={() => setTrusting(true)}>
+                <Icon name="workspace-untrusted" />
+                Not trusted
+              </button>
+            )}
+          </footer>
+        </div>
       )}
       {menu !== null && <Menu menu={menu} choose={run} close={closeMenu} />}
+      {trusting && <Question text={UNTRUSTED} button="Trust This Folder" run={trust} cancel={() => setTrusting(false)} />}
       <Modal entries={asks.entries} answer={asks.answer} send={send} />
       <div className="notices">
-        {(Object.keys(notices) as NoticeKind[]).map((kind) => (
+        {(Object.keys(notices) as NoticeKind[]).filter((kind) => kind !== "untrusted" || !ui.trusted).map((kind) => (
           <div key={kind} className="box" role="status" data-notice={kind}>
             <Sentence text={noticeText(kind, notices[kind]!)} />
             <button
               onClick={() => {
-                line.current?.[kind === "untrusted" ? "trust" : "tryAgain"]();
+                if (kind === "untrusted") return trust();
+                line.current?.tryAgain();
                 forget(kind);
               }}
             >

@@ -31,6 +31,8 @@ export interface ProjectOptions {
   link(): CoreLink;
   /** *Trust This Folder*: the folder's programs may run from the next start of its core on */
   trust(): void;
+  /** whether they may already */
+  trusted(): boolean;
   log(line: string): void;
 }
 
@@ -38,7 +40,7 @@ export interface Project extends Front {
   stop(): Promise<void>;
 }
 
-export function createProject({ folder, store, link, trust, log }: ProjectOptions): Project {
+export function createProject({ folder, store, link, trust, trusted, log }: ProjectOptions): Project {
   const pages = new BrowserPages();
   const tellState = (state: State) => pages.tell({ state });
   const dialogs = createDialogs({ tell: (message) => pages.tell(message), there: () => pages.hasTab(), log, busy: (busy) => tellState({ busy }) });
@@ -49,6 +51,8 @@ export function createProject({ folder, store, link, trust, log }: ProjectOption
   let handlers: Handlers;
   /** there is a tab */
   let there = false;
+  /** the tour's item at the foot */
+  let tour: string | null = null;
   /** what still holds */
   const notices = new Map<NoticeKind, string>();
   /** a start of the core that was asked for by a button */
@@ -76,10 +80,11 @@ export function createProject({ folder, store, link, trust, log }: ProjectOption
   };
 
   /** all of it, for a tab that connects */
-  const whole = (): State => ({ keys: Object.fromEntries(keys), names: [...MENU], busy: dialogs.isBusy(), attention: attentionOf(window!) });
+  const whole = (): State => ({ keys: Object.fromEntries(keys), names: [...MENU], busy: dialogs.isBusy(), attention: attentionOf(window!), tour, trusted: trusted() });
 
   const open = (): VnocWindow => {
     keys.clear();
+    tour = null;
     const editor: Editor = {
       folder,
       store,
@@ -94,8 +99,7 @@ export function createProject({ folder, store, link, trust, log }: ProjectOption
       log,
       treeClick: () => "auto",
       copy: async (text) => pages.tell({ show: "copy", text }),
-      // the foot is S5
-      tourStatus: () => {},
+      tourStatus: (text) => tellState({ tour: (tour = text) }),
       untrusted: (message) => notice("untrusted", message),
       coreStopped: (reason) => notice("coreStopped", reason),
     };
@@ -121,11 +125,13 @@ export function createProject({ folder, store, link, trust, log }: ProjectOption
     else log(`not an entry of a menu: ${String(name)}`);
   }
 
-  /** The core is started again, and hears at `initialize` that the folder is trusted. The call tree that was refused is asked for again by itself. */
+  /** The core is started again, and hears at `initialize` that the folder is trusted. A call tree that was refused is asked for again by itself. */
   function trustFolder(): void {
-    if (!notices.delete("untrusted")) return;
+    if (trusted()) return;
+    notices.delete("untrusted");
     notices.delete("coreStopped");
     trust();
+    tellState({ trusted: true });
     busy = window!.core.restart().catch((e) => notice("coreStopped", wordsOf(e)));
   }
 
@@ -153,6 +159,7 @@ export function createProject({ folder, store, link, trust, log }: ProjectOption
     if ("front" in message) return pages.setFront(message.front);
     if ("answer" in message || "typing" in message || "active" in message) return dialogs.receive(message);
     if ("command" in message) return choose(vnoc, message.command, message.argument);
+    if ("tourStatus" in message) return void vnoc.tourStatusClick().catch((e) => log(`the tour's item: ${wordsOf(e)}`));
     if ("closed" in message) {
       pages.closed(message.closed);
       if (message.closed !== "sidebar") vnoc.pageClosed(message.closed);

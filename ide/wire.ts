@@ -49,6 +49,10 @@ export interface State {
   busy?: boolean;
   /** the groups of Needs Attention that have rows */
   attention?: AttentionNode[];
+  /** the tour's item at the foot (`▶ Tour 3/10`), or `null` for none */
+  tour?: string | null;
+  /** the folder may run programs that it can choose (docs/38-standalone/03-the-server.md §4) */
+  trusted?: boolean;
 }
 
 /** shell → server: what the person did with a message or a question */
@@ -68,6 +72,8 @@ export type ToServer =
   | { front: boolean }
   /** the shell took this page's frame away */
   | { closed: Frame }
+  /** the tour's item at the foot was clicked */
+  | { tourStatus: true }
   /** the button of a notice. Only the shell's own buttons send these: what a page posts is always `{ page, message }` */
   | { trust: true }
   | { tryAgain: true }

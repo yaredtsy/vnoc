@@ -154,6 +154,7 @@ export function createProjects({ home, link, log, tell, idleMs = IDLE_PROJECT_MS
           store,
           link: () => link(known.path, () => row(id)?.trusted === true),
           trust: () => trust(id),
+          trusted: () => row(id)?.trusted === true,
           log: (line) => log(`[${path.basename(known.path)}] ${line}`),
         });
         held = { folder: known.path, project };

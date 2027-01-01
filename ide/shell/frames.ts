@@ -51,6 +51,8 @@ export interface Line {
   answer(message: Answered): void;
   /** *Trust This Folder* */
   trust(): void;
+  /** the tour's item at the foot was clicked */
+  tourStatus(): void;
   /** *Try Again*, for a core that stays down */
   tryAgain(): void;
 }
@@ -153,6 +155,7 @@ export function connect(address: string, events: LineEvents): Line {
     answer: send,
     command: (name, argument) => send({ command: name, argument }),
     trust: () => send({ trust: true }),
+    tourStatus: () => send({ tourStatus: true }),
     tryAgain: () => send({ tryAgain: true }),
   };
 }

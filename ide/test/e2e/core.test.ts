@@ -35,6 +35,7 @@ test("*Add Doc* writes the ID line on disk: the core takes the document as the s
     store: createStore(openHome(path.join(tmp, "home"), () => {}), "windows/000000000000.json", () => {}),
     link: () => new ProcessLink({ command: programs.core, args: ["--stdio"], initializationOptions: () => ({ drivers: programs.drivers, root: folder, trusted: false }), log: (line) => lines.push(line) }),
     trust: () => {},
+    trusted: () => false,
     log: (line) => lines.push(line),
   });
   t.after(async () => {

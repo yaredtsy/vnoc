@@ -19,9 +19,52 @@ body {
   font: 13px/1.5 -apple-system, BlinkMacSystemFont, "Segoe WPC", "Segoe UI", system-ui, Ubuntu, "Droid Sans", sans-serif;
 }
 
+.window {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
 main {
   display: flex;
-  height: 100%;
+  flex: 1;
+  min-height: 0;
+}
+
+/* the foot: the tour's item and *Not trusted*. The theme and help come later */
+footer {
+  display: flex;
+  flex: none;
+  align-items: stretch;
+  gap: 2px;
+  height: 22px;
+  padding: 0 6px;
+  border-top: 1px solid #2b2b2b;
+  font-size: 12px;
+}
+
+footer button {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 6px;
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  white-space: nowrap;
+}
+
+footer button:hover {
+  background: var(--toolbar-hover);
+}
+
+footer button:focus-visible {
+  outline-offset: -1px;
+}
+
+footer .trust {
+  margin-left: auto;
+  color: var(--warning);
 }
 
 iframe {
