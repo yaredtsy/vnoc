@@ -2,6 +2,7 @@ target/
 node_modules/
 extension/dist/
 extension/media/webview/
+webview/dist-code/
 extension/bin/*
 !extension/bin/.gitkeep
 *.vsix

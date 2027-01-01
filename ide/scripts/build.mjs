@@ -15,8 +15,10 @@ import { menusOf } from "./menus.mjs";
 const ide = join(fileURLToPath(import.meta.url), "..", "..");
 const dist = join(ide, "dist");
 const pages = join(ide, "..", "extension", "media", "webview");
+/** the code editor, which only the browser has */
+const code = join(ide, "..", "webview", "dist-code");
 
-if (!existsSync(join(pages, "assets", "index.js")) || !existsSync(join(pages, "assets", "sidebar.js"))) {
+if (![join(pages, "assets", "index.js"), join(pages, "assets", "sidebar.js"), join(code, "assets", "code.js")].every((file) => existsSync(file))) {
   console.error("The pages are not built: run `pnpm --filter vnoc-webview build` first.");
   process.exit(1);
 }
@@ -41,6 +43,8 @@ await Promise.all([
   esbuild.build({ ...browser, entryPoints: ["shell/bridge.ts"], outfile: "dist/shell/bridge.js", format: "iife" }),
 ]);
 cpSync(pages, join(dist, "pages"), { recursive: true });
+// its script, its style and its chunks, beside the other pages'; nothing of it has a name of theirs that says something else
+cpSync(join(code, "assets"), join(dist, "pages", "assets"), { recursive: true, force: false });
 writeFileSync(join(dist, "shell", "menus.json"), JSON.stringify(menusOf(JSON.parse(readFileSync(join(ide, "..", "extension", "package.json"), "utf8")))));
 writeFileSync(join(dist, "shell", "codicons.css"), codiconsCss(readFileSync(join(pages, "assets", "index.css"), "utf8")));
 cpSync(join(ide, "..", "extension", "media", "icon.png"), join(dist, "shell", "icon.png"));

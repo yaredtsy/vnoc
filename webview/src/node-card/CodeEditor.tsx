@@ -5,7 +5,7 @@ import { CODE_LINE_H } from "../canvas/layout.ts";
 import { CODE_FIELD_CLASS } from "./codeField.ts";
 import { platformNow, staysInCode, swallows } from "./cardKeys.ts";
 import type { EditState } from "./editState.ts";
-import { currentTheme, languageOf, loadMonaco } from "./monaco.ts";
+import { languageOf, lineNumbersFrom, loadMonaco, lookOf } from "./monaco.ts";
 
 // The code editor of a card (docs/17-edit-in-canvas.md §4), and of the doc panel (§8): Monaco, read-only until a draft is `editing`, with the key rules of 9.0, 9.2c and 9.2d. The
 // text it shows and what typing does are the caller's (`text`, `onText`, `onSave`): the draft lives in the drafts store, not here.
@@ -44,18 +44,10 @@ export function CodeEditor({ text, path, firstLine, editState, writable, onText,
       if (disposed || !host.current) return;
       const i = initial.current;
       editor.current = monaco.editor.create(host.current, {
+        ...lookOf(i.firstLine),
         value: i.text,
         language: i.language ?? languageOf(i.path),
-        // Monaco's own hidden textarea, not its EditContext (a div): VS Code's webview takes ⌘X and ⌘V, and sends them back to the page to run on the focused
-        // element, where a textarea cuts and pastes and the EditContext div did nothing (⌘C only reads the selection, so it worked)
-        editContext: false,
         readOnly: !i.editable,
-        theme: currentTheme(), // Shiki builds its colour map when an editor is created with a theme; without it everything is one colour
-        automaticLayout: true, // the card is resized by the canvas; Monaco follows its container
-        minimap: { enabled: false },
-        scrollBeyondLastLine: false,
-        lineNumbers: (n) => String(n + i.firstLine - 1), // lines of the file, not of the slice
-        lineNumbersMinChars: 4,
         folding: false,
         glyphMargin: false,
         renderLineHighlight: "none",
@@ -64,7 +56,6 @@ export function CodeEditor({ text, path, firstLine, editState, writable, onText,
         fontSize: 11,
         lineHeight: CODE_LINE_H, // the layout makes a card's code view as tall as its lines (`codeViewHeight`)
         padding: { top: 4, bottom: 4 },
-        fontFamily: getComputedStyle(document.body).getPropertyValue("--editor-font") || "monospace",
         overviewRulerLanes: 0,
         hideCursorInOverviewRuler: true,
         scrollbar: { alwaysConsumeMouseWheel: false, verticalScrollbarSize: 8, horizontalScrollbarSize: 8 },
@@ -120,7 +111,7 @@ export function CodeEditor({ text, path, firstLine, editState, writable, onText,
     if (e.getValue() !== text) e.setValue(text);
     const model = e.getModel();
     if (model) loadMonaco().then((m) => !model.isDisposed() && m.editor.setModelLanguage(model, language ?? languageOf(path)));
-    e.updateOptions({ lineNumbers: (n) => String(n + firstLine - 1) });
+    e.updateOptions({ lineNumbers: lineNumbersFrom(firstLine) });
   }, [text, path, firstLine, language]);
 
   return <div ref={host} className={CODE_FIELD_CLASS} />;

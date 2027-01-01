@@ -1,0 +1,158 @@
+// The editor of the page: one Monaco, with one model for each node that was shown and where its reader was in it. The last 20 are kept, so going to another
+// node and back keeps the cursor, the scroll and the folds. It takes no typing.
+
+import { useEffect, useRef, useState } from "react";
+import type * as Monaco from "monaco-editor/editor/editor.api.js";
+
+import type { Range } from "@vnoc/shared/messages.ts";
+
+import { post } from "../host.ts";
+import { lineNumbersFrom, lookOf } from "../node-card/monaco.ts";
+import { loadCodeMonaco } from "./monaco.ts";
+import { type Shown, editsBetween, inText } from "./place.ts";
+
+const KEPT = 20;
+
+/** What is on the screen. */
+export interface Text {
+  /** which model: a node's id, or a file's path */
+  model: string;
+  language: string;
+  /** with `\n` */
+  text: string;
+  /** the file line of its first line, from 1 */
+  firstLine: number;
+  /** where its lines are in the file, for a place */
+  shown: Shown;
+  node: string | null;
+  path: string;
+  /** where to look, once for each `n`; `asked`: a line that was typed, gone to even where the text begins */
+  place: { range: Range; n: number; asked: boolean } | null;
+}
+
+interface Held {
+  model: Monaco.editor.ITextModel;
+  view: Monaco.editor.ICodeEditorViewState | null;
+}
+
+/** The text that changed goes in as edits, and the line at the top stays the line at the top. */
+function update(editor: Monaco.editor.IStandaloneCodeEditor, text: string): void {
+  const model = editor.getModel()!;
+  const edits = editsBetween(model.getValue(), text);
+  if (edits.length === 0) return;
+  const top = editor.getScrollTop() > 0 ? editor.getVisibleRanges()[0]?.startLineNumber : undefined;
+  const above = top === undefined ? 0 : editor.getScrollTop() - editor.getTopForLineNumber(top);
+  // a mark that moves with its line
+  const mark = top === undefined ? [] : model.deltaDecorations([], [{ range: { startLineNumber: top, startColumn: 1, endLineNumber: top, endColumn: 1 }, options: {} }]);
+  model.pushStackElement();
+  model.pushEditOperations([], edits, () => null);
+  model.pushStackElement();
+  const moved = mark.length > 0 ? model.getDecorationRange(mark[0])?.startLineNumber : undefined;
+  model.deltaDecorations(mark, []);
+  if (moved !== undefined) editor.setScrollTop(editor.getTopForLineNumber(moved) + above);
+}
+
+/** A place that is not empty is selected and in the middle; an empty one takes the cursor, but where the text begins: the second of one click changes nothing. */
+function goTo(editor: Monaco.editor.IStandaloneCodeEditor, shown: Shown, { range, asked }: NonNullable<Text["place"]>): void {
+  const model = editor.getModel()!;
+  const start = model.validatePosition(inText(shown, range.start));
+  const end = model.validatePosition(inText(shown, range.end));
+  if (start.lineNumber !== end.lineNumber || start.column !== end.column) {
+    editor.setSelection({ startLineNumber: start.lineNumber, startColumn: start.column, endLineNumber: end.lineNumber, endColumn: end.column });
+    editor.revealRangeInCenter(editor.getSelection()!);
+  } else if (asked || start.lineNumber > 1 || start.column > 1) {
+    editor.setPosition(start);
+    editor.revealPositionInCenterIfOutsideViewport(start);
+  }
+}
+
+export function CodeView({ shown, onEditor }: { shown: Text | null; onEditor: (editor: Monaco.editor.IStandaloneCodeEditor | null) => void }) {
+  const host = useRef<HTMLDivElement>(null);
+  const [made, setMade] = useState<{ monaco: typeof Monaco; editor: Monaco.editor.IStandaloneCodeEditor } | null>(null);
+  const models = useRef(new Map<string, Held>());
+  const drawn = useRef<string | null>(null);
+  const gone = useRef<number>(0);
+  /** what the cursor's line is counted from */
+  const now = useRef<Text | null>(null);
+
+  const say = (editor: Monaco.editor.IStandaloneCodeEditor) => {
+    const text = now.current;
+    if (text) post({ type: "codeDrawn", node: text.node, path: text.path, firstLine: text.firstLine, line: text.firstLine + (editor.getPosition()?.lineNumber ?? 1) - 1 });
+  };
+
+  useEffect(() => {
+    let editor: Monaco.editor.IStandaloneCodeEditor | undefined;
+    let disposed = false;
+    const kept = models.current;
+    void loadCodeMonaco().then((monaco) => {
+      if (disposed) return;
+      editor = monaco.editor.create(host.current!, {
+        ...lookOf(1),
+        model: null,
+        readOnly: true,
+        // VS Code's size, and its line
+        fontSize: 13,
+        lineHeight: 19,
+        folding: true,
+        showFoldingControls: "mouseover",
+        glyphMargin: false,
+        renderLineHighlight: "all",
+        guides: { indentation: true },
+        matchBrackets: "always",
+        occurrencesHighlight: "singleFile",
+        // the browser's own menu, for Copy
+        contextmenu: false,
+        fixedOverflowWidgets: true,
+        find: { addExtraSpaceOnTop: false },
+        scrollbar: { verticalScrollbarSize: 12, horizontalScrollbarSize: 12 },
+      });
+      editor.onDidChangeCursorPosition(() => say(editor!));
+      setMade({ monaco, editor });
+      onEditor(editor);
+    });
+    return () => {
+      disposed = true;
+      onEditor(null);
+      editor?.dispose();
+      kept.forEach((held) => held.model.dispose());
+      kept.clear();
+    };
+  }, []);
+
+  useEffect(() => {
+    now.current = null; // the moves of the cursor while the model changes, and under a sentence, are not a reader's
+    if (!made || !shown) return;
+    const { monaco, editor } = made;
+    const kept = models.current;
+    if (drawn.current !== shown.model) {
+      const before = drawn.current === null ? undefined : kept.get(drawn.current);
+      if (before) before.view = editor.saveViewState();
+      let held = kept.get(shown.model);
+      if (!held) {
+        held = { model: monaco.editor.createModel(shown.text, shown.language), view: null };
+        held.model.setEOL(monaco.editor.EndOfLineSequence.LF);
+      }
+      // the one used last is last
+      kept.delete(shown.model);
+      kept.set(shown.model, held);
+      editor.setModel(held.model);
+      if (held.view) editor.restoreViewState(held.view);
+      drawn.current = shown.model;
+      for (const [key, old] of kept) {
+        if (kept.size <= KEPT) break;
+        old.model.dispose();
+        kept.delete(key);
+      }
+    }
+    editor.updateOptions({ lineNumbers: lineNumbersFrom(shown.firstLine) });
+    update(editor, shown.text);
+    if (shown.place && shown.place.n !== gone.current) {
+      gone.current = shown.place.n;
+      goTo(editor, shown.shown, shown.place);
+    }
+    now.current = shown;
+    say(editor);
+  }, [made, shown]);
+
+  return <div ref={host} className="editor" />;
+}

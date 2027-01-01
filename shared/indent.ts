@@ -24,7 +24,7 @@ const MAX_DIFF_CELLS = 4_000_000;
  * For each line of `a`, the index of the line of `b` it is matched to, or -1: the longest common subsequence, after the lines the two share at the start and at
  * the end are matched without looking (an edit in the middle of a big class costs the size of the edit, not of the class).
  */
-function matchLines(a: readonly string[], b: readonly string[]): number[] {
+export function matchLines(a: readonly string[], b: readonly string[]): number[] {
   const match = new Array<number>(a.length).fill(-1);
   let head = 0;
   while (head < a.length && head < b.length && a[head] === b[head]) match[head] = head, head++;
