@@ -12,6 +12,7 @@ import { createStore } from "../server/editor/store.ts";
 import { openHome } from "../server/home.ts";
 import { NOT_YET } from "../server/notYet.ts";
 import { createProject } from "../server/project.ts";
+import type { WatcherOptions } from "../server/watch.ts";
 import type { Frame, State, ToShell } from "../wire.ts";
 
 /** A project over a pretend core, and a tab that records what it is sent. */
@@ -24,6 +25,10 @@ function open(t: TestContext) {
   const links = [link];
   let made = 0;
   let trusted = 0;
+  /** the watchers that were made: pretend ones, as the folder is */
+  const watchers: { options: WatcherOptions; asked: [string[], string[]][]; stopped: boolean }[] = [];
+  /** what ended, in order */
+  const ended: string[] = [];
   const project = createProject({
     folder: ROOT,
     store,
@@ -31,6 +36,17 @@ function open(t: TestContext) {
     trust: () => trusted++,
     trusted: () => trusted > 0,
     log: (line) => lines.push(line),
+    watch: (options) => {
+      const held = { options, asked: [] as [string[], string[]][], stopped: false };
+      watchers.push(held);
+      return {
+        watch: (extensions, skipped) => void held.asked.push([extensions, skipped]),
+        stop: async () => {
+          if (!held.stopped) ended.push("watcher");
+          held.stopped = true;
+        },
+      };
+    },
   });
   t.after(async () => {
     await project.stop();
@@ -51,7 +67,7 @@ function open(t: TestContext) {
     const events = (page: Frame) => got.flatMap((m) => ("to" in m && m.to === page && m.message.type === "event" ? [m.message.name] : []));
     return { line, got, note, ask, events };
   };
-  return { link, links, lines, tab, project, store, trusted: () => trusted };
+  return { link, links, lines, tab, project, store, trusted: () => trusted, watchers, ended };
 }
 
 test("a page asks and is answered, and hears what happens", async (t) => {
@@ -341,4 +357,51 @@ test("the foot has the tour's item, and a click on it offers what can be done to
   assert.deepEqual(asked()!.items.map((i) => i.label), ["Show Tour", "Stop Playing"]);
   again.line.receive({ answer: asked()!.ask, value: 1 });
   await until("the item is gone", () => told(again.got, "tour").at(-1) === null);
+});
+
+test("the files are followed from the core's languages; what is heard reaches the core and the docs page", async (t) => {
+  const { link, tab, watchers } = open(t);
+  const first = tab();
+  await first.ask("canvas", "structure");
+  await until("the languages", () => watchers[0].asked.length > 0);
+  assert.deepEqual(watchers[0].asked, [[[".py"], []]]);
+  const told = (method: string) => link.notified.filter((n) => n.method === method).map((n) => n.params);
+  watchers[0].options.report([]);
+  watchers[0].options.report([`${ROOT}/a.py`]);
+  assert.deepEqual(told("vnoc/filesChanged"), [{ paths: [] }, { paths: [`${ROOT}/a.py`] }]);
+  // events were lost: the structure is read again, as *Refresh Structure* does
+  watchers[0].options.lost();
+  assert.deepEqual(told("vnoc/rebuild"), [undefined]);
+});
+
+test("a folder that cannot be followed is said once for the project, to a tab", async (t) => {
+  const { link, tab, watchers } = open(t);
+  const first = tab();
+  await first.ask("canvas", "structure");
+  const said = (got: ToShell[]) => got.flatMap((m) => ("ask" in m && m.kind === "say" ? [m.text] : []));
+  // heard while no tab is there: the next one is told
+  first.line.gone();
+  watchers[0].options.failed("It cannot be followed.");
+  const later = tab();
+  assert.deepEqual(said(later.got), ["It cannot be followed."]);
+  watchers[0].options.failed("It cannot be followed.");
+  link.crash("The core stopped.");
+  later.line.receive({ tryAgain: true });
+  await until("a new window", () => watchers.length === 2);
+  watchers[1].options.failed("It cannot be followed.");
+  later.line.gone();
+  assert.deepEqual([said(later.got), said(tab().got)], [["It cannot be followed."], []]);
+});
+
+test("the watcher ends before its core, at the end and at *Try Again*", async (t) => {
+  const { link, tab, project, watchers, ended } = open(t);
+  link.stop = async () => void ended.push("core");
+  const first = tab();
+  await first.ask("canvas", "structure");
+  link.crash("The core stopped.");
+  first.line.receive({ tryAgain: true });
+  await until("a new window", () => watchers.length === 2);
+  assert.deepEqual(ended, ["watcher", "core"]);
+  await project.stop();
+  assert.deepEqual(ended.slice(2), ["watcher"]);
 });

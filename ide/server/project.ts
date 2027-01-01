@@ -7,6 +7,7 @@ import { wordsOf } from "@vnoc/host/askAgain.ts";
 import { type Handlers, serve } from "@vnoc/host/relay.ts";
 import { type AttentionRow, drawRow } from "@vnoc/host/attention.ts";
 import { type VnocWindow, createWindow } from "@vnoc/host/window.ts";
+import { languageExtensions, skippedFolderNames } from "@vnoc/shared/languages.ts";
 import type { Notes, RequestMessage } from "@vnoc/shared/messages";
 
 import type { AttentionNode, Frame, NoticeKind, State, ToServer } from "../wire.ts";
@@ -17,8 +18,9 @@ import { createShow } from "./editor/show.ts";
 import type { KeptStore } from "./editor/store.ts";
 import { MENU, notYet, withNotYet } from "./notYet.ts";
 import type { Front } from "./socket.ts";
+import { type Watcher, createWatcher } from "./watch.ts";
 
-// One open project: a core and a window of V-NOC over it (docs/38-standalone/03-the-server.md §4). The window is made when the first tab connects and
+// One open project: a core, a watcher of its files and a window of V-NOC over it (docs/38-standalone/03-the-server.md §4). The window is made when the first tab connects and
 // stays when the tab goes, so a reload is where it was. What the person is told with a button (a folder that is not trusted, a core that stays down) is
 // held here, so that a tab that connects later is told it too.
 
@@ -34,19 +36,25 @@ export interface ProjectOptions {
   /** whether they may already */
   trusted(): boolean;
   log(line: string): void;
+  /** a test stands in for the watcher of the files */
+  watch?: typeof createWatcher;
 }
 
 export interface Project extends Front {
   stop(): Promise<void>;
 }
 
-export function createProject({ folder, store, link, trust, trusted, log }: ProjectOptions): Project {
+export function createProject({ folder, store, link, trust, trusted, log, watch = createWatcher }: ProjectOptions): Project {
   const pages = new BrowserPages();
   const tellState = (state: State) => pages.tell({ state });
   const dialogs = createDialogs({ tell: (message) => pages.tell(message), there: () => pages.hasTab(), log, busy: (busy) => tellState({ busy }) });
   /** the menus' keys, as the window has set them */
   const keys = new Map<string, unknown>();
   let window: VnocWindow | undefined;
+  /** that of the window's files */
+  let watcher: Watcher | undefined;
+  /** that the folder is not followed was said, or waits for a tab to be said to: once for a project */
+  let unwatched: { words: string; said: boolean } | undefined;
   /** what its pages ask goes to these */
   let handlers: Handlers;
   /** there is a tab */
@@ -64,6 +72,30 @@ export function createProject({ folder, store, link, trust, trusted, log }: Proj
     notices.set(kind, text);
     pages.tell({ notice: kind, text });
   };
+
+  const tellUnwatched = () => {
+    if (!unwatched || unwatched.said || !there) return;
+    unwatched.said = true;
+    void dialogs.say("error", unwatched.words);
+  };
+
+  /** The files of the window's folder, as far as its core reads them: followed from when the core has said its languages. */
+  function follow(vnoc: VnocWindow): Watcher {
+    const files = watch({
+      folder,
+      touched: (file) => vnoc.docs.changed(file),
+      // a core that stays down reads the folder when it is started again
+      report: (paths) => void vnoc.core.notify("vnoc/filesChanged", { paths }).catch((e) => log(`the core was not told of changes: ${wordsOf(e)}`)),
+      lost: () => void Promise.resolve(vnoc.menu["vnoc.refreshStructure"]()).catch((e) => log(`the structure was not read again: ${wordsOf(e)}`)),
+      failed: (words) => {
+        unwatched ??= { words, said: false };
+        tellUnwatched();
+      },
+      log,
+    });
+    vnoc.core.onLanguages((languages) => files.watch(languageExtensions(languages).all, skippedFolderNames(languages)));
+    return files;
+  }
 
   /** V-NOC's own folder, which is at the git root: above the folder when a folder inside a repository was opened */
   const vnocFolder = async () => {
@@ -113,6 +145,7 @@ export function createProject({ folder, store, link, trust, trusted, log }: Proj
     actions.focusAttention = async () => pages.tell({ show: "attention" });
     const made = createWindow({ editor, link: link(), actions });
     made.attention.onChange(() => tellState({ attention: attentionOf(made) }));
+    watcher = follow(made);
     handlers = withNotYet(made.handlers, log, dialogs.say);
     made.start();
     return made;
@@ -139,8 +172,11 @@ export function createProject({ folder, store, link, trust, trusted, log }: Proj
   function tryAgain(): void {
     if (!notices.delete("coreStopped")) return;
     const old = window!;
+    const oldWatcher = watcher;
     dialogs.close();
     busy = (async () => {
+      // the watcher ends before its core
+      await oldWatcher?.stop();
       old.dispose();
       await old.stop();
       if (stopped) return;
@@ -193,6 +229,7 @@ export function createProject({ folder, store, link, trust, trusted, log }: Proj
       tellState(whole());
       for (const [kind, text] of notices) pages.tell({ notice: kind, text });
       dialogs.reopen();
+      tellUnwatched();
       return {
         receive,
         gone: () => {
@@ -206,10 +243,12 @@ export function createProject({ folder, store, link, trust, trusted, log }: Proj
     async stop() {
       stopped = true;
       dialogs.close();
+      await watcher?.stop();
       window?.dispose();
       await window?.stop();
       // a restart that was under way may have started a core after that
       await busy;
+      await watcher?.stop();
       window?.dispose();
       await window?.stop();
       store.close();

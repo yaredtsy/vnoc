@@ -32,6 +32,8 @@ await Promise.all([
     platform: "node",
     format: "esm",
     target: "node22",
+    // it has a native part, one for each system: it is installed beside ours, not bundled
+    external: ["@parcel/watcher"],
     // `ws` is CommonJS and requires Node's own modules
     banner: { js: 'import { createRequire } from "node:module";\nconst require = createRequire(import.meta.url);' },
   }),
