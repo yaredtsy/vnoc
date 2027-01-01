@@ -5,14 +5,13 @@ import type { Range } from "@vnoc/shared/messages.ts";
 
 import type { Placed } from "../canvas/layout.ts";
 import { on, request } from "../host.ts";
-import { unsavedDrafts, nextCard } from "../canvas/top-bar/unsavedDrafts.ts";
 import { useConnection } from "./connection.ts";
 import { canSave, docBaselineOf, draftFrom, indexMovedOn, markKey, noticeFor, sameShape, savedAs, settleTyping } from "./draftRules.ts";
 import { PAGE } from "./page.ts";
 import { useData } from "./data.ts";
 import { dropDraft, putDraft, setBaseline, setDraftState, setElsewhere, setNotice, setRefused, setSettling, useDrafts } from "./drafts.ts";
 import { dispatch } from "./session.ts";
-import { requestCodeFocus, setDocsOpen } from "./view.ts";
+import { requestCodeFocus } from "./view.ts";
 import { INDEX_MS } from "./written.ts";
 
 /** What an edit starts from: the card, and the code it shows (a call card's is its callee's). */
@@ -46,20 +45,6 @@ export function typeIn(id: string, key: string, text: string): void {
 
 /** Brings a card into view with the session's `reveal`, which a sidebar click sends too: its parents open so it is drawn, and the canvas centres on it and pulses it. */
 export const revealCard = (id: string): void => dispatch({ type: "reveal", id, canvas: true });
-
-/** The last card the bar's chip took you to: the next click goes to the one after it. */
-let lastCycled: string | null = null;
-
-/** The bar's "N unsaved drafts": reveals the next draft's card, cycling through them. */
-export function revealNextDraft(): void {
-  const found = unsavedDrafts(useDrafts.getState().drafts);
-  const next = found ? nextCard(found.cards, lastCycled) : null;
-  if (next === null) return;
-  lastCycled = next;
-  revealCard(next);
-  // a doc's draft shows in the doc panel: open it, for the node the draft was started on (the reveal selected it)
-  if (Object.values(useDrafts.getState().drafts).some((d) => d.kind === "doc" && d.card === next)) setDocsOpen(true);
-}
 
 /** The longest the card waits for the index to catch up with a save. */
 const INDEX_WAIT_MS = 3000;

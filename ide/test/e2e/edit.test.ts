@@ -72,6 +72,13 @@ const CONF = `def target(a):
 const FMT = `def shaped(y):
     return y+1
 `;
+const CALLS = `def callee(n):
+    return n
+
+
+def caller(n):
+    return callee(n)
+`;
 const LOSS = `def kept(a):
     return a
 `;
@@ -216,6 +223,7 @@ before(async () => {
   write(at("conf.py"), CONF);
   write(at("fmt.py"), FMT);
   write(at("loss.py"), LOSS);
+  write(at("calls.py"), CALLS);
   const git = gitIn(project);
   git.start();
   const vnoc = vnocIn(project);
@@ -375,6 +383,94 @@ test("the file changed in the function: a conflict, Show Diff in both themes, Re
   await writable(target);
   await line(target, "a + 200").waitFor();
   await picture("14-reloaded");
+});
+
+const box = (tab = page) => canvas(tab).getByRole("dialog", { name: /^Your draft of / });
+
+test("the function deleted: the box from the count, Copy Draft, Open in Editor, and back in its card", async () => {
+  write(at("conf.py"), CONF);
+  const target = await coded(...TARGET);
+  await line(target, "return a + 100").waitFor();
+  await typeAt(target, "return a + 100", " + 7");
+  // a second draft, with a card: the count goes from one to the other
+  await typeAt(await coded(...KEPT), "return a", "  # second");
+  const without = "def other():\n    return 0\n";
+  write(at("conf.py"), without);
+  await card(TARGET[0]).waitFor({ state: "detached" });
+  await until("two drafts counted", async () => (await chip().textContent())?.startsWith("2 "));
+
+  await chip().click();
+  await box().waitFor();
+  assert.equal(await box().locator("pre").textContent(), "def target(a):\n    return a + 100 + 7");
+  await box().getByText("Not found in conf.py any more.").waitFor();
+  await picture("15-gone-the-box");
+  await box().getByRole("button", { name: "Copy Draft" }).click();
+  await until("the draft on the clipboard", async () => (await page.evaluate(() => navigator.clipboard.readText())).includes("a + 100 + 7"));
+  await page.keyboard.press("Escape");
+  await box().waitFor({ state: "detached" });
+  assert.equal((await chip().textContent())?.startsWith("2 "), true, "Escape keeps the draft");
+  // the next click: the draft that has a card, and no box
+  await chip().click();
+  await card(KEPT[0]).locator('.view-line').first().waitFor();
+  await page.waitForTimeout(300);
+  assert.equal(await box().count(), 0);
+  await chip().click();
+  await box().waitFor();
+  await box().getByRole("button", { name: "Open in Editor" }).click();
+  await page.frameLocator("iframe.code").getByText("other").first().waitFor();
+  assert.equal(text("conf.py"), without, "nothing is written");
+  await picture("16-opened-from-the-box");
+
+  // the function comes back: the box goes, and the draft is in its card
+  write(at("conf.py"), CONF);
+  await box().waitFor({ state: "detached" });
+  const back = await coded(...TARGET);
+  await line(back, "a + 100 + 7").waitFor();
+  await line(back, "a + 100 + 7").click();
+  await saved(back, "conf.py", CONF.replace("a + 100", "a + 100 + 7"), "button");
+  await picture("17-back-and-saved");
+  await discardButton(await coded(...KEPT)).click();
+  write(at("conf.py"), CONF);
+});
+
+test("the file deleted: the box says so; Discard", async () => {
+  write(at("conf.py"), CONF);
+  const target = await coded(...TARGET);
+  await line(target, "return a + 100").waitFor();
+  await typeAt(target, "return a + 100", " + 8");
+  fs.rmSync(at("conf.py"));
+  await card(TARGET[0]).waitFor({ state: "detached" });
+  await chip().click();
+  await box().getByText("conf.py is not there any more.").waitFor();
+  await picture("18-the-file-gone");
+  await box().getByRole("button", { name: "Discard" }).click();
+  await box().waitFor({ state: "detached" });
+  assert.equal(await chip().count(), 0);
+  assert.equal(fs.existsSync(at("conf.py")), false, "the file is not made again");
+  write(at("conf.py"), CONF);
+});
+
+test("a call card's draft, the call gone and the function there", async () => {
+  await reveal([["file", "calls.py"], ["function", "caller"]]);
+  await card("calls.py::caller").getByRole("button", { name: "Expand caller" }).click();
+  const call = canvas().locator(`.react-flow__node[data-id^='call:["calls.py::caller",']`);
+  await call.getByRole("button", { name: "Code in Card", exact: true }).click();
+  await typeAt(call, "return n", " or 0");
+  await discardButton(call).waitFor();
+  write(at("calls.py"), CALLS.replace("return callee(n)", "return n"));
+  await call.waitFor({ state: "detached" });
+  await chip().click();
+  await box().getByText("The call it was typed in is gone. callee itself is still there.").waitFor();
+  await picture("19-the-call-gone");
+  // the function's own card names the same box
+  const own = await coded("calls.py::callee", [["file", "calls.py"], ["function", "callee"]]);
+  await box().getByRole("button", { name: "Close" }).click();
+  await own.getByRole("button", { name: "Being edited in another card" }).click();
+  await box().waitFor();
+  await box().getByRole("button", { name: "Discard" }).click();
+  await writable(own);
+  assert.equal(text("calls.py"), CALLS.replace("return callee(n)", "return n"), "nothing is written");
+  write(at("calls.py"), CALLS);
 });
 
 test("the ID line taken out: the question, Cancel, Save Anyway", async () => {

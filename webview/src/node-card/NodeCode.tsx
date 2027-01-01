@@ -7,8 +7,9 @@ import { useConnection } from "../state/connection.ts";
 import { useDirtyFiles } from "../state/dirty.ts";
 import { type CodeFacts, type DraftAction, baselineOf, codeMark, draftFor, editBlock, isWritable } from "../state/draftRules.ts";
 import { fileStateChanged, setBaseline, useDrafts } from "../state/drafts.ts";
-import { cardRef, copyDraft, openInEditor, reloadDraft, revealCard, saveDraft, saveFile, showDiff, typeIn } from "../state/edit.ts";
+import { cardRef, copyDraft, openInEditor, reloadDraft, saveDraft, saveFile, showDiff, typeIn } from "../state/edit.ts";
 import { clearCodeFocus, setCodeSize, useView } from "../state/view.ts";
+import { showDraft } from "../state/showDraft.ts";
 import { useWritten } from "../state/written.ts";
 import { CodeEditor } from "./CodeEditor.tsx";
 import { Elsewhere, SaveFirst, SaveNotice, StateLine, Waiting } from "./DraftLines.tsx";
@@ -91,7 +92,7 @@ export function NodeCode({ node }: { node: Placed }) {
   return (
     <>
       {mark?.kind === "elsewhere" ? (
-        <Elsewhere text={mark.text} tip={`${mark.text}: one draft per function. Click to show that card.`} onClick={() => revealCard(mark.holder)} />
+        <Elsewhere text={mark.text} tip={`${mark.text}: one draft per function. Click to show that card.`} onClick={() => node.key !== null && showDraft(node.key)} />
       ) : mark?.kind === "state" ? (
         <StateLine text={mark.text} actions={mark.actions} act={act} />
       ) : mark?.kind === "saveFirst" ? (
