@@ -10,7 +10,7 @@ import { type VnocWindow, createWindow } from "@vnoc/host/window.ts";
 import { languageExtensions, skippedFolderNames } from "@vnoc/shared/languages.ts";
 import type { Notes, RequestMessage } from "@vnoc/shared/messages";
 
-import type { AttentionNode, Frame, NoticeKind, State, ToServer } from "../wire.ts";
+import type { AttentionNode, Frame, NoticeKind, State, Theme, ToServer } from "../wire.ts";
 import { createDialogs } from "./editor/dialogs.ts";
 import { createFiles } from "./editor/files.ts";
 import { BrowserPages } from "./editor/pages.ts";
@@ -18,6 +18,7 @@ import { createShow } from "./editor/show.ts";
 import type { KeptStore } from "./editor/store.ts";
 import { MENU, notYet, withNotYet } from "./notYet.ts";
 import type { Front } from "./socket.ts";
+import type { Themes } from "./themes.ts";
 import { type Watcher, createWatcher } from "./watch.ts";
 
 // One open project: a core, a watcher of its files and a window of V-NOC over it (docs/38-standalone/03-the-server.md §4). The window is made when the first tab connects and
@@ -38,6 +39,8 @@ export interface ProjectOptions {
   log(line: string): void;
   /** the lines of this project's log, for *Show Log* */
   logText(): string;
+  /** the colours, the same for every project */
+  themes: Themes;
   /** a test stands in for the watcher of the files */
   watch?: typeof createWatcher;
 }
@@ -46,10 +49,12 @@ export interface Project extends Front {
   stop(): Promise<void>;
 }
 
-export function createProject({ folder, store, link, trust, trusted, log, logText, watch = createWatcher }: ProjectOptions): Project {
+export function createProject({ folder, store, link, trust, trusted, log, logText, themes, watch = createWatcher }: ProjectOptions): Project {
   const pages = new BrowserPages();
   const tellState = (state: State) => pages.tell({ state });
   const showLog = () => pages.tell({ show: "log", text: logText() });
+  // a choice in any project is this one's too
+  const offTheme = themes.onChange((theme) => tellState({ theme }));
   const dialogs = createDialogs({ tell: (message) => pages.tell(message), there: () => pages.hasTab(), log, busy: (busy) => tellState({ busy }) });
   /** the menus' keys, as the window has set them */
   const keys = new Map<string, unknown>();
@@ -115,7 +120,7 @@ export function createProject({ folder, store, link, trust, trusted, log, logTex
   };
 
   /** all of it, for a tab that connects */
-  const whole = (): State => ({ keys: Object.fromEntries(keys), names: [...MENU], busy: dialogs.isBusy(), attention: attentionOf(window!), tour, trusted: trusted() });
+  const whole = (): State => ({ keys: Object.fromEntries(keys), names: [...MENU], busy: dialogs.isBusy(), attention: attentionOf(window!), tour, trusted: trusted(), theme: themes.current() });
 
   const open = (): VnocWindow => {
     keys.clear();
@@ -159,6 +164,21 @@ export function createProject({ folder, store, link, trust, trusted, log, logTex
     const known = MENU.find((entry) => entry === name);
     if (known) void vnoc.menu[known](argument);
     else log(`not an entry of a menu: ${String(name)}`);
+  }
+
+  const THEMES: [Theme, string][] = [
+    ["system", "Same as the Computer"],
+    ["dark", "Dark"],
+    ["light", "Light"],
+  ];
+  /** The colours at the foot were clicked. */
+  async function chooseTheme(): Promise<void> {
+    const now = themes.current();
+    const chosen = await dialogs.pick(
+      THEMES.map(([theme, label]) => ({ label, theme, picked: theme === now })),
+      { title: "Colours" },
+    );
+    if (chosen) themes.choose(chosen.theme);
   }
 
   /** The core is started again, and hears at `initialize` that the folder is trusted. A call tree that was refused is asked for again by itself. */
@@ -207,6 +227,7 @@ export function createProject({ folder, store, link, trust, trusted, log, logTex
     if ("trust" in message) return trustFolder();
     if ("tryAgain" in message) return tryAgain();
     if ("showLog" in message) return showLog();
+    if ("theme" in message) return void chooseTheme().catch((e) => log(`the colours: ${wordsOf(e)}`));
   }
 
   function fromPage(vnoc: VnocWindow, page: Frame, said: RequestMessage | Notes): void {
@@ -246,6 +267,7 @@ export function createProject({ folder, store, link, trust, trusted, log, logTex
     },
     async stop() {
       stopped = true;
+      offTheme();
       dialogs.close();
       await watcher?.stop();
       window?.dispose();

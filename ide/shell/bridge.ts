@@ -1,6 +1,7 @@
 import { ATTRIBUTE, contextOf } from "./context.ts";
-import type { FromBridge } from "./frameMessages.ts";
+import { type FromBridge, isToBridge } from "./frameMessages.ts";
 import { isSearchKey, onMac } from "./keys.ts";
+import { themes } from "./theme.ts";
 
 // The script in front of each page, in its frame (docs/38-standalone/04-the-shell.md §1): what a VS Code webview gives a page and a browser does not. The
 // pages run unchanged over it.
@@ -29,6 +30,18 @@ let acquired = false;
     },
   };
 };
+
+// the colours of the HTML, and from then on the shell's: a frame believes its parent and nobody else (a frame inside it, an HTML doc's, can post anything)
+const theme = themes();
+window.addEventListener(
+  "message",
+  (e: MessageEvent) => {
+    if (e.source !== window.parent || e.origin !== location.origin || !isToBridge(e.data)) return;
+    e.stopImmediatePropagation();
+    theme(e.data.theme);
+  },
+  true,
+);
 
 // An answer or an event is the host's only when the shell sent it: a frame inside this page (an HTML doc's, or one it made) can post anything. Registered
 // before the page's own listeners, so what is stopped here they never hear. What the doc's frame says to the doc panel has other names and passes.

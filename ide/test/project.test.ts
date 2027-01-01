@@ -13,6 +13,7 @@ import { openHome } from "../server/home.ts";
 import { logLines } from "../server/logLines.ts";
 import { NOT_YET } from "../server/notYet.ts";
 import { createProject } from "../server/project.ts";
+import { createThemes } from "../server/themes.ts";
 import type { WatcherOptions } from "../server/watch.ts";
 import type { Frame, State, ToShell } from "../wire.ts";
 
@@ -21,7 +22,9 @@ function open(t: TestContext) {
   const link = new PretendLink();
   const lines: string[] = [];
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "vnoc-project-"));
-  const store = createStore(openHome(home, () => {}), "windows/000000000000.json", () => {});
+  const opened = openHome(home, () => {});
+  const store = createStore(opened, "windows/000000000000.json", () => {});
+  const themes = createThemes(opened);
   /** the cores that were made: `link` is the first */
   const links = [link];
   let made = 0;
@@ -39,6 +42,7 @@ function open(t: TestContext) {
     trusted: () => trusted > 0,
     log: (line) => (lines.push(line), kept.add(line)),
     logText: kept.text,
+    themes,
     watch: (options) => {
       const held = { options, asked: [] as [string[], string[]][], stopped: false };
       watchers.push(held);
@@ -70,7 +74,7 @@ function open(t: TestContext) {
     const events = (page: Frame) => got.flatMap((m) => ("to" in m && m.to === page && m.message.type === "event" ? [m.message.name] : []));
     return { line, got, note, ask, events };
   };
-  return { link, links, lines, tab, project, store, trusted: () => trusted, watchers, ended };
+  return { link, links, lines, tab, project, store, themes, home: opened, trusted: () => trusted, watchers, ended };
 }
 
 test("a page asks and is answered, and hears what happens", async (t) => {
@@ -423,4 +427,29 @@ test("*Show Log*, of a page and of the shell, sends the project's lines; nothing
   assert.equal(shown().length, 2);
   first.line.receive({ page: "canvas", message: { showLog: true } } as never);
   assert.equal(shown().length, 2);
+});
+
+test("the colours: a tab is told them, the button at the foot asks, and a choice is kept and told; a page cannot choose", async (t) => {
+  const { tab, themes, home } = open(t);
+  home.write("settings.json", { port: 4870, theme: "solarized" });
+  const first = tab();
+  const told = () => first.got.flatMap((m) => ("state" in m && m.state.theme ? [m.state.theme] : []));
+  assert.deepEqual(told(), ["system"], "a value that is none is the computer's");
+  await first.ask("canvas", "structure");
+
+  const asked = () => first.got.flatMap((m) => ("ask" in m && m.kind === "pick" ? [m] : []));
+  for (const page of ["sidebar", "canvas", "docs"] as const) first.line.receive({ page, message: { theme: "dark" } } as never);
+  assert.deepEqual([asked().length, themes.current()], [0, "system"]);
+  first.line.receive({ theme: true });
+  const [question] = asked();
+  assert.deepEqual([question.title, question.items.map((i) => [i.label, i.picked])], ["Colours", [["Same as the Computer", true], ["Dark", false], ["Light", false]]]);
+  first.line.receive({ answer: question.ask, value: 2 });
+  await until("the new colours", () => told().length === 2);
+  assert.deepEqual([told()[1], themes.current(), home.read("settings.json", (v): v is object => true)], ["light", "light", { port: 4870, theme: "light" }]);
+
+  // dismissed: nothing changes
+  first.line.receive({ theme: true });
+  first.line.receive({ answer: asked()[1].ask });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual([told().length, themes.current()], [2, "light"]);
 });

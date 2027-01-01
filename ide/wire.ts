@@ -5,6 +5,9 @@ import type { AttentionRow, DrawnRow } from "@vnoc/host/attention.ts";
 import type { InputOptions, PickItem } from "@vnoc/host/editor.ts";
 import type { EventMessage, Notes, Page, RequestMessage, ResponseMessage } from "@vnoc/shared/messages";
 
+/** The colours: those of the computer, dark or light. */
+export type Theme = "system" | "dark" | "light";
+
 /** A page the shell has a frame for. */
 export type Frame = "sidebar" | Page;
 
@@ -53,6 +56,8 @@ export interface State {
   tour?: string | null;
   /** the folder may run programs that it can choose (docs/38-standalone/03-the-server.md §4) */
   trusted?: boolean;
+  /** the colours, the same for every project */
+  theme?: Theme;
 }
 
 /** shell → server: what the person did with a message or a question */
@@ -74,6 +79,8 @@ export type ToServer =
   | { closed: Frame }
   /** the tour's item at the foot was clicked */
   | { tourStatus: true }
+  /** the colours at the foot were clicked: the server asks which. Only the shell's button sends this */
+  | { theme: true }
   /** the button of a notice. Only the shell's own buttons send these: what a page posts is always `{ page, message }` */
   | { trust: true }
   | { tryAgain: true }

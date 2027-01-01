@@ -1,9 +1,7 @@
-/* Dark only; the themes are S6 (docs/38-standalone/04-the-shell.md §4). The colours are those of the pages, whose names are in tokens.css. */
+/* The colours are those of the pages, whose names are in tokens.css, and their values are theme.css's (docs/38-standalone/04-the-shell.md §4): no
+   colour is written here. The two names tokens.css has no use for are named where they are used. */
+@import "./theme.css";
 @import "../../webview/src/tokens.css";
-
-html {
-  color-scheme: dark;
-}
 
 html,
 body,
@@ -31,7 +29,7 @@ main {
   min-height: 0;
 }
 
-/* the foot: the tour's item and *Not trusted*. The theme and help come later */
+/* the foot: the tour's item, *Not trusted* and the colours. Help comes later */
 footer {
   display: flex;
   flex: none;
@@ -39,7 +37,7 @@ footer {
   gap: 2px;
   height: 22px;
   padding: 0 6px;
-  border-top: 1px solid #2b2b2b;
+  border-top: 1px solid var(--border);
   font-size: 12px;
 }
 
@@ -48,6 +46,7 @@ footer button {
   align-items: center;
   gap: 4px;
   padding: 0 6px;
+  border: 0;
   border-radius: 0;
   background: none;
   color: inherit;
@@ -62,14 +61,19 @@ footer button:focus-visible {
   outline-offset: -1px;
 }
 
+footer .space {
+  flex: 1;
+}
+
 footer .trust {
-  margin-left: auto;
   color: var(--warning);
 }
 
 iframe {
   height: 100%;
   border: 0;
+  /* what is there until the page of a frame is drawn */
+  background: var(--background);
 }
 
 /* the sidebar's column. In a window that became small it and the docs page give way, so that all three are there */
@@ -78,6 +82,8 @@ iframe {
   display: flex;
   flex-direction: column;
   min-width: 140px;
+  background: var(--side-bar-bg);
+  color: var(--side-bar-fg);
 }
 
 /* the title of a view, with its buttons: above the sidebar the project's name, a way to the list */
@@ -87,7 +93,7 @@ iframe {
   align-items: center;
   gap: 2px;
   padding-right: 6px;
-  border-bottom: 1px solid #2b2b2b;
+  border-bottom: 1px solid var(--border);
 }
 
 a.project {
@@ -103,10 +109,11 @@ a.project {
 }
 
 a.project:hover {
-  background: #2a2d2e;
+  background: var(--list-hover-bg);
 }
 
 iframe.sidebar {
+  background: var(--side-bar-bg);
   flex: 1 1 0;
   width: 100%;
   min-height: 0;
@@ -128,7 +135,7 @@ iframe.docs {
   z-index: 2;
   flex: none;
   width: 1px;
-  background: #2b2b2b;
+  background: var(--border);
   cursor: col-resize;
   touch-action: none;
 }
@@ -162,7 +169,7 @@ iframe.docs {
   align-items: center;
   justify-content: center;
   padding: 24px;
-  background: rgb(30 30 30 / 85%);
+  background: color-mix(in srgb, var(--background) 85%, transparent);
   text-align: center;
 }
 
@@ -181,7 +188,7 @@ iframe.docs {
 }
 
 .notices .box {
-  box-shadow: 0 2px 12px rgb(0 0 0 / 50%);
+  box-shadow: 0 2px 12px var(--vscode-widget-shadow, rgb(0 0 0 / 50%));
 }
 
 .box {
@@ -207,22 +214,22 @@ iframe.docs {
 code {
   padding: 0 4px;
   border-radius: 3px;
-  background: #3a3a3a;
+  background: var(--code-bg);
   font: 12px Menlo, Monaco, Consolas, "Droid Sans Mono", "Courier New", monospace;
 }
 
 button {
   padding: 3px 12px;
-  border: 0;
+  border: 1px solid var(--vscode-button-border, transparent);
   border-radius: 2px;
-  background: #0e639c;
-  color: #fff;
+  background: var(--primary);
+  color: var(--primary-foreground);
   font: inherit;
   cursor: pointer;
 }
 
 button:hover {
-  background: #1177bb;
+  background: var(--vscode-button-hoverBackground, #1177bb);
 }
 
 .list {
@@ -255,7 +262,7 @@ button:hover {
 }
 
 .list li > a:hover {
-  background: #2a2d2e;
+  background: var(--list-hover-bg);
 }
 
 .list .name {
@@ -264,14 +271,14 @@ button:hover {
 
 .list .path {
   overflow: hidden;
-  color: #9d9d9d;
+  color: var(--muted-foreground);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .list div .name,
 .list div .when {
-  color: #9d9d9d;
+  color: var(--muted-foreground);
 }
 
 .message {
@@ -356,7 +363,7 @@ button.icon:hover {
   justify-content: center;
   align-items: flex-start;
   padding: 10vh 16px 16px;
-  background: rgb(0 0 0 / 35%);
+  background: var(--vscode-widget-shadow, rgb(0 0 0 / 35%));
 }
 
 .modal {
@@ -369,7 +376,7 @@ button.icon:hover {
   border: 1px solid var(--card-border);
   border-radius: 6px;
   background: var(--card);
-  box-shadow: 0 4px 24px rgb(0 0 0 / 60%);
+  box-shadow: 0 4px 24px var(--vscode-widget-shadow, rgb(0 0 0 / 60%));
 }
 
 .modal h2 {
@@ -533,7 +540,7 @@ button.icon:hover {
   border-radius: 6px;
   background: var(--popover);
   color: var(--popover-foreground);
-  box-shadow: 0 4px 16px rgb(0 0 0 / 50%);
+  box-shadow: 0 4px 16px var(--vscode-widget-shadow, rgb(0 0 0 / 50%));
   outline: none;
 }
 
@@ -568,7 +575,7 @@ button.icon:hover {
   flex-direction: column;
   max-height: 50%;
   min-height: 27px;
-  border-top: 1px solid #2b2b2b;
+  border-top: 1px solid var(--border);
 }
 
 .attention .head {

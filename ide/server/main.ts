@@ -4,6 +4,7 @@ import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import type { Programs } from "../launcher/programs.ts";
+import type { Theme } from "../wire.ts";
 import { createApi } from "./api.ts";
 import { findServer } from "./client.ts";
 import { ProcessLink } from "./coreLink.ts";
@@ -13,6 +14,7 @@ import { createHttp } from "./http.ts";
 import { isStranger } from "./peer.ts";
 import { type Projects, createProjects } from "./projects.ts";
 import { type Lines, createSocket } from "./socket.ts";
+import { createThemes } from "./themes.ts";
 import { VERSION } from "./version.ts";
 
 /** The port of a first start, until `settings.json` names another. */
@@ -53,6 +55,8 @@ export interface ListenOptions {
   firstMs?: number;
   /** whether a connection is another user's */
   stranger?(socket: Socket): boolean;
+  /** the colours the pages are drawn in */
+  theme?(): Theme;
   /** `/api/stop` was asked */
   stop?(): void;
   /** a tab came or went, or a folder was opened */
@@ -89,12 +93,12 @@ const notIfTaken = (e: NodeJS.ErrnoException): undefined => {
 };
 
 /** The pages of the projects, on a port that is bound. */
-export function serveOn(server: HttpServer, { dist, projects, token, key, log, firstMs, stranger = isStranger, stop = () => {}, changed = () => {} }: ListenOptions): Listening {
+export function serveOn(server: HttpServer, { dist, projects, token, key, log, firstMs, stranger = isStranger, theme = () => "system", stop = () => {}, changed = () => {} }: ListenOptions): Listening {
   const tickets = createTickets();
   const at = (server.address() as AddressInfo).port;
   const enter = (id: string) => `http://127.0.0.1:${at}/enter/${tickets.issue(id)}`;
   let ending = false;
-  const serveFile = createHttp({ dist, key, use: (ticket) => tickets.use(ticket) });
+  const serveFile = createHttp({ dist, key, use: (ticket) => tickets.use(ticket), theme });
   const serveApi = createApi({
     prove: (number) => proofOf(token, at, number),
     health: () => ({ open: projects.openFolders(), stopping: ending }),
@@ -216,8 +220,10 @@ export async function serve({ programs, env = process.env, idleProjectMs, idleSe
     }, idleServerMs);
   };
 
+  const themes = createThemes(home);
   const projects = createProjects({
     home,
+    themes,
     log,
     tell: log,
     idleMs: idleProjectMs,
@@ -247,7 +253,7 @@ export async function serve({ programs, env = process.env, idleProjectMs, idleSe
   };
   const stop = () => (stopped ??= end().catch((e) => log(`it did not stop in order: ${String(e)}`)).finally(finish));
 
-  listening = serveOn(bound, { dist, log, projects, token, key: secret(), changed: used, stop: () => void stop() });
+  listening = serveOn(bound, { dist, log, projects, token, key: secret(), theme: themes.current, changed: used, stop: () => void stop() });
   log(`V-NOC ${VERSION} listens on 127.0.0.1:${listening.port}, pid ${process.pid}`);
   // keys of `settings.json` that are not ours to read stay as they are
   const settings = home.read("settings.json", isObject) ?? {};

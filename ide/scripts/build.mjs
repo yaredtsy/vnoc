@@ -44,3 +44,5 @@ cpSync(pages, join(dist, "pages"), { recursive: true });
 writeFileSync(join(dist, "shell", "menus.json"), JSON.stringify(menusOf(JSON.parse(readFileSync(join(ide, "..", "extension", "package.json"), "utf8")))));
 writeFileSync(join(dist, "shell", "codicons.css"), codiconsCss(readFileSync(join(pages, "assets", "index.css"), "utf8")));
 cpSync(join(ide, "..", "extension", "media", "icon.png"), join(dist, "shell", "icon.png"));
+// the shell's bundle has it inside; the pages in their frames link it
+cpSync(join(ide, "shell", "theme.css"), join(dist, "shell", "theme.css"));

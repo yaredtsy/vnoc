@@ -1,5 +1,5 @@
-import { type Answered, type Asked, type Frame, GONE, type Hello, KEY_ITEM, type ListRow, NO_KEY, type NoticeKind, type Remove, type State, TAKEN, type ToServer, type ToShell, UNKNOWN } from "../wire.ts";
-import { type FromBridge, isFromBridge } from "./frameMessages.ts";
+import { type Answered, type Asked, type Frame, GONE, type Hello, KEY_ITEM, type ListRow, NO_KEY, type NoticeKind, type Remove, type State, TAKEN, type Theme, type ToServer, type ToShell, UNKNOWN } from "../wire.ts";
+import { type FromBridge, type ToBridge, isFromBridge } from "./frameMessages.ts";
 
 // The line to the server, and what goes between it and the frames. It decides nothing about V-NOC.
 
@@ -57,6 +57,10 @@ export interface Line {
   tryAgain(): void;
   /** *Show Log* of that notice: the server sends the project's lines */
   showLog(): void;
+  /** the colours at the foot were clicked */
+  chooseTheme(): void;
+  /** the colours are these now: every frame is told, and one that loads later too */
+  theme(theme: Theme): void;
 }
 
 export function connect(address: string, events: LineEvents): Line {
@@ -68,6 +72,10 @@ export function connect(address: string, events: LineEvents): Line {
   let admitted = false;
   /** no line is up or being made, and one may be */
   let idle = false;
+  let theme: Theme | undefined;
+  const dress = (frame: HTMLIFrameElement) => {
+    if (theme) frame.contentWindow?.postMessage({ vnocShell: "theme", theme } satisfies ToBridge, location.origin);
+  };
 
   const send = (message: ToServer | Remove) => {
     if (admitted && socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message));
@@ -147,7 +155,12 @@ export function connect(address: string, events: LineEvents): Line {
   open();
 
   return {
-    frame: (page, element) => void (element ? frames.set(page, element) : frames.delete(page)),
+    frame: (page, element) => {
+      if (!element) return void frames.delete(page);
+      frames.set(page, element);
+      // its HTML may have been asked for before a change
+      element.addEventListener("load", () => dress(element));
+    },
     focus: (page) => frames.get(page)?.focus(),
     close: (page) => {
       if (frames.delete(page)) send({ closed: page });
@@ -160,5 +173,10 @@ export function connect(address: string, events: LineEvents): Line {
     tourStatus: () => send({ tourStatus: true }),
     tryAgain: () => send({ tryAgain: true }),
     showLog: () => send({ showLog: true }),
+    chooseTheme: () => send({ theme: true }),
+    theme: (next) => {
+      theme = next;
+      frames.forEach(dress);
+    },
   };
 }

@@ -13,6 +13,7 @@ import { ProcessLink } from "../../server/coreLink.ts";
 import { createStore } from "../../server/editor/store.ts";
 import { openHome } from "../../server/home.ts";
 import { createProject } from "../../server/project.ts";
+import { createThemes } from "../../server/themes.ts";
 import type { ToShell } from "../../wire.ts";
 
 // A project of the server over a real core, with no browser. It needs `cargo build -p vnoc` and `node ide/scripts/programs.mjs`.
@@ -38,6 +39,7 @@ test("*Add Doc* writes the ID line on disk: the core takes the document as the s
     trusted: () => false,
     log: (line) => lines.push(line),
     logText: () => lines.join("\n"),
+    themes: createThemes(openHome(path.join(tmp, "home"), () => {})),
   });
   t.after(async () => {
     await project.stop();

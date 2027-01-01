@@ -3,7 +3,7 @@ import "./shell.css";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 
-import type { Answered, Frame, NoticeKind, State } from "../wire.ts";
+import type { Answered, Frame, NoticeKind, State, Theme } from "../wire.ts";
 import { Attention } from "./attention.tsx";
 import { Messages, Modal, Question, useAsks } from "./dialogs.tsx";
 import { Divider } from "./divider.tsx";
@@ -14,6 +14,7 @@ import { Icon } from "./icon.tsx";
 import { List } from "./list.tsx";
 import { Log } from "./log.tsx";
 import { Menu, type OpenMenu } from "./menu.tsx";
+import { themes } from "./theme.ts";
 import { NO_KEY_SENTENCE, Notice, STOPPED, Sentence } from "./notice.tsx";
 import { DEFAULTS, type Widths, readWidths } from "./widths.ts";
 import { UNTRUSTED, noticeText } from "./words.ts";
@@ -29,7 +30,11 @@ const DOCS_KEY = `vnoc:${HOME}docs`;
 const WIDTHS_KEY = `vnoc:${HOME}widths`;
 /** what a `when` reads of the page a right-click was in: VS Code's `webviewId` */
 const VIEW: Record<Frame, string> = { sidebar: "vnoc.structure", canvas: "vnoc.canvas", docs: "vnoc.docs" };
-const NOTHING: Required<State> = { keys: {}, names: [], busy: false, attention: [], tour: null, trusted: true };
+const NOTHING: Required<Omit<State, "theme">> & Pick<State, "theme"> = { keys: {}, names: [], busy: false, attention: [], tour: null, trusted: true };
+/** what the button at the foot says of the colours */
+const THEMES: Record<Theme, string> = { system: "Same as the Computer", dark: "Dark", light: "Light" };
+/** the colours of the HTML, and from then on those the server says */
+const setTheme = themes();
 /** the one button of each notice */
 const BUTTON: Record<NoticeKind, string> = { untrusted: "Trust This Folder", coreStopped: "Try Again" };
 
@@ -135,7 +140,13 @@ function Shell() {
       },
       notice: (kind, text) => setNotices((held) => ({ ...held, [kind]: text })),
       ask: asks.receive,
-      update: (changed) => setUi((held) => ({ ...held, ...changed, keys: { ...held.keys, ...changed.keys } })),
+      update: (changed) => {
+        if (changed.theme !== undefined) {
+          setTheme(changed.theme);
+          line.current?.theme(changed.theme);
+        }
+        setUi((held) => ({ ...held, ...changed, keys: { ...held.keys, ...changed.keys } }));
+      },
       bridge: (page, frame, message) => {
         if (document.querySelector('[aria-modal="true"]')) return;
         if (message.vnocBridge === "search") return run("vnoc.search");
@@ -234,12 +245,16 @@ function Shell() {
                 {ui.tour}
               </button>
             )}
+            <span className="space" />
             {!ui.trusted && (
               <button className="trust" onClick={() => setTrusting(true)}>
                 <Icon name="workspace-untrusted" />
                 Not trusted
               </button>
             )}
+            <button className="theme" title={`Colours: ${THEMES[ui.theme ?? "system"]}`} aria-label={`Colours: ${THEMES[ui.theme ?? "system"]}`} onClick={() => line.current?.chooseTheme()}>
+              <Icon name="color-mode" />
+            </button>
           </footer>
         </div>
       )}
