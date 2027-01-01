@@ -51,7 +51,7 @@ async function recording(t: Parameters<typeof open>[0]) {
       ...w.link.notified.slice(from.notified).map((n) => `notify ${n.method}`),
     ];
   };
-  return { w, run };
+  return { w, run, did };
 }
 
 const intent = (of: object) => `intent ${JSON.stringify(of)}`;
@@ -168,4 +168,14 @@ test("an argument with a wrong or a missing field is refused with a sentence", a
   await refused("vnoc.tourPin", { tour: 3 }, NO_TOUR);
   await refused("vnoc.removeMissing", { row: "missing", node: { id: "x" } }, NO_MISSING);
   await refused("vnoc.openProblem", { row: "problem", problem: { text: "made up", file: "/etc/passwd", line: 0 } }, "That problem is not in the list any more.");
+});
+
+test("a problem is opened when the host holds it or when the side drew its row, never because a page says so", async (t) => {
+  const { w, run, did } = await recording(t);
+  const other: Problem = { text: "not in the list", file: "/elsewhere/x.py", line: 4 };
+  assert.deepEqual(await run("vnoc.openProblem", { row: "problem", problem: other }), []);
+  assert.deepEqual(await run("vnoc.openProblem", { row: "problem", problem: other, how: { problem: other } }), [], "a page cannot say that the side drew it");
+  await w.vnoc.menu["vnoc.openProblem"]({ row: "problem", problem: other }, { problem: other });
+  assert.equal(did.at(-1), `commands.openProblem ${JSON.stringify(other)}`);
+  assert.deepEqual(w.said.map((s) => s.text), Array(2).fill("V-NOC: That problem is not in the list any more."));
 });

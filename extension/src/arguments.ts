@@ -4,7 +4,7 @@ import * as vscode from "vscode";
 import type { How, MenuName } from "@vnoc/host/menu.ts";
 import type { Core } from "@vnoc/host/core.ts";
 import type { SessionStore } from "@vnoc/host/session.ts";
-import type { TreeNode } from "@vnoc/shared/messages";
+import type { Problem, TreeNode } from "@vnoc/shared/messages";
 import { chainAt, findNode, nodeAtPath } from "@vnoc/shared/tree";
 
 // What VS Code hands a command that a menu of the window's table (`host/menu.ts`) also has: a node, a Uri, the Explorer's list, or nothing at all, which means the node at the cursor.
@@ -53,6 +53,8 @@ export class Arguments {
     // the editor's or a tab's menu passes the file's Uri alone; the Explorer passes it with the list of selected ones. From an editor the canvas opens beside it
     const how: How = arg instanceof vscode.Uri && !Array.isArray(selected) ? { beside: true } : {};
     if (isTreeNode(arg)) return { argument: { nodeKey: arg.id }, how: { ...how, node: arg } };
+    // only the tree view of Needs Attention names this command here, and it draws the rows itself
+    if (name === "vnoc.openProblem") return { argument: arg, how: { problem: (arg as { problem?: Problem } | undefined)?.problem } };
     if (!ABOUT_A_NODE.has(name) || namesANode(arg)) return { argument: arg, how };
     // Show Docs follows the cursor unless something names a node: the Explorer, or a right-click on a tab that is not the active one
     const otherTab = arg instanceof vscode.Uri && vscode.window.activeTextEditor?.document.uri.toString() !== arg.toString();

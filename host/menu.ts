@@ -36,6 +36,8 @@ export interface How {
   node?: TreeNode;
   /** from an editor or a tab: the canvas opens beside it, so the code stays in view */
   beside?: boolean;
+  /** the problem of a row that the side drew itself (VS Code's tree view): no page sent it, so it is not looked up */
+  problem?: Problem;
 }
 
 export type MenuCommand = (argument?: unknown, how?: How) => Promise<unknown>;
@@ -259,10 +261,10 @@ const ENTRIES = {
     // only a file has something to open
     if (kind === "file") return p.commands.openAt(path as string, { start: { line: 0, character: 0 }, end: { line: 0, character: 0 } });
   },
-  "vnoc.openProblem": (p, argument) => {
-    // a problem names a file: only one the host holds is opened, whatever was sent
+  "vnoc.openProblem": (p, argument, how) => {
+    // a problem names a file anywhere on the disk: of what a page sent, only one the host holds is opened
     const asked = field(argument, "problem");
-    const held = field(argument, "row") === "problem" && asked ? p.attention.problem(asked as Problem) : undefined;
+    const held = how.problem ?? (field(argument, "row") === "problem" && asked ? p.attention.problem(asked as Problem) : undefined);
     if (!held) throw new Error("That problem is not in the list any more.");
     return p.commands.openProblem(held);
   },
