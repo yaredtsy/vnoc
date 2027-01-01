@@ -17,7 +17,7 @@ import { slowdown } from "@vnoc/shared/slowdown.ts";
 import type { Dialogs, Editor, Files, Show, Store } from "@vnoc/host/editor.ts";
 import { tourContext } from "@vnoc/host/tours.ts";
 import { stoppable } from "@vnoc/shared/tourWriting.ts";
-import { type Level, TourActions } from "@vnoc/host/tourActions.ts";
+import type { Level } from "@vnoc/host/tourActions.ts";
 import { type VnocWindow, type WindowActions, createWindow } from "@vnoc/host/window.ts";
 import * as path from "path";
 import { readingStarts, structureLine } from "./progress";
@@ -165,19 +165,8 @@ export function activate(ctx: vscode.ExtensionContext) {
       return openTourList.answers !== null ? items.find((i) => !i.heading && i.label === want) : pick(items, options);
     },
   };
-  const tourActions = new TourActions({
-    request: (method, params) => core.request(method, params as object | undefined),
-    view: (id) => tours.get(id),
-    dirtyFiles: () => dirty.paths,
-    save: async (paths) => {
-      const folder = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? "";
-      for (const p of paths) {
-        const doc = vscode.workspace.textDocuments.find((d) => d.uri.fsPath === path.join(folder, p));
-        // a save that did not happen (the file changed on disk meanwhile) stops it: the IDs are written into the file on disk, and the buffer would then disagree with it
-        if (doc && !(await doc.save())) throw new Error(`${p} could not be saved, so no ID was written. Save it (or revert it), then write the IDs.`);
-      }
-    },
-    say: async (level, text, buttons) => {
+  const tourDialogs: Pick<Dialogs, "say" | "pick" | "input"> = {
+    say: async (level, text, buttons = []) => {
       messagesSaid.push({ level, text, buttons });
       if (messageAnswers !== null) return messageAnswers.shift();
       const show = level === "info" ? vscode.window.showInformationMessage : level === "warn" ? vscode.window.showWarningMessage : vscode.window.showErrorMessage;
@@ -188,22 +177,17 @@ export function activate(ctx: vscode.ExtensionContext) {
         const want = pickAnswers.shift();
         return items.find((i) => i.label === want);
       }
-      return vscode.window.showQuickPick(items, { title: options.title, placeHolder: options.placeHolder, ignoreFocusOut: true });
+      return pick(items, options);
     },
-    // the dialog is the canvas page's: the host tells it, and the canvas comes up if it was not open
-    openDialog: (id, title) => {
-      tours.askDialog(id, title);
-      void panels.showCanvas();
+    input: async (options) => {
+      if (inputAnswers === null) return input(options);
+      const value = inputAnswers.shift();
+      return value === undefined ? undefined : { value, choice: 0 };
     },
+  };
+  // the tour actions' JSON files and the source control view: what of them only VS Code has
+  const tourFiles: WindowActions["tourFiles"] = {
     showChanges: () => void vscode.commands.executeCommand("workbench.view.scm"),
-    input: async (options) => (inputAnswers !== null ? inputAnswers.shift() : vscode.window.showInputBox({ title: options.title, prompt: options.prompt, value: options.value, ignoreFocusOut: true })),
-    // a tour that went to the trash cannot stay open: its context closes
-    closeIfOpen: (id) => {
-      const open = tourContext(store.get());
-      if (open && open.tour === id) store.dispatch({ type: "closeContext", id: open.id }, open.id);
-    },
-    deleted: (ids, tokens, words) => panels.emit("tourDeleted", { ids, tokens, words }),
-    refreshList: () => void tours.list().catch((e) => output.appendLine(`vnoc/tours: ${String((e as Error).message ?? e)}`)),
     // the files of **Export as JSON…** and **Import a Tour from JSON…**: the suite cannot answer a native dialog, it queues the path (`answerTourFiles`: undefined is a dismissed dialog)
     saveJson: async (suggested, text) => {
       const folder = vscode.workspace.workspaceFolders?.[0]?.uri;
@@ -240,9 +224,7 @@ export function activate(ctx: vscode.ExtensionContext) {
       );
     },
     clearRefusals: (target) => refusalMarks.delete(vscode.Uri.parse(target)),
-    checkAll: async () => (await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: "Checking tours…" }, () => tours.checkAll())).words,
-    copy: (text) => Promise.resolve(vscode.env.clipboard.writeText(text)),
-  });
+  };
   /** the untitled tabs **Open as JSON** made: each is the document of one tour, which **Import into This Tour** (on the tab's title bar) imports back into it */
   const jsonTabs = new Map<string, { id: string; doc: vscode.TextDocument }>();
   const refusalMarks = vscode.languages.createDiagnosticCollection("V-NOC tour");
@@ -363,7 +345,7 @@ export function activate(ctx: vscode.ExtensionContext) {
     focusAttention: async () => void (await vscode.commands.executeCommand("vnoc.attention.focus")),
     showLog: async () => output.show(),
     reportIssue: async () => void (await vscode.commands.executeCommand("vnoc.reportIssue")),
-    tourActions,
+    tourFiles,
     openChange: async (file) => {
       const root = core.gitRoot ?? (await core.loadStructure()).git_root;
       const uri = vscode.Uri.file(path.join(root, file));
@@ -373,10 +355,10 @@ export function activate(ctx: vscode.ExtensionContext) {
     },
     command: async (name) => void (await (name === "openFolder" ? vscode.commands.executeCommand("workbench.action.files.openFolder") : vscode.commands.executeCommand("vnoc.refreshStructure"))),
   };
-  const vnoc = createWindow({ editor, link, actions, trail, suiteDialogs: { openTour: openTourDialogs } });
+  const vnoc = createWindow({ editor, link, actions, trail, suiteDialogs: { openTour: openTourDialogs, tourActions: tourDialogs } });
   running = vnoc;
   // the names the rest of this function uses
-  const { core, session: store, callTrees, drafts: draftCopy, docs, tours, handlers } = vnoc;
+  const { core, session: store, callTrees, drafts: draftCopy, docs, tours, handlers, tourActions } = vnoc;
   vnoc.onTourAnnounced((tour) => noticed.push(tour));
   const help = { ctx, log: output, coreVersion: () => core.version() };
   panels = new Surfaces(

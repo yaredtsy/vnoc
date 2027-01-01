@@ -1,3 +1,5 @@
+import * as path from "node:path";
+
 import { callLookup } from "@vnoc/shared/calls.ts";
 import { languageExtensions, loadingLanguages } from "@vnoc/shared/languages.ts";
 import type { EditStartParams, EditStartResult, Notes, Page } from "@vnoc/shared/messages";
@@ -15,8 +17,9 @@ import { editorUntil, linkUntil } from "./ending.ts";
 import { type Deps, createHandlers } from "./relay.ts";
 import { saying } from "./saying.ts";
 import { SessionStore } from "./session.ts";
+import { type ActionDeps, TourActions } from "./tourActions.ts";
 import { Signal } from "./signal.ts";
-import { Tours, type ToursDeps, vnocIsAbove } from "./tours.ts";
+import { Tours, type ToursDeps, tourContext, vnocIsAbove } from "./tours.ts";
 
 // One window of V-NOC: the pieces, and how they are wired to each other. It does not know what it runs in: what it needs from outside is `editor` (`editor.ts`),
 // the line to the core `link` (`core.ts`), and the few things it cannot answer yet `actions`. Nothing here decides anything about V-NOC that a piece does not.
@@ -34,13 +37,14 @@ export type WindowActions = Pick<
   | "reportIssue"
   | "openChange"
   | "command"
-  | "tourActions"
   | "stageTicket"
 > & {
   /** Edit on a doc: the baseline of the whole file. That the other page has the doc is the window's to say. */
   editStartDoc(path: string, saveFirst: boolean): Promise<EditStartResult>;
   /** a doc was added: the first in a workspace is when to offer the coding agents' files (07 §3), a favour, not awaited */
   docAdded(): void;
+  /** what the tour actions do with JSON files and with the source control view (`tourActions.ts`) */
+  tourFiles: Pick<ActionDeps, "saveJson" | "openJson" | "pickJson" | "showRefusals" | "clearRefusals" | "showChanges">;
 };
 
 export interface WindowOptions {
@@ -49,8 +53,11 @@ export interface WindowOptions {
   actions: WindowActions;
   /** the suite's trail of what the tour holder asked the core and told the pages */
   trail?: ToursDeps["trail"];
-  /** the window suite's alone: it cannot click, so the list of **Open Tour…** is given dialogs of its own, which it records and answers. Nothing else asks through them */
-  suiteDialogs?: { openTour: Pick<Dialogs, "pick"> };
+  /**
+   * The window suite's alone: it cannot click, so the list of **Open Tour…** and the tour actions are given dialogs of their own, which it records and answers. Nothing else asks
+   * through them, so no other message is in its records.
+   */
+  suiteDialogs?: { openTour: Pick<Dialogs, "pick">; tourActions: Pick<Dialogs, "say" | "pick" | "input"> };
 }
 
 export type VnocWindow = ReturnType<typeof createWindow>;
@@ -147,9 +154,43 @@ export function createWindow({ editor: side, link: line, actions, trail, suiteDi
     editor.pages.open("canvas");
   };
 
+  // what the user does to a tour from a menu or a button: the messages say what the core answered (`tourActions.ts`)
+  const tourDialogs = suiteDialogs?.tourActions ?? editor.dialogs;
+  const tourActions = new TourActions({
+    ...actions.tourFiles,
+    request: (method, params) => core.request(method, params as object | undefined),
+    view: (id) => tours.get(id),
+    dirtyFiles: () => editor.files.dirty(),
+    save: async (paths) => {
+      for (const p of paths) {
+        const doc = await editor.files.open(path.join(editor.folder ?? "", p));
+        // a save that did not happen (the file changed on disk meanwhile) stops it: the IDs are written into the file on disk, and the buffer would then disagree with it
+        if (!(await doc.save())) throw new Error(`${p} could not be saved, so no ID was written. Save it (or revert it), then write the IDs.`);
+      }
+    },
+    say: (level, text, buttons) => tourDialogs.say(level, text, buttons),
+    pick: (items, { title, placeHolder }) => tourDialogs.pick(items, { title, placeholder: placeHolder }),
+    input: async ({ title, prompt, value }) => (await tourDialogs.input({ value, words: () => ({ title, prompt }) }))?.value,
+    // the dialog is the canvas page's: the host tells it, and the canvas comes up if it was not open
+    openDialog: (id, title) => {
+      tours.askDialog(id, title);
+      editor.pages.open("canvas");
+    },
+    // a tour that went to the trash cannot stay open: its context closes
+    closeIfOpen: (id) => {
+      const open = tourContext(session.get());
+      if (open && open.tour === id) session.dispatch({ type: "closeContext", id: open.id }, open.id);
+    },
+    deleted: (ids, tokens, words) => emit("tourDeleted", { ids, tokens, words }),
+    refreshList: () => void tours.list().catch((e) => editor.log(`vnoc/tours: ${String((e as Error).message ?? e)}`)),
+    checkAll: async () => (await editor.dialogs.progress("Checking tours…", () => tours.checkAll())).words,
+    copy: (text) => editor.copy(text),
+  });
+
   // what a page may ask of the host (`shared/messages.ts` lists it, `relay.ts` serves it)
   const handlers = createHandlers({
     ...actions,
+    tourActions,
     openAsk,
     addDoc: commands.addDocTo,
     rowClick: commands.rowClick,
@@ -236,6 +277,7 @@ export function createWindow({ editor: side, link: line, actions, trail, suiteDi
     handlers,
     commands,
     attention,
+    tourActions,
     /** what `vnoc.extensions` and `vnoc.callTreeExtensions` hold now */
     languageContexts: () => extensions,
     onTourAnnounced: announced.on,

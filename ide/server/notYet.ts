@@ -6,7 +6,20 @@ import type { WindowActions } from "@vnoc/host/window.ts";
 export const NOT_YET = "This is not in the browser yet.";
 
 /** What a page asks that the window would answer, and that needs what the browser does not have yet. */
-const REQUESTS: (keyof Handlers)[] = ["addDoc", "openTour", "pickCallSite"];
+const REQUESTS: (keyof Handlers)[] = [
+  "addDoc",
+  "openTour",
+  "pickCallSite",
+  "tourWriteIds",
+  "tourSettingsPick",
+  "tourDelete",
+  "tourUndo",
+  "tourDeleteFinished",
+  "tourShare",
+  "tourImportFile",
+  "tourCheckAll",
+  "tourAsk",
+];
 
 const refuse = (log: (line: string) => void, name: string) => async (): Promise<never> => {
   log(`not in the browser yet: ${name}`);
@@ -30,16 +43,13 @@ export function notYet(log: (line: string) => void): WindowActions {
     reportIssue: no("reportIssue"),
     openChange: no("openChange"),
     command: no("command"),
-    tourActions: {
-      writeIds: no("tourWriteIds"),
-      settings: no("tourSettingsPick"),
-      delete: no("tourDelete"),
-      undo: no("tourUndo"),
-      deleteFinished: no("tourDeleteFinished"),
-      share: no("tourShare"),
-      importFile: no("tourImportFile"),
-      checkAll: no("tourCheckAll"),
-      ask: no("tourAsk"),
+    tourFiles: {
+      saveJson: no("tourExportJson"),
+      openJson: no("tourOpenJson"),
+      pickJson: no("tourImportFile"),
+      showRefusals: no("showRefusals"),
+      clearRefusals: () => {},
+      showChanges: () => log("not in the browser yet: showChanges"),
     },
     stageTicket: () => 0,
   };

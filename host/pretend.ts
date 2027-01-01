@@ -205,7 +205,7 @@ export function open(t: TestContext, saved = new Map<string, string>()) {
     },
     files: {
       text: async (file) => documents.get(file)?.content ?? "",
-      dirty: () => [],
+      dirty: () => [...documents].filter(([, held]) => held.dirty).map(([file]) => path.relative(ROOT, file)),
       open: async (file) => openDocument(file),
       exists: async (file) => documents.has(file),
       kind: async (file) => (documents.has(file) ? "file" : folders.has(file) ? "folder" : undefined),
@@ -274,7 +274,7 @@ export function open(t: TestContext, saved = new Map<string, string>()) {
     reportIssue: unused,
     openChange: unused,
     command: unused,
-    tourActions: { writeIds: unused, settings: unused, delete: unused, undo: unused, deleteFinished: unused, share: unused, importFile: unused, checkAll: unused, ask: unused },
+    tourFiles: { saveJson: unused, openJson: unused, pickJson: unused, showRefusals: unused, clearRefusals: () => {}, showChanges: () => {} },
     stageTicket: () => 0,
   };
   const link = new PretendLink();
