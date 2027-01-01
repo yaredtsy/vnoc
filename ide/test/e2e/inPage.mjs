@@ -23,6 +23,7 @@ export const styled = () => document.body !== null && [...document.querySelector
 export const back = () => getComputedStyle(document.body).backgroundColor;
 export const backgroundOf = (element) => getComputedStyle(element).backgroundColor;
 export const fillOf = (element) => getComputedStyle(element).fill;
+export const bordersOf = (elements) => elements.map((element) => getComputedStyle(element).borderTopWidth);
 /** how large a drawing is, in its own units */
 export const sizeOf = (svg) => ({ width: svg.viewBox.baseVal.width, height: svg.viewBox.baseVal.height });
 /** a mark that a new load of the document would not have */

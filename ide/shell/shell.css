@@ -337,6 +337,7 @@ button.secondary {
 .box button.close,
 button.icon,
 button.close {
+  border: 0;
   flex: none;
   margin: 0;
   padding: 2px 4px;
@@ -550,6 +551,7 @@ button.icon:hover {
   gap: 8px;
   width: 100%;
   padding: 3px 12px;
+  border: 0;
   background: none;
   color: inherit;
   text-align: left;
@@ -638,6 +640,7 @@ button.icon:hover {
 .attention button.inline {
   flex: none;
   padding: 0 6px;
+  border: 0;
   background: var(--chip-active);
   color: var(--chip-active-foreground);
   font-size: 11px;

@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 
 import type { Frame, Page, Route } from "playwright-core";
 
-import { back, backgroundOf, fillOf, kind, mark as markHere, marked as isMarked, post, sizeOf, styled, wrongColours } from "./inPage.mjs";
+import { back, backgroundOf, bordersOf, fillOf, kind, mark as markHere, marked as isMarked, post, sizeOf, styled, wrongColours } from "./inPage.mjs";
 import { type Served, gitIn, pictures, served, until, vnocIn, write } from "./serve.ts";
 
 // A light and a dark theme (docs/38-standalone/06-steps.md, S6a): everything the window draws is in the theme chosen, from the first paint, and a change
@@ -189,6 +189,8 @@ test("the tree and the canvas, a menu, a question, a list and a message, in both
   await card("app.py::uses").waitFor();
   await mark();
   await both("01-the-tree-and-the-canvas");
+  const borders = await page.locator(".side button.icon").evaluateAll(bordersOf);
+  assert.deepEqual([...new Set(borders)], ["0px"], "an icon button has no border");
 
   await row("function", "uses").click({ button: "right", position: { x: 40, y: 8 } });
   await page.locator('.menu [data-command="vnoc.copyPath"]').hover();

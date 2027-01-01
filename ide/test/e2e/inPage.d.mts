@@ -8,4 +8,5 @@ export function post(): void;
 export function wrongColours(values: { theme: "dark" | "light"; own: string[]; other: string[] }): string[];
 export function backgroundOf(element: unknown): string;
 export function fillOf(element: unknown): string;
+export function bordersOf(elements: unknown[]): string[];
 export function sizeOf(svg: unknown): { width: number; height: number };
