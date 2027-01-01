@@ -83,9 +83,9 @@ test("a reload is where it was; the search's words are gone with the sidebar", a
 test("what the browser cannot do yet says so", async (t) => {
   const { lines, tab } = open(t);
   const first = tab();
-  assert.equal((await first.ask("canvas", "addDoc", { key: A })).error, NOT_YET);
+  assert.equal((await first.ask("canvas", "tourImportFile")).error, NOT_YET);
   assert.equal((await first.ask("sidebar", "command", { name: "openFolder" })).error, NOT_YET);
-  assert.ok(lines.includes("not in the browser yet: addDoc"));
+  assert.ok(lines.includes("not in the browser yet: tourImportFile"));
   assert.equal((await first.ask("canvas", "stageTicket")).result, 0);
 });
 

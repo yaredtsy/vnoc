@@ -60,18 +60,20 @@ export function createProject({ folder, store, link, trust, log }: ProjectOption
     pages.tell({ notice: kind, text });
   };
 
+  /** V-NOC's own folder, which is at the git root: above the folder when a folder inside a repository was opened */
+  const vnocFolder = async () => {
+    const gitRoot = window?.core.gitRoot;
+    return gitRoot === undefined ? undefined : path.join(await fs.realpath(gitRoot), ".vnoc");
+  };
+
   const open = (): VnocWindow => {
     keys.clear();
     const editor: Editor = {
       folder,
       store,
-      // the project's files, and V-NOC's own folder, which is at the git root: above the folder when a folder inside a repository was opened
-      files: createFiles(async () => {
-        const gitRoot = window?.core.gitRoot;
-        return gitRoot === undefined ? [folder] : [folder, path.join(await fs.realpath(gitRoot), ".vnoc")];
-      }),
+      files: createFiles(async () => [folder, (await vnocFolder()) ?? folder], vnocFolder),
       dialogs,
-      show: createShow((message) => pages.tell(message), log, dialogs.say),
+      show: createShow((message) => pages.tell(message), log, dialogs.say, (node, doc) => pages.openDocs(node, doc)),
       pages,
       setKey: (key, value) => {
         keys.set(key, value);

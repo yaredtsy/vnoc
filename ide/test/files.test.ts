@@ -19,7 +19,8 @@ test("a file as a document: its version, its lines, a range", () => {
   assert.equal(doc.text({ start: at(2, 8), end: at(99, 0) }), "pass\r\n");
   assert.equal(doc.version, textDoc(doc.text()).version, "the same text has the same version");
   assert.notEqual(doc.version, textDoc("class B:\n").version);
-  assert.ok(Number.isSafeInteger(doc.version));
+  // the core reads it as an i32
+  for (const text of ["", "a = 1\n", "b", "c", "d", "e"]) assert.ok(textDoc(text).version >= 0 && textDoc(text).version < 2 ** 31);
 });
 
 /** A project folder and a folder beside it. */
@@ -31,7 +32,7 @@ function folders(t: TestContext) {
   for (const folder of [path.join(project, "src"), outside]) fs.mkdirSync(folder, { recursive: true });
   fs.writeFileSync(path.join(project, "src", "a.py"), "a = 1\n");
   fs.writeFileSync(path.join(outside, "secret"), "a secret\n");
-  return { project, outside, files: createFiles(async () => [project]) };
+  return { project, outside, files: createFiles(async () => [project], async () => path.join(project, ".vnoc")) };
 }
 
 test("a file of the project is read; one outside it is not", async (t) => {
@@ -59,4 +60,62 @@ test("a link to a file outside the project is refused", { skip: process.platform
   const { project, outside, files } = folders(t);
   fs.symlinkSync(path.join(outside, "secret"), path.join(project, "src", "s.py"));
   await assert.rejects(files.text(path.join(project, "src", "s.py")), /outside the project/);
+});
+
+test("what a path is: a file, a folder, or nothing; nothing outside the project either", async (t) => {
+  const { project, outside, files } = folders(t);
+  assert.equal(await files.kind(path.join(project, "src", "a.py")), "file");
+  assert.equal(await files.kind(path.join(project, "src")), "folder");
+  assert.equal(await files.kind(project), "folder");
+  assert.equal(await files.kind(path.join(project, "gone")), undefined);
+  assert.equal(await files.kind(path.join(outside, "secret")), undefined);
+});
+
+/** A node folder under `.vnoc/`, with one file. */
+function node(project: string, name: string): string {
+  const folder = path.join(project, ".vnoc", "nodes", name);
+  fs.mkdirSync(folder, { recursive: true });
+  fs.writeFileSync(path.join(folder, "node.toml"), name);
+  return folder;
+}
+const text = (folder: string) => fs.readFileSync(path.join(folder, "node.toml"), "utf8");
+
+test("node folders are moved inside `.vnoc/`, with the folder above made", async (t) => {
+  const { project, files } = folders(t);
+  const [a, b] = [node(project, "a"), node(project, "b")];
+  const trash = path.join(project, ".vnoc", "local", "trash", "x", "nodes");
+  await files.move([{ from: a, to: path.join(trash, "a") }, { from: b, to: path.join(trash, "b") }]);
+  assert.deepEqual([text(path.join(trash, "a")), text(path.join(trash, "b")), fs.existsSync(a), fs.existsSync(b)], ["a", "b", false, false]);
+});
+
+test("nothing is written over, and when one move fails those before it are taken back", async (t) => {
+  const { project, files } = folders(t);
+  const [a, b, c] = [node(project, "a"), node(project, "b"), node(project, "c")];
+  const to = (name: string) => path.join(project, ".vnoc", "to", name);
+  // an empty folder too: a rename by the system would take its place
+  fs.mkdirSync(to("b"), { recursive: true });
+  await assert.rejects(files.move([{ from: a, to: to("a") }, { from: b, to: to("b") }]), /written over/);
+  assert.deepEqual([text(a), text(b), fs.existsSync(to("a")), fs.readdirSync(to("b"))], ["a", "b", false, []]);
+  await assert.rejects(files.move([{ from: a, to: to("a") }, { from: c, to: to("a") }]), /written over/);
+  await assert.rejects(files.move([{ from: a, to: to("a") }, { from: path.join(project, ".vnoc", "gone"), to: to("g") }]));
+  assert.deepEqual([text(a), text(c), fs.existsSync(to("a"))], ["a", "c", false]);
+});
+
+test("nothing is moved out of `.vnoc/` or into it, by `..` or by a link either", async (t) => {
+  const { project, outside, files } = folders(t);
+  const a = node(project, "a");
+  const vnoc = path.join(project, ".vnoc");
+  fs.symlinkSync(outside, path.join(vnoc, "link"), "junction");
+  const refused = [
+    { from: path.join(project, "src", "a.py"), to: path.join(vnoc, "a.py") },
+    { from: a, to: path.join(project, "src", "a") },
+    { from: a, to: `${vnoc}${path.sep}..${path.sep}escaped` },
+    { from: a, to: path.join(vnoc, "link", "a") },
+    { from: a, to: path.join(vnoc, "link", "new", "a") },
+    { from: path.join(vnoc, "link", "secret"), to: path.join(vnoc, "secret") },
+    { from: vnoc, to: path.join(vnoc, "self") },
+  ];
+  for (const one of refused) await assert.rejects(files.move([one]), /nothing is moved/, `${one.from} -> ${one.to}`);
+  assert.deepEqual([text(a), fs.readdirSync(outside), fs.existsSync(path.join(project, "src", "a.py"))], ["a", ["secret"], true]);
+  await assert.rejects(createFiles(async () => [project]).move([{ from: a, to: path.join(vnoc, "b") }]), /does not know its folder/);
 });
