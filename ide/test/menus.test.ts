@@ -19,8 +19,6 @@ test("the entries that are left out are the table of S5 (docs/38-standalone/06-s
   const named = new Set(Object.values(menus).flat().map((item) => item.command));
   const drawn = new Set<string>(MENU);
   assert.deepEqual([...named].filter((command) => !drawn.has(command)).sort(), [
-    // until S7
-    "vnoc.editInCard",
     // until S10
     "vnoc.help",
     "vnoc.tourExportJson",
@@ -40,7 +38,7 @@ test("each entry has its title, and the icons of the extension", () => {
 test("the entries shown are those whose `when` is true and that the table has, a list for each group", () => {
   const node = { webviewId: "vnoc.canvas", webviewSection: "node", role: "node", surface: "canvas", kind: "function", hasChildren: false, hasCode: true, codeOpen: false, nodeKey: "a.py::f", fileExtname: ".py", byName: false, tours: 0, "vnoc.callTreeExtensions": [".py"] };
   const shown = groupsOf(menus["webview/context"], node, new Set(MENU)).map((group) => group.map((item) => item.command.replace("vnoc.", "")));
-  assert.deepEqual(shown, [["focus", "revealInSidebar"], ["showCalls"], ["goToCode", "showCodeInCard"], ["showDocs", "addDoc"], ["tourAsk"], ["copyPath"]]);
+  assert.deepEqual(shown, [["focus", "revealInSidebar"], ["showCalls"], ["goToCode", "showCodeInCard", "editInCard"], ["showDocs", "addDoc"], ["tourAsk"], ["copyPath"]]);
   assert.deepEqual(groupsOf(menus["webview/context"], { webviewId: "vnoc.canvas" }, new Set(MENU)), []);
 });
 

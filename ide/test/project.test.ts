@@ -250,13 +250,13 @@ test("the shell is told the entries and the menus' keys; an entry runs by its na
   first.note("sidebar", { type: "intent", context: "main", intent: { type: "select", id: A } });
   const states = () => first.got.flatMap((m) => ("state" in m ? [m.state] : []));
   const names = states().find((s) => s.names)!.names!;
-  assert.ok(names.includes("vnoc.collapseAll") && names.includes("vnoc.goToCode") && !names.includes("vnoc.editInCard"));
+  assert.ok(names.includes("vnoc.collapseAll") && names.includes("vnoc.goToCode") && !names.includes("vnoc.tourExportJson"));
   const keys = () => Object.assign({}, ...states().map((s) => s.keys ?? {})) as Record<string, unknown>;
   assert.deepEqual([keys()["vnoc.hasSelection"], keys()["vnoc.focused"]], [true, false]);
   assert.deepEqual(keys()["vnoc.callTreeExtensions"], [".py"]);
 
   const selected = async () => (await first.ask("canvas", "session")).result!.contexts.main.selected;
-  for (const command of ["constructor", "__proto__", "toString", "vnoc.editInCard", "vnoc.nothing", 5]) first.line.receive({ command, argument: { nodeKey: A } } as never);
+  for (const command of ["constructor", "__proto__", "toString", "vnoc.tourExportJson", "vnoc.nothing", 5]) first.line.receive({ command, argument: { nodeKey: A } } as never);
   assert.equal(await selected(), A);
   assert.deepEqual(lines.filter((l) => l.startsWith("not an entry")).length, 6);
   first.line.receive({ command: "vnoc.clearSelection" });
@@ -495,7 +495,13 @@ test("the colours: a tab is told them, the button at the foot asks, and a choice
 });
 
 test("the code editor: opened by what asks for code, not by a click; a click is followed there; what it shows is read again", async (t) => {
-  const { tab, watchers } = open(t);
+  // the files that are asked for are there: one that is not is said, not opened
+  const folder = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "vnoc-code-")));
+  t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(folder, "lib"));
+  for (const file of ["app.py", "lib/read.me"]) fs.writeFileSync(path.join(folder, file), "x = 1\n");
+  const { link, tab, watchers } = open(t, folder);
+  link.replies["vnoc/structure"] = { ...STRUCTURE, git_root: folder };
   const first = tab();
   await first.ask("sidebar", "structure");
   await first.ask("canvas", "session");
@@ -513,17 +519,17 @@ test("the code editor: opened by what asks for code, not by a click; a click is 
   await first.ask("sidebar", "rowClick", { context: "main", id: B });
   assert.deepEqual([opened().length, said("showCode").length], [1, 2], "it follows, and is not brought to the front");
   // a link in a doc shows its file
-  await first.ask("docs", "openLink", { href: "../../../lib/read.me#part", from: path.join(ROOT, ".vnoc", "nodes", "ab", "n.md") });
+  await first.ask("docs", "openLink", { href: "../../../lib/read.me#part", from: path.join(folder, ".vnoc", "nodes", "ab", "n.md") });
   assert.deepEqual([opened().length, said("showCode").at(-1)], [2, { path: "lib/read.me", range: null }]);
 
   // what it shows, when it is written; only its own page says what that is
   first.note("code", { type: "codeDrawn", node: A, path: "app.py", firstLine: 1, line: 1 });
   first.note("canvas", { type: "codeDrawn", node: null, path: "other.py", firstLine: 1, line: 1 });
   await first.ask("code", "code", { path: "app.py", range: null }).catch(() => {});
-  watchers[0].options.report([path.join(ROOT, "other.py")]);
+  watchers[0].options.report([path.join(folder, "other.py")]);
   await new Promise((resolve) => setImmediate(resolve));
   assert.deepEqual(said("codeChanged"), [], "no page was given that file");
-  watchers[0].options.report([path.join(ROOT, "app.py")]);
+  watchers[0].options.report([path.join(folder, "app.py")]);
   await until("the write", () => said("codeChanged").length === 1);
   first.line.receive({ codeFront: true });
   assert.deepEqual(said("codeChanged"), [{ path: "app.py" }, { path: "app.py" }]);
@@ -580,3 +586,37 @@ test("*Open in …*: looked for with the code editor; only the shell starts one,
   }
   assert.deepEqual(fs.readFileSync(said, "utf8").split("\n"), once);
 });
+
+test("a draft is saved to the disk, in a folder that is not trusted too; a file that is deleted or renamed is gone, one that cannot be read an error", { skip: process.platform === "win32" }, async (t) => {
+  const folder = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "vnoc-save-")));
+  t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
+  const file = path.join(folder, "app.py");
+  const base = "def a():\n    return 1";
+  fs.writeFileSync(file, `${base}\n`);
+  const { link, tab, trusted } = open(t, folder);
+  link.replies["vnoc/structure"] = { ...STRUCTURE, git_root: folder };
+  const first = tab();
+  await first.ask("sidebar", "structure");
+  await first.ask("canvas", "session");
+  const answer = await first.ask("canvas", "code", { path: "app.py", range: { start: { line: 0, character: 0 }, end: { line: 1, character: 12 } } });
+  assert.equal(answer.error, undefined);
+  const card = answer.result!;
+  const draft = { key: A, path: "app.py", range: { start: { line: 0, character: 0 }, end: { line: 1, character: 12 } }, version: card.version, base: card.text, prefix: card.prefix, eol: card.eol, text: "def a():\n    return 2" };
+  const save = () => first.ask("canvas", "editSave", draft);
+
+  assert.deepEqual((await save()).result, { saved: true });
+  assert.equal(fs.readFileSync(file, "utf8"), "def a():\n    return 2\n");
+  assert.equal(trusted(), 0, "nobody trusted the folder");
+
+  fs.writeFileSync(file, `${base}\n`);
+  fs.chmodSync(file, 0o000);
+  assert.match((await save()).error!, /EACCES/);
+  fs.chmodSync(file, 0o644);
+  fs.renameSync(file, path.join(folder, "other.py"));
+  assert.deepEqual((await save()).result, { gone: true });
+  assert.deepEqual([fs.existsSync(file), fs.readFileSync(path.join(folder, "other.py"), "utf8")], [false, `${base}\n`]);
+  fs.unlinkSync(path.join(folder, "other.py"));
+  assert.deepEqual((await save()).result, { gone: true });
+  assert.deepEqual(fs.readdirSync(folder).filter((name) => name !== ".vnoc"), []);
+});
+
