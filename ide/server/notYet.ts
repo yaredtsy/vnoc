@@ -7,19 +7,14 @@ import type { WindowActions } from "@vnoc/host/window.ts";
 // no error of most of these, so a message does.
 
 export const NOT_YET = "This is not in the browser yet.";
-export const NO_EDITOR = "The code editor is not in the browser yet.";
 
 /** What a page asks that the window would answer, and that needs what the browser does not have yet; with what is said for each. */
 const REQUESTS: Partial<Record<keyof Handlers, string>> = {
-  pickCallSite: NO_EDITOR, // S6
   tourImportFile: NOT_YET, // S10
 };
 
 /** The entries of the menus that the browser leaves out, beside those that are not in the table at all (docs/38-standalone/06-steps.md, S5). */
 const MENU_NOT_YET: ReadonlySet<MenuName> = new Set<MenuName>([
-  "vnoc.goToCode", // S6, as the next two
-  "vnoc.tourGoToCode",
-  "vnoc.goToCallSite",
   "vnoc.editInCard", // S7
   "vnoc.tourExportJson", // S10, as the next
   "vnoc.tourOpenJson",

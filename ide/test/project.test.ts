@@ -227,11 +227,11 @@ test("only the shell answers: what a page posts does not answer a question", asy
   const { tab } = open(t);
   const first = tab();
   await first.ask("canvas", "structure");
-  // a call that is not there any more: the list of call sites is not in the browser, and says so
-  const refused = first.ask("canvas", "pickCallSite", { sites: [] });
-  assert.equal((await refused).error, "The code editor is not in the browser yet.");
+  // what the browser cannot do yet says so, with a message that waits for an answer
+  const refused = first.ask("canvas", "tourImportFile");
+  assert.equal((await refused).error, NOT_YET);
   const asked = first.got.flatMap((m) => ("ask" in m && m.kind === "say" ? [m] : []));
-  assert.deepEqual(asked.map((m) => m.text), ["The code editor is not in the browser yet."]);
+  assert.deepEqual(asked.map((m) => m.text), [NOT_YET]);
   for (const message of [{ answer: asked[0].ask }, { command: "vnoc.collapseAll" }, { trust: true }, { typing: 1, value: "x", choice: 0 }]) {
     first.line.receive({ page: "canvas", message } as never);
   }
@@ -245,13 +245,13 @@ test("the shell is told the entries and the menus' keys; an entry runs by its na
   first.note("sidebar", { type: "intent", context: "main", intent: { type: "select", id: A } });
   const states = () => first.got.flatMap((m) => ("state" in m ? [m.state] : []));
   const names = states().find((s) => s.names)!.names!;
-  assert.ok(names.includes("vnoc.collapseAll") && !names.includes("vnoc.goToCode") && !names.includes("vnoc.editInCard"));
+  assert.ok(names.includes("vnoc.collapseAll") && names.includes("vnoc.goToCode") && !names.includes("vnoc.editInCard"));
   const keys = () => Object.assign({}, ...states().map((s) => s.keys ?? {})) as Record<string, unknown>;
   assert.deepEqual([keys()["vnoc.hasSelection"], keys()["vnoc.focused"]], [true, false]);
   assert.deepEqual(keys()["vnoc.callTreeExtensions"], [".py"]);
 
   const selected = async () => (await first.ask("canvas", "session")).result!.contexts.main.selected;
-  for (const command of ["constructor", "__proto__", "toString", "vnoc.goToCode", "vnoc.nothing", 5]) first.line.receive({ command, argument: { nodeKey: A } } as never);
+  for (const command of ["constructor", "__proto__", "toString", "vnoc.editInCard", "vnoc.nothing", 5]) first.line.receive({ command, argument: { nodeKey: A } } as never);
   assert.equal(await selected(), A);
   assert.deepEqual(lines.filter((l) => l.startsWith("not an entry")).length, 6);
   first.line.receive({ command: "vnoc.clearSelection" });
