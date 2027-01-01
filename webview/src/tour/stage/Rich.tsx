@@ -44,12 +44,14 @@ export function Rich({ text, className, onDrawn, diagrams = "pane" }: { text: st
   const rendered = useMemo(() => renderText(text, highlightEnv(hl, theme)), [text, hl, theme]);
   const box = useRef<HTMLDivElement>(null);
   const prefix = useId().replace(/[^a-zA-Z0-9]/g, "");
-  const [large, setLarge] = useState<string | null>(null);
+  /** the diagram that is open large: where it is drawn, and its SVG */
+  const [large, setLarge] = useState<{ place: Element; svg: string } | null>(null);
   const drawnNow = useRef<TextDrawn | null>(null);
   /** what Mermaid drew, before the size was set on it: a click opens this one, at its own size */
   const original = useRef(new WeakMap<Element, { svg: string; natural: number | null }>());
 
-  // the diagrams: drawn into their placeholders once the HTML is in; a new text is a new HTML, and the old SVGs go with it
+  // the diagrams: drawn into their placeholders once the HTML is in; a new text is a new HTML, and the old SVGs go with it. In another theme they are drawn again:
+  // the HTML is the same then (unless it has code), so React leaves what is in the placeholders
   useEffect(() => {
     const root = box.current;
     if (!root) return;
@@ -57,7 +59,8 @@ export function Rich({ text, className, onDrawn, diagrams = "pane" }: { text: st
     const counts: TextDrawn = {
       lists: root.querySelectorAll("ul, ol").length,
       tables: root.querySelectorAll("table").length,
-      fences: root.querySelectorAll("pre").length - places.length,
+      // not the sources of the diagrams, which a drawn one no longer has
+      fences: root.querySelectorAll("pre:not(.tour-diagram pre)").length,
       diagrams: places.length,
       drawn: 0,
       failed: 0,
@@ -79,13 +82,14 @@ export function Rich({ text, className, onDrawn, diagrams = "pane" }: { text: st
         original.current.set(place, { svg: result.svg, natural });
         sizeDiagram(place, natural, diagrams);
         sizes.observe(place);
+        setLarge((open) => (open?.place === place ? { place, svg: result.svg } : open));
         place.classList.add("tour-diagram-drawn");
         place.tabIndex = 0;
         place.title = "Click to see it large";
         counts.drawn += 1;
       } else {
         place.classList.add("tour-diagram-failed");
-        place.insertAdjacentHTML("beforeend", `<p class="tour-diagram-note"></p>`);
+        if (!place.querySelector(".tour-diagram-note")) place.insertAdjacentHTML("beforeend", `<p class="tour-diagram-note"></p>`);
         place.querySelector(".tour-diagram-note")!.textContent = result.note;
         counts.failed += 1;
       }
@@ -95,7 +99,7 @@ export function Rich({ text, className, onDrawn, diagrams = "pane" }: { text: st
       live = false;
       sizes.disconnect();
     };
-  }, [rendered.html]); // eslint-disable-line react-hooks/exhaustive-deps -- `onDrawn` is the stage's note
+  }, [rendered.html, theme]); // eslint-disable-line react-hooks/exhaustive-deps -- `onDrawn` is the stage's note
 
   const onClick = (e: React.MouseEvent) => {
     const target = e.target instanceof Element ? e.target : null;
@@ -108,20 +112,20 @@ export function Rich({ text, className, onDrawn, diagrams = "pane" }: { text: st
       return;
     }
     const diagram = target?.closest(".tour-diagram-drawn");
-    if (diagram) setLarge(original.current.get(diagram)?.svg ?? diagram.innerHTML);
+    if (diagram) setLarge({ place: diagram, svg: original.current.get(diagram)?.svg ?? diagram.innerHTML });
   };
   const onKeyDown = (e: React.KeyboardEvent) => {
     const diagram = e.target instanceof Element ? e.target.closest(".tour-diagram-drawn") : null;
     if (diagram && (e.key === "Enter" || e.key === " ")) {
       e.preventDefault();
-      setLarge(original.current.get(diagram)?.svg ?? diagram.innerHTML);
+      setLarge({ place: diagram, svg: original.current.get(diagram)?.svg ?? diagram.innerHTML });
     }
   };
 
   return (
     <>
       <div ref={box} className={`tour-md${className ? ` ${className}` : ""}`} onClick={onClick} onKeyDown={onKeyDown} dangerouslySetInnerHTML={{ __html: rendered.html }} />
-      {large !== null && <Enlarged svg={large} onClose={() => setLarge(null)} />}
+      {large !== null && <Enlarged svg={large.svg} onClose={() => setLarge(null)} />}
     </>
   );
 }
