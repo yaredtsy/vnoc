@@ -61,9 +61,14 @@ export function CodeEditor({ text, path, firstLine, editState, writable, onText,
         scrollbar: { alwaysConsumeMouseWheel: false, verticalScrollbarSize: 8, horizontalScrollbarSize: 8 },
       });
       const e = editor.current;
-      // ⌘S and ⌘⌥S (Ctrl+S elsewhere) save the draft, and only the draft; `swallows` below keeps VS Code from also running its own Save
-      e.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => live.current.onSave());
-      e.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyMod.Alt | monaco.KeyCode.KeyS, () => live.current.onSave());
+      // ⌘S and ⌘⌥S (Ctrl+S elsewhere) save the draft, and only the draft; `swallows` below keeps VS Code from also running its own Save.
+      // **`addAction`, never `addCommand`:** a command's key is one for all the editors of the page, and the editor made last takes it, so ⌘S in one card saved another's draft
+      e.addAction({
+        id: "vnoc.saveDraft",
+        label: "Save Draft",
+        keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, monaco.KeyMod.CtrlCmd | monaco.KeyMod.Alt | monaco.KeyCode.KeyS],
+        run: () => live.current.onSave(),
+      });
       // typing is the draft; `setValue` (a read, a discard) is not typing, and the caller's rule (`typeIn`) ignores a text that is the baseline's own
       e.onDidChangeModelContent(() => live.current.editable && live.current.onText(e.getValue()));
       // an ask for the keyboard that came before the editor was made
