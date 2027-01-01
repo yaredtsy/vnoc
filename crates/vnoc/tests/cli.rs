@@ -177,7 +177,7 @@ impl Core {
             |d| json!({ "driverPath": d, "root": root }),
         );
         let init = core
-            .request("initialize", json!({ "processId": null, "rootUri": null, "capabilities": {}, "initializationOptions": options }))
+            .request("initialize", json!({ "processId": null, "rootUri": null, "capabilities": { "workspace": { "applyEdit": true } }, "initializationOptions": options }))
             .expect("initialize answers");
         assert_eq!(init["serverInfo"]["name"], "vnoc");
         core.notify("initialized", json!({}));

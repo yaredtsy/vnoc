@@ -28,7 +28,7 @@ use tours::{
 use std::fmt::Display;
 use std::ops::ControlFlow;
 use std::path::PathBuf;
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, RwLock};
 use std::time::Duration;
 
@@ -102,6 +102,9 @@ struct State {
     one_at_a_time: tokio::sync::Mutex<()>,
     /// One attach at a time: two at once could both pick the same ID.
     attaching: tokio::sync::Mutex<()>,
+    /// The client said at `initialize` that it applies edits (`capabilities.workspace.applyEdit`): an ID line goes through it. Else the core writes
+    /// the file (docs/38-standalone/03-the-server.md §4).
+    client_edits: AtomicBool,
     /// The tours whose calls (`vnoc/tourCalls`) are being counted now, each by a task of its own.
     calls_running: Mutex<std::collections::BTreeSet<TourId>>,
     /// The sizes `vnoc/tourAsk` gives for a node, by its tree key, kept with the index revision they were made for.
@@ -150,6 +153,7 @@ impl State {
             status: tokio::sync::watch::channel(Status::Building).0,
             one_at_a_time: tokio::sync::Mutex::new(()),
             attaching: tokio::sync::Mutex::new(()),
+            client_edits: AtomicBool::new(false),
             calls_running: Mutex::new(std::collections::BTreeSet::new()),
             route_sizes: Mutex::default(),
             route_sizes_running: Mutex::default(),
@@ -272,7 +276,7 @@ pub fn router(client: ClientSocket) -> Router<Core> {
 /// `initialize` reads `initializationOptions`: the drivers, as `drivers` (a list of paths) or else `driverPath` (one; the extension resolves it,
 /// and ignores workspace settings in Restricted Mode), else the `VNOC_DRIVERS` environment variable (a list), else `VNOC_DRIVER`, else every
 /// driver beside the binary (`cli::project::discover`); `root`, the opened folder; and `trusted`, whether the editor's workspace is (docs/43 §4.2: no key
-/// means it is not).
+/// means it is not). Of the client's capabilities it reads `workspace.applyEdit`: who writes an ID line.
 fn initialize(
     core: &mut Core,
     params: InitializeParams,
@@ -299,6 +303,11 @@ fn initialize(
             .collect(),
         None => option("driverPath").into_iter().collect(),
     };
+    let edits = params.capabilities.workspace.as_ref();
+    core.state.client_edits.store(
+        edits.and_then(|w| w.apply_edit) == Some(true),
+        Ordering::Release,
+    );
     core.host.set_trusted(
         params
             .initialization_options
