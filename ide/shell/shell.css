@@ -72,12 +72,12 @@ iframe {
   border: 0;
 }
 
-/* the sidebar's column */
+/* the sidebar's column. In a window that became small it and the docs page give way, so that all three are there */
 .side {
-  flex: 0 0 300px;
+  flex: 0 1 var(--side-width);
   display: flex;
   flex-direction: column;
-  border-right: 1px solid #2b2b2b;
+  min-width: 140px;
 }
 
 /* the title of a view, with its buttons: above the sidebar the project's name, a way to the list */
@@ -114,12 +114,45 @@ iframe.sidebar {
 
 iframe.canvas {
   flex: 1 1 0;
-  min-width: 0;
+  min-width: 200px;
 }
 
 iframe.docs {
-  flex: 0 0 420px;
-  border-left: 1px solid #2b2b2b;
+  flex: 0 1 var(--docs-width);
+  min-width: 200px;
+}
+
+/* a line of one pixel, which takes the mouse a few pixels to each side of it */
+.divider {
+  position: relative;
+  z-index: 2;
+  flex: none;
+  width: 1px;
+  background: #2b2b2b;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.divider::after {
+  content: "";
+  position: absolute;
+  inset: 0 -3px;
+}
+
+.divider:hover,
+.divider:focus-visible,
+.dragging .divider:focus {
+  outline: 1px solid var(--ring);
+  background: var(--ring);
+}
+
+.dragging {
+  cursor: col-resize;
+  user-select: none;
+}
+
+.dragging iframe {
+  pointer-events: none;
 }
 
 .notice {

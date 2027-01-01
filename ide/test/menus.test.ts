@@ -9,6 +9,7 @@ import { MENU } from "../server/notYet.ts";
 import { contextOf } from "../shell/context.ts";
 import { groupsOf, isButtons } from "../shell/entries.ts";
 import { isSearchKey } from "../shell/keys.ts";
+import { DEFAULTS, readWidths } from "../shell/widths.ts";
 
 // The menus the shell draws: those of the extension, less what the browser cannot do.
 
@@ -85,4 +86,10 @@ test("the sidebar's title: a button to collapse all, and the rest in the `⋯`",
   assert.deepEqual(named(title("vnoc.structure").filter((g) => !isButtons(g))), [["refreshStructure", "search", "restoreRemoved"]]);
   assert.deepEqual(named(title("vnoc.attention", { "vnoc.hasMissing": true })), [["restoreRemoved", "removeAllMissing"]]);
   assert.deepEqual(named(title("vnoc.attention")), [["restoreRemoved"]]);
+});
+
+test("the widths that were kept; anything else is the pane's own width", () => {
+  assert.deepEqual(readWidths(null), DEFAULTS);
+  for (const broken of ["not JSON", "null", "3", '{"side":"9","docs":null}']) assert.deepEqual(readWidths(broken), DEFAULTS, broken);
+  assert.deepEqual(readWidths('{"side":250.4,"docs":10}'), { side: 250, docs: 200 });
 });

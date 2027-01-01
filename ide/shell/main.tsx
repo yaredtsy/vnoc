@@ -6,6 +6,7 @@ import { createRoot } from "react-dom/client";
 import type { Answered, Frame, NoticeKind, State } from "../wire.ts";
 import { Attention } from "./attention.tsx";
 import { Messages, Modal, Question, useAsks } from "./dialogs.tsx";
+import { Divider } from "./divider.tsx";
 import { type Menus, groupsOf, isButtons } from "./entries.ts";
 import { type Line, type LineState, connect } from "./frames.ts";
 import { isSearchKey, onMac } from "./keys.ts";
@@ -13,6 +14,7 @@ import { Icon } from "./icon.tsx";
 import { List } from "./list.tsx";
 import { Menu, type OpenMenu } from "./menu.tsx";
 import { NO_KEY_SENTENCE, Notice, STOPPED, Sentence } from "./notice.tsx";
+import { DEFAULTS, type Widths, readWidths } from "./widths.ts";
 import { UNTRUSTED, noticeText } from "./words.ts";
 
 // The page around the pages (docs/38-standalone/04-the-shell.md): the sidebar, the canvas, and the docs page when it is opened, each in a frame. At `/`
@@ -22,6 +24,8 @@ import { UNTRUSTED, noticeText } from "./words.ts";
 const HOME = location.pathname;
 /** that the docs page is open: a reload of the browser's tab is where it was */
 const DOCS_KEY = `vnoc:${HOME}docs`;
+/** how wide the panes are, for this project */
+const WIDTHS_KEY = `vnoc:${HOME}widths`;
 /** what a `when` reads of the page a right-click was in: VS Code's `webviewId` */
 const VIEW: Record<Frame, string> = { sidebar: "vnoc.structure", canvas: "vnoc.canvas", docs: "vnoc.docs" };
 const NOTHING: Required<State> = { keys: {}, names: [], busy: false, attention: [], tour: null, trusted: true };
@@ -51,6 +55,14 @@ function Shell() {
   const now = useRef({ ui, menus });
   now.current = { ui, menus };
 
+  const [widths, setWidths] = useState(() => readWidths(localStorage.getItem(WIDTHS_KEY)));
+  const [dragging, setDragging] = useState(false);
+  const setWidth = (pane: keyof Widths) => (width: number | undefined) =>
+    setWidths((held) => {
+      const next = { ...held, [pane]: width ?? DEFAULTS[pane] };
+      localStorage.setItem(WIDTHS_KEY, JSON.stringify(next));
+      return next;
+    });
   /** the shell asks whether the folder is to be trusted */
   const [trusting, setTrusting] = useState(false);
   const trust = () => {
@@ -173,8 +185,8 @@ function Shell() {
   return (
     <>
       {generation > 0 && (
-        <div className="window">
-          <main>
+        <div className={dragging ? "window dragging" : "window"}>
+          <main style={{ "--side-width": `${widths.side}px`, "--docs-width": `${widths.docs}px` } as React.CSSProperties}>
             <div className="side">
               {ui.busy && <div className="busy" role="progressbar" aria-label="Reading" />}
               <div className="head title">
@@ -202,7 +214,9 @@ function Shell() {
                 />
               )}
             </div>
+            <Divider key="side" pane="side" label="Width of the sidebar" width={widths.side} set={setWidth("side")} dragging={setDragging} />
             <PageFrame key={`canvas ${generation}`} page="canvas" title={`${name}: canvas`} line={line} />
+            {docs !== null && <Divider key="docs line" pane="docs" label="Width of the docs page" width={widths.docs} set={setWidth("docs")} dragging={setDragging} />}
             {docs !== null && <PageFrame key={`docs ${generation}`} page="docs" title={`${name}: docs`} query={docs} line={line} />}
           </main>
           <footer>
