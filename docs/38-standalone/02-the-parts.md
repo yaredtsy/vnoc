@@ -149,8 +149,8 @@ export interface Dialogs {
   say(level: "info" | "warn" | "error", text: string, buttons?: string[]): Promise<string | undefined>;   // S2
   /** title null: the thin line above the tree */
   progress<T>(title: string | null, run: () => Promise<T>): Promise<T>;          // S2
-  /** stops everything until it is answered: the button, or undefined for Cancel, which each side adds */
-  confirm(text: string, buttons: string[], detail?: string): Promise<string | undefined>;                // S5a
+  /** stops everything until it is answered: the button, or undefined for Cancel, which each side adds. `warn`: it is shown as a warning */
+  confirm(text: string, buttons: string[], detail?: string, warn?: boolean): Promise<string | undefined>;  // S5a
   pick<T extends PickItem>(items: T[], options: PickOptions<T>): Promise<T | undefined>;                 // S5a
   input(options: InputOptions): Promise<{ value: string; choice: number } | undefined>;                  // S5a
 }
@@ -167,7 +167,7 @@ export interface PickOptions<T> {
 }
 export interface InputOptions {
   value: string;
-  /** what the box says for this text. `problem`: it cannot be accepted. `button`: pressed, `choice` is one more. Asked at the start and after each change */
+  /** what the box says for this text. `problem`: it cannot be accepted; shown once the text was changed or Enter was pressed, not when the box opens. `button`: pressed, `choice` is one more. Asked at the start and after each change */
   words(value: string, choice: number): { title: string; prompt: string; problem?: string; button?: { icon: string; tooltip: string } };
 }
 

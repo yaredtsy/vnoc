@@ -13,5 +13,6 @@ export function createShow(tell: (message: ToShell) => void, log: (line: string)
     file: (file) => notShown("file", file),
     code: (file) => notShown("code of", file),
     folder: (folder) => notShown("folder", folder),
+    newDoc: (_node, file) => notShown("new doc", file),
   };
 }

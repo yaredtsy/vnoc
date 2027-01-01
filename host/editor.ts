@@ -38,10 +38,16 @@ export interface Files {
   dirty(): string[];
   open(path: string): Promise<Doc>;
   exists(path: string): Promise<boolean>;
+  kind(path: string): Promise<"file" | "folder" | undefined>;
+  /** all of them, or none. Nothing is written over */
+  move(moves: { from: string; to: string }[]): Promise<void>;
 }
 
 /** A file as the person has it: with the unsaved typing, where there is an editor. */
 export interface Doc {
+  /** `file://…` of the path that was asked for, not of what a link leads to: the core compares it */
+  readonly uri: string;
+  /** fits in 31 bits: the core reads it as an i32 */
   readonly version: number;
   readonly dirty: boolean;
   readonly eol: "\n" | "\r\n";
@@ -55,6 +61,38 @@ export interface Dialogs {
   say(level: "info" | "warn" | "error", text: string, buttons?: string[]): Promise<string | undefined>;
   /** title null: the thin line above the tree */
   progress<T>(title: string | null, run: () => Promise<T>): Promise<T>;
+  /** stops everything until it is answered: the button, or undefined for Cancel, which each side adds. `warn`: it is shown as a warning */
+  confirm(text: string, buttons: string[], detail?: string, warn?: boolean): Promise<string | undefined>;
+  pick<T extends PickItem>(items: T[], options: PickOptions<T>): Promise<T | undefined>;
+  input(options: InputOptions): Promise<{ value: string; choice: number } | undefined>;
+}
+
+/** `heading`: a line between the items, which cannot be picked. `icon`: a codicon's name */
+export interface PickItem {
+  label: string;
+  description?: string;
+  detail?: string;
+  icon?: string;
+  heading?: boolean;
+  picked?: boolean;
+}
+
+export interface PickOptions<T> {
+  title: string;
+  placeholder?: string;
+  /** what the typed text is looked for in, beside the label */
+  match?: ("description" | "detail")[];
+  /** the row the person is on, before it is picked */
+  onActive?(item: T): void;
+}
+
+export interface InputOptions {
+  value: string;
+  /**
+   * What the box says for this text. `problem`: it cannot be accepted; it is shown once the text was changed or Enter was pressed, not when the box opens. `button`: pressed, `choice` is one more.
+   * Asked at the start and after each change.
+   */
+  words(value: string, choice: number): { title: string; prompt: string; problem?: string; button?: { icon: string; tooltip: string } };
 }
 
 export interface Show {
@@ -68,12 +106,14 @@ export interface Show {
   code(path: string, range: Range | null, how?: { glance?: boolean; follow?: boolean; keepFocus?: boolean }): Promise<void>;
   /** a folder, where the side shows folders */
   folder(path: string): Promise<void>;
+  /** a doc that was just made, to write in: an editor at that line, or the docs page */
+  newDoc(node: string, file: string, line: number): Promise<void>;
 }
 
 export interface Pages {
   /** to every open page */
   emit<E extends keyof Events>(name: E, data: Events[E]): void;
-  open(page: Page, how?: { keepFocus?: boolean }): void;
+  open(page: Page, how?: { keepFocus?: boolean; beside?: boolean }): void;
   /** the docs page, pinned to a node, with one doc of it chosen */
   openDocs(node: string, doc?: string): void;
   /** the sidebar comes up. Resolves when its page has drawn, so that an event sent then is heard */

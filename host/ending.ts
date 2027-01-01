@@ -22,6 +22,21 @@ export function editorUntil(editor: Editor, ended: () => boolean): Editor {
         return ended() ? undefined : answer;
       },
       progress: (title, run) => editor.dialogs.progress(title, run),
+      confirm: async (text, buttons, detail, warn) => {
+        if (ended()) return undefined;
+        const answer = await editor.dialogs.confirm(text, buttons, detail, warn);
+        return ended() ? undefined : answer;
+      },
+      pick: async (items, options) => {
+        if (ended()) return undefined;
+        const picked = await editor.dialogs.pick(items, options);
+        return ended() ? undefined : picked;
+      },
+      input: async (options) => {
+        if (ended()) return undefined;
+        const typed = await editor.dialogs.input(options);
+        return ended() ? undefined : typed;
+      },
     },
     pages: {
       emit: (name, data) => {

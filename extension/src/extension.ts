@@ -24,6 +24,7 @@ import * as path from "path";
 import { readingStarts, structureLine } from "./progress";
 import { registerSidebar } from "./sidebarView";
 import { docOf, vsRange } from "./files";
+import { input, pick } from "./dialogs";
 import { moveAllToTrash, moveToTrash, restoreEntry } from "./trash";
 
 /** How long after the extension starts it checks for drafts a closed canvas left: the tabs of the window are read by then, and a canvas tab VS Code restores is not mistaken for a missing one. */
@@ -265,6 +266,17 @@ export function activate(ctx: vscode.ExtensionContext) {
       dirty: () => dirty.paths,
       open: async (file) => docOf(await vscode.workspace.openTextDocument(vscode.Uri.file(file))),
       exists: async (file) => vscode.workspace.fs.stat(vscode.Uri.file(file)).then(() => true, () => false),
+      kind: async (file) =>
+        vscode.workspace.fs.stat(vscode.Uri.file(file)).then(
+          (stat) => (stat.type & vscode.FileType.Directory ? ("folder" as const) : stat.type & vscode.FileType.File ? ("file" as const) : undefined),
+          () => undefined,
+        ),
+      // one workspace edit, so that a doc of a node that moves, open in a tab, follows it. A rename writes over nothing
+      move: async (moves) => {
+        const edit = new vscode.WorkspaceEdit();
+        for (const { from, to } of moves) edit.renameFile(vscode.Uri.file(from), vscode.Uri.file(to));
+        if (!(await vscode.workspace.applyEdit(edit))) throw new Error("VS Code did not move the docs. Nothing was removed.");
+      },
     },
     dialogs: {
       say: async (level, text, buttons = []) => (level === "info" ? vscode.window.showInformationMessage : level === "warn" ? vscode.window.showWarningMessage : vscode.window.showErrorMessage)(text, ...buttons),
@@ -272,6 +284,9 @@ export function activate(ctx: vscode.ExtensionContext) {
         title === null
           ? structureLine(run, core.tree === undefined) // the suite counts the line of the first read, not the call trees'
           : Promise.resolve(vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title }, run)),
+      confirm: async (text, buttons, detail, warn) => (warn ? vscode.window.showWarningMessage : vscode.window.showInformationMessage)(text, { modal: true, detail }, ...buttons),
+      pick,
+      input,
     },
     show: {
       file: async (file, how) => {
@@ -293,10 +308,15 @@ export function activate(ctx: vscode.ExtensionContext) {
         });
       },
       folder: async (folder) => void (await vscode.commands.executeCommand("revealInExplorer", vscode.Uri.file(folder))),
+      newDoc: async (_node, file, line) => {
+        const doc = await vscode.window.showTextDocument(vscode.Uri.file(file));
+        const start = new vscode.Position(Math.min(line, doc.document.lineCount - 1), 0);
+        doc.selection = new vscode.Selection(start, start);
+      },
     },
     pages: {
       emit: (name, data) => panels.emit(name, data),
-      open: (page, how) => void (page === "canvas" ? panels.showCanvas({ preserveFocus: how?.keepFocus }) : panels.showDocs()),
+      open: (page, how) => void (page === "canvas" ? panels.showCanvas({ preserveFocus: how?.keepFocus, beside: how?.beside }) : panels.showDocs()),
       openDocs: (node, doc) => void panels.showDocs(node, doc),
       openSidebar: async () => {
         await vscode.commands.executeCommand("vnoc.structure.focus");

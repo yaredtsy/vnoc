@@ -17,6 +17,9 @@ export const vsRange = (r: Range): vscode.Range => new vscode.Range(r.start.line
 /** VS Code's document as the host reads it. */
 export function docOf(document: vscode.TextDocument): Doc {
   return {
+    get uri() {
+      return document.uri.toString();
+    },
     get version() {
       return document.version;
     },

@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import * as path from "node:path";
 import type { TestContext } from "node:test";
+import { pathToFileURL } from "node:url";
 
 import type { Events, LanguageInfo, Page, Range, StructureResult, TreeNode } from "@vnoc/shared/messages";
 
 import type { CoreLink, CoreNotifications } from "./core.ts";
-import type { Doc, Editor } from "./editor.ts";
+import type { Doc, Editor, InputOptions, PickItem, PickOptions } from "./editor.ts";
 import { type WindowActions, createWindow } from "./window.ts";
 
 // A window of V-NOC in no editor: a pretend one that records what it is told and answers dialogs from a list, and a pretend line to the core that answers from
@@ -141,6 +142,17 @@ export function open(t: TestContext, saved = new Map<string, string>()) {
   /** open, or a tab of it waits; and whose page runs */
   const pagesOpen = new Set<Page>();
   const pagesRunning = new Set<Page>();
+  /** the questions of `confirm`, and each list and input box that was shown; they are answered from `answers` too */
+  const confirmed: { text: string; buttons: string[]; detail?: string; warn?: boolean }[] = [];
+  const picks: { options: PickOptions<PickItem>; items: PickItem[] }[] = [];
+  /** what is picked: the label. `typed`: what is typed in each input box (`choice`: how often its button was pressed). `undefined`: dismissed */
+  const choices: (string | undefined)[] = [];
+  const typed: ({ value: string; choice?: number } | undefined)[] = [];
+  const inputs: InputOptions[] = [];
+  const moved: { from: string; to: string }[][] = [];
+  const copied: string[] = [];
+  /** the folders, by path: a file is what `documents` has */
+  const folders = new Set<string>();
   /** what was shown, one line each, in order */
   const shown: unknown[][] = [];
   /** how many events had been sent when the sidebar had drawn, once for each time it was brought up */
@@ -158,6 +170,7 @@ export function open(t: TestContext, saved = new Map<string, string>()) {
     const lines = () => held.content.split(eol());
     const offset = ({ line, character }: Range["start"]) => lines().slice(0, line).reduce((sum, l) => sum + l.length + eol().length, 0) + character;
     return {
+      uri: pathToFileURL(file).href,
       version: held.version,
       get dirty() {
         return held.dirty;
@@ -186,6 +199,8 @@ export function open(t: TestContext, saved = new Map<string, string>()) {
       dirty: () => [],
       open: async (file) => openDocument(file),
       exists: async (file) => documents.has(file),
+      kind: async (file) => (documents.has(file) ? "file" : folders.has(file) ? "folder" : undefined),
+      move: async (moves) => void moved.push(moves),
     },
     dialogs: {
       say: async (_level, text, buttons = []) => {
@@ -193,12 +208,27 @@ export function open(t: TestContext, saved = new Map<string, string>()) {
         return answers.shift();
       },
       progress: (_title, run) => run(),
+      confirm: async (text, buttons, detail, warn) => {
+        confirmed.push({ text, buttons, detail, warn });
+        return answers.shift();
+      },
+      pick: async <T extends PickItem>(items: T[], options: PickOptions<T>) => {
+        picks.push({ items, options: options as PickOptions<PickItem> });
+        const want = choices.shift();
+        return items.find((i) => !i.heading && i.label === want);
+      },
+      input: async (options) => {
+        inputs.push(options);
+        const answer = typed.shift();
+        return answer && { value: answer.value, choice: answer.choice ?? 0 };
+      },
     },
     show: {
       file: async (file, how) => void shown.push(["file", file, how]),
       url: async (url) => void shown.push(["url", url]),
       code: async (file, at, how) => void shown.push(["code", file, at, how]),
       folder: async (folder) => void shown.push(["folder", folder]),
+      newDoc: async (node, file, line) => void shown.push(["newDoc", node, file, line]),
     },
     pages: {
       emit: (name, data) => void events.push({ name, data }),
@@ -212,7 +242,7 @@ export function open(t: TestContext, saved = new Map<string, string>()) {
     setKey: (key, value) => void keys.set(key, value),
     log: () => {},
     treeClick: () => setting.treeClick,
-    copy: async () => {},
+    copy: async (text) => void copied.push(text),
     tourStatus: () => {},
     untrusted: (message) => void untrusted.push(message),
     coreStopped: (reason, restart) => void stopped.push({ reason, restart: restart !== undefined }),
@@ -247,7 +277,7 @@ export function open(t: TestContext, saved = new Map<string, string>()) {
   /** the data of every event of that name the pages were sent, in order */
   const sent = <E extends keyof Events>(name: E) => events.filter((e) => e.name === name).map((e) => e.data as Events[E]);
   const intent = (intent: Parameters<typeof vnoc.session.dispatch>[0]) => vnoc.note({ type: "intent", context: "main", intent });
-  return { vnoc, link, saved, events, sent, intent, said, answers, untrusted, stopped, opened, pagesOpen, pagesRunning, shown, sidebarDrew, setting, documents, saves, keys, edits };
+  return { vnoc, link, saved, events, sent, intent, said, answers, untrusted, stopped, opened, pagesOpen, pagesRunning, shown, sidebarDrew, setting, documents, saves, keys, edits, confirmed, picks, choices, inputs, typed, moved, copied, folders };
 }
 
 export async function until(what: string, check: () => boolean): Promise<void> {
