@@ -402,7 +402,11 @@ export function activate(ctx: vscode.ExtensionContext) {
     vscode.commands.registerCommand("vnoc.tourCheckAll", () => tourActions.checkAll()),
     vscode.commands.registerCommand("vnoc.reportIssue", () => reportIssue(help)),
     vscode.commands.registerCommand("vnoc.help", () => helpAndFeedback(help)),
-    watchFiles(core, (fsPath) => docs.changed(fsPath)),
+    watchFiles(
+      core,
+      (fsPath) => docs.changed(fsPath),
+      (paths) => vnoc.commands.written(paths),
+    ),
     // typing in an editor tab updates the doc panel (a change on disk comes through the file watcher, which calls `changed` too)
     vscode.workspace.onDidChangeTextDocument((e) => docs.changed(e.document.uri.fsPath)),
     dirty.watch(),

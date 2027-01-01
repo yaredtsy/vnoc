@@ -1,3 +1,5 @@
+import * as path from "path";
+
 import type { CodeResult, Range } from "@vnoc/shared/messages";
 
 import { fileIn } from "./inFolder.ts";
@@ -16,6 +18,9 @@ const REFUSED: Record<string, string> = {
 };
 
 export function codeCommands({ editor }: Pieces) {
+  /** the files whose code a page was given, by their path below the opened folder: a write of one is told to the pages */
+  const given = new Set<string>();
+
   /** The document of a file below the opened folder. */
   const documentIn = async (relative: string) => editor.files.open(fileIn(editor.folder, relative));
 
@@ -38,6 +43,7 @@ export function codeCommands({ editor }: Pieces) {
    * its range comes from the last save and in a dirty file it can point at the wrong lines (E5). `saveFirst` saves it first (the card's Save button). `range: null`: the whole file.
    */
   async function codeOf(relative: string, range: Range | null, saveFirst = false): Promise<CodeResult> {
+    given.add(relative); // before it is read: one that is not there yet may be written
     if (range === null) return wholeOf(relative);
     const doc = await documentIn(relative);
     if (saveFirst && doc.dirty && !(await doc.save())) throw new Error(`${relative} could not be saved.`);
@@ -50,5 +56,16 @@ export function codeCommands({ editor }: Pieces) {
     };
   }
 
-  return { codeOf };
+  /**
+   * These files were written (by their absolute paths), or, with none named, any file may have been. Each one whose code a page was given is said to every page,
+   * which reads it again: a change inside a function moves nothing, so the index says nothing of it.
+   */
+  function written(files: readonly string[]): void {
+    const folder = editor.folder;
+    if (folder === undefined) return;
+    const named = files.length === 0 ? [...given] : files.map((file) => path.relative(folder, file).split(path.sep).join("/")).filter((file) => given.has(file));
+    for (const file of named) editor.pages.emit("codeChanged", { path: file });
+  }
+
+  return { codeOf, written };
 }

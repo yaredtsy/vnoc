@@ -2,6 +2,7 @@
 
 import type { CodeResult, Draft, Range } from "@vnoc/shared/messages.ts";
 import { countsOnClose, isChanged, readDraft, savedAs, startText } from "@vnoc/shared/drafts.ts";
+import { reindent, splitLines } from "@vnoc/shared/indent.ts";
 
 import { type DraftState } from "../node-card/editState.ts";
 
@@ -126,6 +127,16 @@ export function restoreDrafts(saved: unknown): Drafts {
     if (d && d.key === key) out[key] = d.state === "saving" ? { ...d, state: "editing" } : d;
   }
   return out;
+}
+
+/**
+ * Whether what Save writes takes as many lines as the draft started from, and ends in the same column: then the node's range is where it was and nothing below moved,
+ * so the index has nothing to say about these lines.
+ */
+export function sameShape(d: Pick<Draft, "text" | "base" | "prefix" | "eol">): boolean {
+  const written = splitLines(reindent(d.text, d.base, d.prefix, d.eol));
+  const base = splitLines(d.base);
+  return written.length === base.length && written.at(-1)!.length === base.at(-1)!.length;
 }
 
 /** Whether the index has moved on since `before`: a newer revision of the same run of the core, or another run (a restarted core counts from the start again). */

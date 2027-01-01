@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { type Baseline, type Draft, type Drafts, ELSEWHERE_TEXT, type CodeFacts, baselineOf, codeMark, docBaselineOf, draftFrom, isWritable, settleTyping, feedFor, markKey, newDocDraft, canSave, draftFor, editBlock, isUnsaved, indexMovedOn, isChanged, newDraft, noticeAfterFileState, noticeFor, restoreDrafts, savedAs, stateLine, ACTION_TEXT, startText, typed, withDraft, withState, without } from "./draftRules.ts";
+import { type Baseline, type Draft, type Drafts, ELSEWHERE_TEXT, type CodeFacts, baselineOf, codeMark, docBaselineOf, draftFrom, isWritable, settleTyping, feedFor, markKey, newDocDraft, canSave, draftFor, editBlock, isUnsaved, indexMovedOn, sameShape, isChanged, newDraft, noticeAfterFileState, noticeFor, restoreDrafts, savedAs, stateLine, ACTION_TEXT, startText, typed, withDraft, withState, without } from "./draftRules.ts";
 
 // The rules of a draft (docs/17-edit-in-canvas.md §4, §5, E6).
 
@@ -316,3 +316,11 @@ for (const r of marks) {
 }
 
 test("the text a card says when another card holds the draft", () => assert.equal(ELSEWHERE_TEXT, "Being edited in another card"));
+
+test("a save that takes the lines it took before is one the index says nothing of", () => {
+  const d = { prefix: "    ", eol: "\n" as const, base: "def a():\n        return 1" };
+  assert.equal(sameShape({ ...d, text: "def a():\n    return 2" }), true);
+  assert.equal(sameShape({ ...d, text: "def a():\n    return 22" }), false); // the last line ends elsewhere: so does the node
+  assert.equal(sameShape({ ...d, text: "def a():\n\n    return 2" }), false);
+  assert.equal(sameShape({ ...d, text: "def b():\n    return 2" }), true); // a new name moves nothing either: the index says it, and the card has read by then
+});

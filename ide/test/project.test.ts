@@ -519,9 +519,12 @@ test("the code editor: opened by what asks for code, not by a click; a click is 
   // what it shows, when it is written; only its own page says what that is
   first.note("code", { type: "codeDrawn", node: A, path: "app.py", firstLine: 1, line: 1 });
   first.note("canvas", { type: "codeDrawn", node: null, path: "other.py", firstLine: 1, line: 1 });
-  watchers[0].options.touched(path.join(ROOT, "other.py"));
-  assert.deepEqual(said("codeChanged"), []);
-  watchers[0].options.touched(path.join(ROOT, "app.py"));
+  await first.ask("code", "code", { path: "app.py", range: null }).catch(() => {});
+  watchers[0].options.report([path.join(ROOT, "other.py")]);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(said("codeChanged"), [], "no page was given that file");
+  watchers[0].options.report([path.join(ROOT, "app.py")]);
+  await until("the write", () => said("codeChanged").length === 1);
   first.line.receive({ codeFront: true });
   assert.deepEqual(said("codeChanged"), [{ path: "app.py" }, { path: "app.py" }]);
 

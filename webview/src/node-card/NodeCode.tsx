@@ -8,6 +8,7 @@ import { type CodeFacts, type DraftAction, baselineOf, codeMark, draftFor, editB
 import { fileStateChanged, setBaseline, useDrafts } from "../state/drafts.ts";
 import { cardRef, copyDraft, openInEditor, reloadDraft, revealCard, saveDraft, saveFile, showDiff, typeIn } from "../state/edit.ts";
 import { clearCodeFocus, setCodeSize, useView } from "../state/view.ts";
+import { useWritten } from "../state/written.ts";
 import { CodeEditor } from "./CodeEditor.tsx";
 import { Elsewhere, SaveFirst, SaveNotice, StateLine, Waiting } from "./DraftLines.tsx";
 import { editStateOf } from "./editState.ts";
@@ -26,6 +27,7 @@ export function NodeCode({ node }: { node: Placed }) {
   const dirty = useDirtyFiles((s) => s.paths.has(node.path));
   const dirtyNow = useRef(dirty);
   dirtyNow.current = dirty;
+  const written = useWritten((s) => s.times[node.path] ?? 0);
   const draft = useDrafts((s) => draftFor(s.drafts, node));
   const hasDraft = draft !== undefined;
   const holder = useDrafts((s) => {
@@ -53,7 +55,7 @@ export function NodeCode({ node }: { node: Placed }) {
     return () => {
       live = false;
     };
-  }, [node.id, node.key, node.path, node.range, dirty, hasDraft]); // a new range (the code above moved, or the index changed) reads the code again, and so does a save or a revert of the file, and a Discard
+  }, [node.id, node.key, node.path, node.range, dirty, hasDraft, written]); // a new range (the code above moved, or the index changed) reads the code again, and so does a write, a save or a revert of the file, and a Discard
   // the card is as wide and its code view as tall as the code it read (not as the draft types: the size would follow each keystroke; a draft that grows scrolls inside the view)
   const read = state && "text" in state ? dedent(state.text, state.prefix) : undefined;
   const first = node.line ?? 1;
