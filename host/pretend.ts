@@ -160,6 +160,8 @@ export function open(t: TestContext, saved = new Map<string, string>()) {
   const inputs: InputOptions[] = [];
   const moved: { from: string; to: string }[][] = [];
   const copied: string[] = [];
+  /** what the tour's item at the foot was told to say, in order */
+  const statuses: (string | null)[] = [];
   /** the folders, by path: a file is what `documents` has */
   const folders = new Set<string>();
   /** what was shown, one line each, in order */
@@ -253,7 +255,7 @@ export function open(t: TestContext, saved = new Map<string, string>()) {
     log: () => {},
     treeClick: () => setting.treeClick,
     copy: async (text) => void copied.push(text),
-    tourStatus: () => {},
+    tourStatus: (text) => void statuses.push(text),
     untrusted: (message) => void untrusted.push(message),
     coreStopped: (reason, restart) => void stopped.push({ reason, restart: restart !== undefined }),
   };
@@ -287,7 +289,7 @@ export function open(t: TestContext, saved = new Map<string, string>()) {
   /** the data of every event of that name the pages were sent, in order */
   const sent = <E extends keyof Events>(name: E) => events.filter((e) => e.name === name).map((e) => e.data as Events[E]);
   const intent = (intent: Parameters<typeof vnoc.session.dispatch>[0]) => vnoc.note({ type: "intent", context: "main", intent });
-  return { vnoc, link, saved, events, sent, intent, said, answers, untrusted, stopped, opened, pagesOpen, pagesRunning, shown, sidebarDrew, setting, documents, saves, keys, edits, confirmed, picks, choices, inputs, typed, moved, copied, folders, added };
+  return { vnoc, link, saved, events, sent, intent, said, answers, untrusted, stopped, opened, pagesOpen, pagesRunning, shown, sidebarDrew, setting, documents, saves, keys, edits, confirmed, picks, choices, inputs, typed, moved, copied, folders, added, statuses };
 }
 
 export async function until(what: string, check: () => boolean): Promise<void> {

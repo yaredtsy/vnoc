@@ -15,8 +15,6 @@ import { LogTee } from "./report";
 import { CANVAS, DOCS, Surfaces } from "./surfaces";
 import { slowdown } from "@vnoc/shared/slowdown.ts";
 import type { Dialogs, Editor, Files, Show, Store } from "@vnoc/host/editor.ts";
-import { tourContext } from "@vnoc/host/tours.ts";
-import { stoppable } from "@vnoc/shared/tourWriting.ts";
 import type { Level } from "@vnoc/host/tourActions.ts";
 import { type VnocWindow, type WindowActions, createWindow } from "@vnoc/host/window.ts";
 import * as path from "path";
@@ -384,23 +382,9 @@ export function activate(ctx: vscode.ExtensionContext) {
   // Registered synchronously, before anything is awaited: on restart VS Code waits for these serializers (S1).
   ctx.subscriptions.push(
     tourItem,
-    // a click on the status bar item: the canvas, with the tour that is open active
-    // a click on the status bar item (TR23a): what can be done to the open tour; **Show Tour** is the click it was
-    vscode.commands.registerCommand("vnoc.tourStatus", async () => {
-      const open = tourContext(store.get());
-      if (!open) return;
-      const held = tours.heldTour();
-      const writing = held !== null && "stops" in held && stoppable(held);
-      const chosen = await tourActions.statusPick(writing);
-      if (chosen === "show") await vscode.commands.executeCommand("vnoc.showTour");
-      else if (chosen === "stopWriting" && open.tour) await tours.halt(open.tour).catch((e) => output.appendLine(`vnoc/tourHalt: ${String((e as Error).message ?? e)}`));
-      else if (chosen === "stopPlaying") store.dispatch({ type: "closeContext", id: open.id }, open.id);
-    }),
-    vscode.commands.registerCommand("vnoc.showTour", async () => {
-      const open = tourContext(store.get());
-      if (open) store.dispatch({ type: "activate", id: open.id }, open.id);
-      await panels.showCanvas();
-    }),
+    // a click on the status bar item (TR23a): what can be done to the open tour; **Show Tour** is the click it was. Both are the window's
+    vscode.commands.registerCommand("vnoc.tourStatus", () => vnoc.tourStatusClick()),
+    vscode.commands.registerCommand("vnoc.showTour", () => vnoc.showTour()),
     vscode.window.registerWebviewPanelSerializer(CANVAS, { deserializeWebviewPanel: async (panel) => panels.restore("canvas", panel) }),
     vscode.window.registerWebviewPanelSerializer(DOCS, { deserializeWebviewPanel: async (panel) => panels.restore("docs", panel) }),
     // the STRUCTURE view: a webview view (registered here, synchronously, so a restored side bar finds its provider)

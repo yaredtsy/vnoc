@@ -5,6 +5,7 @@ import { languageExtensions, loadingLanguages } from "@vnoc/shared/languages.ts"
 import type { EditStartParams, EditStartResult, Notes, Page } from "@vnoc/shared/messages";
 import type { Intent } from "@vnoc/shared/session.ts";
 import type { TourId } from "@vnoc/shared/tours.ts";
+import { stoppable } from "@vnoc/shared/tourWriting.ts";
 
 import { Attention } from "./attention.ts";
 import { CallTrees } from "./callTree.ts";
@@ -271,6 +272,25 @@ export function createWindow({ editor: side, link: line, actions, trail, suiteDi
   /** what the menus of the pages and of Needs Attention do, by name */
   const menu = createMenu({ core, editor, session, callTrees, tours, tourActions, commands, attention, openAsk });
 
+  /** **Show Tour**: the canvas comes up, with the tour that is open active. */
+  function showTour(): void {
+    const open = tourContext(session.get());
+    if (open) session.dispatch({ type: "activate", id: open.id }, open.id);
+    editor.pages.open("canvas");
+  }
+
+  /** A click on the tour's item at the foot (`▶ Tour 3/10`): what can be done to the open tour; **Show Tour** is what the click was before. */
+  async function tourStatusClick(): Promise<void> {
+    const open = tourContext(session.get());
+    if (!open) return;
+    const held = tours.heldTour();
+    const writing = held !== null && "stops" in held && stoppable(held);
+    const chosen = await tourActions.statusPick(writing);
+    if (chosen === "show") showTour();
+    else if (chosen === "stopWriting" && open.tour) await tours.halt(open.tour).catch((e) => editor.log(`vnoc/tourHalt: ${String((e as Error).message ?? e)}`));
+    else if (chosen === "stopPlaying") session.dispatch({ type: "closeContext", id: open.id }, open.id);
+  }
+
   return {
     menu,
     core,
@@ -287,6 +307,8 @@ export function createWindow({ editor: side, link: line, actions, trail, suiteDi
     languageContexts: () => extensions,
     onTourAnnounced: announced.on,
     openAsk,
+    showTour,
+    tourStatusClick,
 
     /** What a page says that needs no answer, as far as it means something to V-NOC. (`close` is the side's: it closes the page.) */
     note(note: Notes): void {
