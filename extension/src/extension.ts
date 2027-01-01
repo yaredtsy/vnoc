@@ -3,7 +3,8 @@ import * as vscode from "vscode";
 import type { Draft, EditSaveParams, EditStartParams, Events, Notes, Page, Range } from "@vnoc/shared/messages";
 import type { ContextState, Intent } from "@vnoc/shared/session.ts";
 import { AttentionView } from "./attentionView";
-import { type AskToDropId, Commands, type Locate } from "./commands";
+import { Commands } from "./commands";
+import type { AskToDropId, Locate } from "@vnoc/host/commands/edit.ts";
 import { CliSetup } from "./cliSetup";
 import { LanguageClientLink } from "./coreLink";
 import { watchFiles } from "./watch";
@@ -292,6 +293,11 @@ export function activate(ctx: vscode.ExtensionContext) {
         });
       },
       folder: async (folder) => void (await vscode.commands.executeCommand("revealInExplorer", vscode.Uri.file(folder))),
+      // the left side is a document in memory (`vnoc-draft:`), in VS Code's diff editor
+      diff: async (left, file) => {
+        const uri = vscode.Uri.file(file);
+        await vscode.commands.executeCommand("vscode.diff", draftDocs.add(uri, left.text), uri, left.title);
+      },
       newDoc: async (_node, file, line) => {
         const doc = await vscode.window.showTextDocument(vscode.Uri.file(file));
         const start = new vscode.Position(Math.min(line, doc.document.lineCount - 1), 0);
@@ -332,9 +338,6 @@ export function activate(ctx: vscode.ExtensionContext) {
   // what the window cannot answer itself: the commands, the tour actions, and what only VS Code has
   const actions: WindowActions = {
     docAdded: () => void cli.offerAfterFirstAttach(),
-    editStartDoc: (file, saveFirst) => commands.editStartDocOf(file, saveFirst),
-    editSave: (params) => commands.editSaveOf(params),
-    editDiff: (params) => commands.editDiffOf(params),
     stageTicket: () => sentSeq,
     focusAttention: async () => void (await vscode.commands.executeCommand("vnoc.attention.focus")),
     showLog: async () => output.show(),
@@ -372,7 +375,7 @@ export function activate(ctx: vscode.ExtensionContext) {
     () => vnoc.sidebarClosed(),
   );
   cli = new CliSetup(ctx, core, link, output);
-  commands = new Commands(core, store, panels, draftDocs, docs, cli, () => output.show(), vnoc.commands, vnoc.menu, editor.dialogs);
+  commands = new Commands(core, store, panels, cli, () => output.show(), vnoc.commands, vnoc.menu, editor.dialogs);
 
   // drafts a canvas left in a window that was reloaded or closed (§7): asked once, a moment after the start
   const startCheck = setTimeout(() => void draftCopy.atStart(), START_CHECK_MS);
@@ -626,7 +629,7 @@ export function activate(ctx: vscode.ExtensionContext) {
     /** the host's answer to a card's code (the request a card makes): the text and the baseline of a range */
     codeOf: (path: string, range: Range, saveFirst = false) => vnoc.commands.codeOf(path, range, saveFirst),
     /** the host's answer to Save on a draft; `locate` stands in for the core's `vnoc/locate`, so a test can edit the document before it answers, and `ask` for the modal about a draft that takes the ID away */
-    editSave: (params: EditSaveParams, locate?: Locate, ask?: AskToDropId) => commands.editSaveOf(params, locate, ask),
+    editSave: (params: EditSaveParams, locate?: Locate, ask?: AskToDropId) => vnoc.commands.editSaveOf(params, locate, ask),
     /** every answer the STRUCTURE view drew for its search box, in order: the text it answers, the rows' ids, how many matched, and the time from the change of the box (`ms`) and from the request (`trip`) to the draw */
     searchDrawn: () => searchDrawnPosts,
     /** puts text in the STRUCTURE view's search box as typing would (the view command reaches the sidebar through `panels.emit`, like every other page) */

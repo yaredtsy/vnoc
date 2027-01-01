@@ -1,0 +1,142 @@
+import assert from "node:assert/strict";
+import * as path from "node:path";
+import { test } from "node:test";
+import type { TestContext } from "node:test";
+
+import type { EditSaveParams, Range } from "@vnoc/shared/messages";
+
+import { SAVE_ANYWAY } from "../saveDraft.ts";
+import { A, ROOT, open, until } from "../pretend.ts";
+
+// Save on a draft, with the pretend editor: each row of docs/17-edit-in-canvas.md §6, what changes while the core or the person is asked, and Show Diff.
+
+const FILE = path.join(ROOT, "app.py");
+const BASE = "def a():\n    return 1";
+const TEXT = `${BASE}\n\n\ndef b():\n    return 2\n`;
+const at = (from: number, to: number, end = 12): Range => ({ start: { line: from, character: 0 }, end: { line: to, character: end } });
+const ADDED = "# above\n\n";
+
+const draft = (over: Partial<EditSaveParams> = {}): EditSaveParams => ({ key: A, path: "app.py", range: at(0, 1), version: 7, base: BASE, prefix: "", eol: "\n", text: "def a():\n    return 10", ...over });
+
+async function ready(t: TestContext, content = TEXT, version = 7) {
+  const w = open(t);
+  await w.vnoc.handlers.structure(undefined);
+  const held = { content, version, dirty: false };
+  w.documents.set(FILE, held);
+  /** someone writes in the document */
+  const edit = (from: string, to: string) => {
+    held.content = held.content.replace(from, to);
+    held.version++;
+  };
+  /** a `locate` that answers where `a` is now; `first`: what happens before it does */
+  const found = (range: Range | null, first = () => {}) => async () => {
+    first();
+    return range;
+  };
+  return { ...w, held, edit, found, save: w.vnoc.commands.editSaveOf };
+}
+
+test("the version is the draft's and the range holds what it started from: written at that range, and saved", async (t) => {
+  const w = await ready(t);
+  assert.deepEqual(await w.save(draft()), { saved: true });
+  assert.equal(w.held.content, TEXT.replace("return 1", "return 10"));
+  assert.deepEqual(w.saves, [FILE]);
+});
+
+test("the version is the draft's and the range holds what Save would write: saved already, nothing is written", async (t) => {
+  const w = await ready(t, TEXT.replace("return 1", "return 10"));
+  assert.deepEqual(await w.save(draft({ range: at(0, 1, 13) })), { saved: true });
+  assert.deepEqual([w.held.version, w.saves], [7, []]);
+  w.held.dirty = true; // in the buffer, not on disk
+  assert.deepEqual(await w.save(draft({ range: at(0, 1, 13) })), { written: true });
+});
+
+test("the version is the draft's and the range holds something else: a conflict", async (t) => {
+  const w = await ready(t, TEXT.replace("return 1", "return 3"));
+  assert.deepEqual(await w.save(draft()), { conflict: true });
+  assert.deepEqual([w.held.version, w.saves], [7, []]);
+});
+
+test("the document moved on: the core says where the function is, and it is written there; or it is gone, changed, or saved already", async (t) => {
+  const moved = await ready(t, ADDED + TEXT, 8);
+  assert.deepEqual(await moved.save(draft(), moved.found(at(2, 3))), { saved: true });
+  assert.equal(moved.held.content, ADDED + TEXT.replace("return 1", "return 10"));
+
+  for (const [content, range, answer] of [
+    [TEXT.replace("def a():", "def z():"), null, { gone: true }],
+    [ADDED + TEXT.replace("return 1", "return 3"), at(2, 3), { conflict: true }],
+    [ADDED + TEXT.replace("return 1", "return 10"), at(2, 3, 13), { saved: true }],
+  ] as const) {
+    const w = await ready(t, content, 8);
+    assert.deepEqual(await w.save(draft(), w.found(range)), answer);
+    assert.deepEqual([w.held.content, w.saves], [content, []]);
+  }
+});
+
+test("with no `locate` of a test's own the core is asked, with the document as it is", async (t) => {
+  const w = await ready(t, ADDED + TEXT, 8);
+  w.link.replies["vnoc/locate"] = { range: at(2, 3) };
+  assert.deepEqual(await w.save(draft()), { saved: true });
+  const asked = w.link.asked.filter((a) => a.method === "vnoc/locate").map((a) => a.params as unknown as { key: string; document: { version: number; text: string } });
+  assert.deepEqual([asked[0].key, asked[0].document.version, asked[0].document.text], [A, 8, ADDED + TEXT]);
+});
+
+test("the document changes while the core is looking: a conflict, and nothing is written", async (t) => {
+  const w = await ready(t, ADDED + TEXT, 8);
+  assert.deepEqual(await w.save(draft(), w.found(at(2, 3), () => w.edit("return 2", "return 22"))), { conflict: true });
+  assert.deepEqual([w.held.content, w.saves], [ADDED + TEXT.replace("return 2", "return 22"), []]);
+});
+
+test("a document with unsaved changes is written in the buffer, and not saved for the person", async (t) => {
+  const w = await ready(t);
+  w.held.dirty = true;
+  assert.deepEqual(await w.save(draft()), { written: true });
+  assert.deepEqual([w.held.content.includes("return 10"), w.saves], [true, []]);
+});
+
+const ID_BASE = 'def a():\n    """ID: 0Q8V5W4T2F7KX9M3B6D1RZ4H7K"""';
+const ID_TEXT = `${ID_BASE}\n\n\ndef b():\n    return 2\n`;
+const ID_RANGE: Range = { start: { line: 0, character: 0 }, end: { line: 1, character: ID_BASE.split("\n")[1].length } };
+const noId = () => draft({ base: ID_BASE, range: ID_RANGE, text: 'def a():\n    """."""' });
+
+test("a draft that takes the ID away asks first: Cancel writes nothing, Save Anyway writes", async (t) => {
+  const w = await ready(t, ID_TEXT);
+  assert.deepEqual(await w.save(noId()), { cancelled: true });
+  assert.deepEqual(w.confirmed, [{ text: "This removes a's ID: its docs will be Missing.", buttons: [SAVE_ANYWAY], detail: undefined, warn: true }]);
+  assert.deepEqual([w.held.version, w.saves], [7, []]);
+  w.answers.push(SAVE_ANYWAY);
+  assert.deepEqual(await w.save(noId()), { saved: true });
+  assert.equal(w.held.content, ID_TEXT.replace('"""ID: 0Q8V5W4T2F7KX9M3B6D1RZ4H7K"""', '"""."""'));
+});
+
+test("the document changes while the question is open: the rows are run again on what is there, and it is asked once", async (t) => {
+  for (const [change, range, answer] of [
+    [["def a", "# above\n\ndef a"], { start: { line: 2, character: 0 }, end: { line: 3, character: ID_RANGE.end.character } }, { saved: true }],
+    [['"""ID', '"""Changed. ID'], ID_RANGE, { conflict: true }],
+    [["def a():", "def z():"], null, { gone: true }],
+  ] as const) {
+    const w = await ready(t, ID_TEXT);
+    let answered!: (button: string) => void;
+    w.answers.push(new Promise<string>((resolve) => (answered = resolve)));
+    const saving = w.save(noId(), w.found(range));
+    await until("the question", () => w.confirmed.length === 1);
+    w.edit(change[0], change[1]);
+    const before = w.held.content;
+    answered(SAVE_ANYWAY);
+    assert.deepEqual(await saving, answer);
+    assert.equal(w.confirmed.length, 1);
+    assert.equal(w.held.content, "saved" in answer ? before.replace('"""ID: 0Q8V5W4T2F7KX9M3B6D1RZ4H7K"""', '"""."""') : before);
+  }
+});
+
+test("Show Diff: the file, and beside it the file with the draft where the function is now; nothing is written", async (t) => {
+  const w = await ready(t, ADDED + TEXT, 8);
+  w.link.replies["vnoc/locate"] = { range: at(2, 3) };
+  await w.vnoc.handlers.editDiff(draft());
+  assert.deepEqual(w.shown, [["diff", FILE, { title: "a: your draft ↔ app.py", text: ADDED + TEXT.replace("return 1", "return 10") }]]);
+  assert.deepEqual([w.held.version, w.saves], [8, []]);
+  // where the core finds nothing, where the draft started
+  w.link.replies["vnoc/locate"] = null;
+  await w.vnoc.handlers.editDiff(draft({ range: at(2, 3) }));
+  assert.equal((w.shown[1][2] as { text: string }).text, ADDED + TEXT.replace("return 1", "return 10"));
+});

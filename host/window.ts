@@ -32,8 +32,6 @@ const OPENS: ReadonlySet<Intent["type"]> = new Set<Intent["type"]>(["toggle", "e
 /** What the window cannot answer itself yet: the part of the relay's `Deps` that the side's commands do, and what the drafts need of them. */
 export type WindowActions = Pick<
   Deps,
-  | "editSave"
-  | "editDiff"
   | "focusAttention"
   | "showLog"
   | "reportIssue"
@@ -41,8 +39,6 @@ export type WindowActions = Pick<
   | "command"
   | "stageTicket"
 > & {
-  /** Edit on a doc: the baseline of the whole file. That the other page has the doc is the window's to say. */
-  editStartDoc(path: string, saveFirst: boolean): Promise<EditStartResult>;
   /** a doc was added: the first in a workspace is when to offer the coding agents' files (07 §3), a favour, not awaited */
   docAdded(): void;
   /** what the tour actions do with JSON files and with the source control view (`tourActions.ts`) */
@@ -112,12 +108,12 @@ export function createWindow({ editor: side, link: line, actions, trail, suiteDi
 
   // the host's copy of the pages' drafts: fed by the pages, acted on only when a page is closed or at start (docs/17 E6, §7)
   const drafts = new DraftCopy(editor.store, editor.dialogs, {
-    save: (params) => actions.editSave(params),
+    save: (params) => commands.editSaveOf(params),
     reopen: (page) => editor.pages.open(page),
     pageOpen: (page) => editor.pages.isOpen(page),
   });
   // the pencil of a doc (§8): a doc the other page has a draft of is `busy`, and the window is the only one that can say so
-  const editStart = (p: EditStartParams): Promise<EditStartResult> => (drafts.busy(p.path, p.page) ? Promise.resolve({ busy: true as const }) : actions.editStartDoc(p.path, p.saveFirst === true));
+  const editStart = (p: EditStartParams): Promise<EditStartResult> => (drafts.busy(p.path, p.page) ? Promise.resolve({ busy: true as const }) : commands.editStartDocOf(p.path, p.saveFirst === true));
 
   const docs = new Docs(() => core.gitRoot, editor.files, editor.show, emit);
   const commands = createCommands({ editor, core, session, docs, docAdded: () => actions.docAdded(), openTourDialogs: suiteDialogs?.openTour ?? editor.dialogs });
@@ -212,6 +208,8 @@ export function createWindow({ editor: side, link: line, actions, trail, suiteDi
     core: (method, params) => core.request(method, params),
     docs,
     editStart,
+    editSave: (params) => commands.editSaveOf(params),
+    editDiff: commands.editDiffOf,
     copyText: (text) => editor.copy(text),
     dirtyFiles: () => editor.files.dirty(),
     drafts: (page) => drafts.drafts(page),

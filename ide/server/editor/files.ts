@@ -37,7 +37,10 @@ export function textDoc(content: string): Omit<Doc, "uri"> {
       const at = lines[Math.max(0, Math.min(n, lines.length - 1))];
       return text.slice(at.start, at.end);
     },
-    save: async () => true,
+    replace: async () => {
+        throw new Error("This is not in the browser yet.");
+      },
+      save: async () => true,
   };
 }
 

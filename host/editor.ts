@@ -55,6 +55,8 @@ export interface Doc {
   text(range?: Range): string;
   /** one line, without its end. A line past the last is the last */
   line(n: number): string;
+  /** false: nothing was written. No `await` of the caller's is to come between its last read of the document and this call */
+  replace(range: Range, text: string): Promise<boolean>;
   save(): Promise<boolean>;
 }
 
@@ -107,6 +109,8 @@ export interface Show {
   code(path: string, range: Range | null, how?: { glance?: boolean; follow?: boolean; keepFocus?: boolean; here?: boolean }): Promise<void>;
   /** a folder, where the side shows folders */
   folder(path: string): Promise<void>;
+  /** a file and, beside it, `left.text`, which is in memory alone: nothing is written. `left.title` names the two */
+  diff(left: { title: string; text: string }, path: string): Promise<void>;
   /** a doc that was just made, to write in: an editor at that line, or the docs page */
   newDoc(node: string, file: string, line: number): Promise<void>;
 }

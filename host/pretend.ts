@@ -170,7 +170,6 @@ export function open(t: TestContext, saved = new Map<string, string>()) {
   const sidebarDrew: number[] = [];
   const setting: { treeClick: ReturnType<Editor["treeClick"]> } = { treeClick: "auto" };
   const keys = new Map<string, unknown>();
-  const edits: string[] = [];
   /** the files that can be opened, by path; `saves` is each save asked of one */
   const documents = new Map<string, PretendDocument>();
   const saves: string[] = [];
@@ -182,7 +181,10 @@ export function open(t: TestContext, saved = new Map<string, string>()) {
     const offset = ({ line, character }: Range["start"]) => lines().slice(0, line).reduce((sum, l) => sum + l.length + eol().length, 0) + character;
     return {
       uri: pathToFileURL(file).href,
-      version: held.version,
+      // live, as VS Code's documents are: what is read is what is there now
+      get version() {
+        return held.version;
+      },
       get dirty() {
         return held.dirty;
       },
@@ -191,6 +193,12 @@ export function open(t: TestContext, saved = new Map<string, string>()) {
       },
       text: (at) => (at ? held.content.slice(offset(at.start), offset(at.end)) : held.content),
       line: (n) => lines()[Math.min(n, lines().length - 1)],
+      replace: async (at, text) => {
+        held.content = held.content.slice(0, offset(at.start)) + text + held.content.slice(offset(at.end));
+        held.version++;
+        held.dirty = true;
+        return true;
+      },
       save: async () => {
         saves.push(file);
         if (!held.readOnly) held.dirty = false;
@@ -240,6 +248,7 @@ export function open(t: TestContext, saved = new Map<string, string>()) {
       code: async (file, at, how) => void shown.push(["code", file, at, how]),
       folder: async (folder) => void shown.push(["folder", folder]),
       newDoc: async (node, file, line) => void shown.push(["newDoc", node, file, line]),
+      diff: async (left, file) => void shown.push(["diff", file, left]),
     },
     pages: {
       emit: (name, data) => void events.push({ name, data }),
@@ -266,12 +275,6 @@ export function open(t: TestContext, saved = new Map<string, string>()) {
   const added: true[] = [];
   const actions: WindowActions = {
     docAdded: () => void added.push(true),
-    editStartDoc: async (path) => {
-      edits.push(path);
-      return { text: "old", version: 1, prefix: "", eol: "\n", range: range(0) };
-    },
-    editSave: unused,
-    editDiff: unused,
     focusAttention: unused,
     showLog: unused,
     reportIssue: unused,
@@ -289,7 +292,7 @@ export function open(t: TestContext, saved = new Map<string, string>()) {
   /** the data of every event of that name the pages were sent, in order */
   const sent = <E extends keyof Events>(name: E) => events.filter((e) => e.name === name).map((e) => e.data as Events[E]);
   const intent = (intent: Parameters<typeof vnoc.session.dispatch>[0]) => vnoc.note({ type: "intent", context: "main", intent });
-  return { vnoc, link, saved, events, sent, intent, said, answers, untrusted, stopped, opened, pagesOpen, pagesRunning, shown, sidebarDrew, setting, documents, saves, keys, edits, confirmed, picks, choices, inputs, typed, moved, copied, folders, added, statuses };
+  return { vnoc, link, saved, events, sent, intent, said, answers, untrusted, stopped, opened, pagesOpen, pagesRunning, shown, sidebarDrew, setting, documents, saves, keys, confirmed, picks, choices, inputs, typed, moved, copied, folders, added, statuses };
 }
 
 export async function until(what: string, check: () => boolean): Promise<void> {

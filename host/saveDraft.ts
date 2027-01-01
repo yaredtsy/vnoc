@@ -1,7 +1,7 @@
 import { shortName } from "@vnoc/shared/qualname.ts";
 
-// What Save does with a draft (docs/17-edit-in-canvas.md §6). Pure, so the tables are tested; `commands.ts` (`editSaveOf`) only reads the document, asks the core
-// where the function is, and calls VS Code. Three questions are asked, in this order, and each is a function here.
+// What Save does with a draft (docs/17-edit-in-canvas.md §6). Pure, so the tables are tested; `commands/edit.ts` (`editSaveOf`) only reads the document, asks the core
+// where the function is, and writes. Three questions are asked, in this order, and each is a function here.
 
 /** What the host knows when a draft's Save arrives, before it asks the core anything. */
 export interface FirstFacts {

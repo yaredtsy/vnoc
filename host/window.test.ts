@@ -84,7 +84,6 @@ test("a doc the canvas has a draft of is busy for the docs page; the canvas clos
   w.vnoc.note({ type: "drafts", page: "canvas", drafts: [draft] });
   assert.ok(w.saved.has("vnoc.drafts"));
   assert.deepEqual(await w.vnoc.handlers.editStart({ kind: "doc", path: doc, page: "docs" }), { busy: true });
-  assert.deepEqual(w.edits, []);
 
   w.pagesOpen.delete("canvas");
   w.answers.push("Discard");

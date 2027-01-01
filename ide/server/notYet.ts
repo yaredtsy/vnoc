@@ -10,6 +10,9 @@ export const NOT_YET = "This is not in the browser yet.";
 
 /** What a page asks that the window would answer, and that needs what the browser does not have yet; with what is said for each. */
 const REQUESTS: Partial<Record<keyof Handlers, string>> = {
+  editStart: NOT_YET, // S7
+  editSave: NOT_YET,
+  editDiff: NOT_YET,
   tourImportFile: NOT_YET, // S10
 };
 
@@ -41,9 +44,6 @@ export function notYet(log: (line: string) => void, say: Say): Omit<WindowAction
   const no = (name: string) => refuse(log, say, name, NOT_YET);
   return {
     docAdded: () => {},
-    editStartDoc: no("editStartDoc"),
-    editSave: no("editSave"),
-    editDiff: no("editDiff"),
     focusAttention: no("focusAttention"),
     reportIssue: no("reportIssue"),
     openChange: no("openChange"),

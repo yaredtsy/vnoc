@@ -5,6 +5,7 @@ import type { Dialogs, Show } from "@vnoc/host/editor.ts";
 import type { Range } from "@vnoc/shared/messages";
 
 import type { ToShell } from "../../wire.ts";
+import { NOT_YET } from "../notYet.ts";
 import type { BrowserPages } from "./pages.ts";
 
 /**
@@ -49,6 +50,7 @@ export function createShow(folder: string, pages: BrowserPages, tell: (message: 
       show(found, range);
     },
     folder: async (named) => folderWords(named),
+    diff: async () => void say("info", NOT_YET),
     // the docs page with the new doc chosen; it can be written in from S7 on
     newDoc: async (node, file) => pages.openDocs(node, file),
   };

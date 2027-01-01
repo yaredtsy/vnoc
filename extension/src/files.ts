@@ -31,6 +31,12 @@ export function docOf(document: vscode.TextDocument): Doc {
     },
     text: (range) => document.getText(range && vsRange(range)),
     line: (n) => document.lineAt(Math.min(n, document.lineCount - 1)).text,
+    // an edit of the buffer: it carries no version, so the caller's check is the only one
+    replace: async (range, text) => {
+      const edit = new vscode.WorkspaceEdit();
+      edit.replace(document.uri, vsRange(range), text);
+      return vscode.workspace.applyEdit(edit);
+    },
     save: async () => document.save(),
   };
 }
