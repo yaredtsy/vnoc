@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 
 import { type Browser, type BrowserContext, type Frame, type FrameLocator, type Locator, type Page, chromium } from "playwright-core";
 
-import { NOTE_TEXT, NOTE_TITLE, NOTE_WORD, NO_STORAGE_TEXT, PAGE_TITLE, PAGE_WORD, SCRIPT_TEXT, TOUR_TITLE, makeOtherProject, makeProject, makeRustProject } from "./fixture.ts";
+import { NAMING_STOP, NAMING_TOUR, NOTE_TEXT, NOTE_TITLE, NOTE_WORD, NO_STORAGE_TEXT, PAGE_TITLE, PAGE_WORD, SCRIPT_TEXT, TOUR_TITLE, makeNamingProject, makeOtherProject, makeProject, makeRustProject } from "./fixture.ts";
 
 // The pages in a real browser: `vnoc ui` on a small project, and what a person does with it, then more projects, who is refused, the list, trust, a core
 // that stays down and a stop, one picture for each (in `out/`). It needs what was built: `pnpm -r build`, `node ide/scripts/programs.mjs`, and Chrome. It
@@ -37,6 +37,9 @@ let home: string;
 let project: string;
 let other: string;
 let rust: string;
+let naming: string;
+/** the file the program that `naming`'s git settings name writes to */
+let namedRan: string;
 let browser: Browser;
 let context: BrowserContext;
 let page: Page;
@@ -135,9 +138,11 @@ before(async () => {
   other = path.join(tmp, "other");
   rust = path.join(tmp, "calls");
   home = path.join(tmp, "home");
+  naming = path.join(tmp, "named");
   makeProject(project, programs);
   makeOtherProject(other);
   makeRustProject(rust);
+  namedRan = makeNamingProject(naming, programs);
   // a port of this run, so that the address is the same after a stop, and the person's own server is not in the way
   const probe = createServer();
   await new Promise<void>((resolve) => probe.listen(0, "127.0.0.1", resolve));
@@ -501,6 +506,45 @@ test("a Rust call tree is refused in a folder that is not trusted; no page can t
   await picture("27-trusted-the-tree");
 });
 
+test("a folder whose git settings name a program: not trusted, nothing runs it and the tour says why; trusted, the tour's page works", async () => {
+  await page.goto("about:blank");
+  const { url } = await vnocUi(naming);
+  await page.goto(url);
+  await canvas().locator(".react-flow__node").first().waitFor();
+
+  const openTour = async () => {
+    const section = sidebar().locator('[data-section="tours"]');
+    const header = section.locator("button[aria-expanded]").first();
+    if ((await header.getAttribute("aria-expanded")) === "false") await header.click();
+    await section.locator("[data-tour]").filter({ hasText: NAMING_TOUR }).click();
+    await canvas().locator('[data-stage="cover"]').waitFor();
+  };
+  const closeTour = () => canvas().getByRole("button", { name: new RegExp(`^Close .*${NAMING_TOUR}$`) }).click();
+  assert.equal(fs.existsSync(namedRan), false, "opened, with nothing clicked: no git was started");
+  await openTour();
+  await read(stage(), "this folder is not trusted, and git can run programs the folder chooses");
+  assert.equal(await stage().getByRole("button", { name: "Commit and Pin…" }).count(), 0);
+  await picture("28-a-tour-not-trusted");
+  assert.equal(fs.existsSync(namedRan), false, "no git was started for the tour's page");
+  await closeTour();
+
+  await (await search("top", "top")).click();
+  await card(TOP).getByRole("button", { name: "Expand top" }).click();
+  await page.locator('[data-notice="untrusted"]').getByRole("button", { name: "Trust This Folder" }).click();
+  await until("the call tree", async () => (await canvas().locator(`.react-flow__node[data-id^='call:["${TOP}",']`).count()) === 1);
+
+  await openTour();
+  await stage().getByRole("button", { name: "Commit and Pin…" }).waitFor();
+  // the reason that was held is shown until the core has answered again (webview/src/tour/stage/useDryPin.ts)
+  await stage().getByText("this folder is not trusted").waitFor({ state: "detached" });
+  // and the program was there to be run: git runs it now that the person trusts the folder
+  await until("git runs it", async () => fs.existsSync(namedRan));
+  await picture("29-a-tour-trusted");
+  await stage().getByRole("button", { name: /Start/ }).click();
+  await read(stage(), NAMING_STOP);
+  await closeTour();
+});
+
 /** The cores of the server: its own children. With one project open there is one. */
 const cores = () => {
   const { pid } = serverFile();
@@ -539,14 +583,14 @@ test("a core that was killed is started again; one that stays down is said, and 
   });
   await notice.getByText("stopped 5 times in the last 3 minutes").waitFor();
   assert.deepEqual(cores(), []);
-  await picture("28-the-core-stays-down");
+  await picture("30-the-core-stays-down");
 
   await notice.getByRole("button", { name: "Try Again" }).click();
   await until("a core again", async () => cores().length === 1);
   await notice.waitFor({ state: "detached" });
   await (await search("uses_lib", "uses_lib")).click();
   await card(USES).locator('[aria-selected="true"]').waitFor();
-  await picture("29-tried-again");
+  await picture("31-tried-again");
 });
 
 test("Ctrl+C in the terminal ends nothing; `vnoc ui stop` ends the server and its cores, no process is left, and no secret is in the log", { skip: process.platform === "win32" && "no `ps` and no process group" }, async (t) => {

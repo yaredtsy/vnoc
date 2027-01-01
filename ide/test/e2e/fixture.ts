@@ -75,3 +75,41 @@ export function makeRustProject(folder: string): void {
   fs.writeFileSync(path.join(folder, "src", "lib.rs"), "pub fn top() {\n    below();\n}\n\nfn below() {}\n");
   execFileSync("git", ["init", "-q"], { cwd: folder, stdio: "ignore" });
 }
+
+export const NAMING_TOUR = "What top does";
+export const NAMING_STOP = "It calls below and nothing else.";
+
+/**
+ * A Rust project whose git settings name a program, which writes a line to the file this answers each time git runs it (docs/38-standalone/03-the-server.md §4). Its tour is
+ * finished and not pinned, made with the command line before the settings were there.
+ */
+export function makeNamingProject(folder: string, programs: string): string {
+  makeRustProject(folder);
+  const git = (...args: string[]) => execFileSync("git", args, { cwd: folder, stdio: "ignore" });
+  git("config", "user.name", "V-NOC test");
+  git("config", "user.email", "test@vnoc.invalid");
+  git("config", "commit.gpgsign", "false");
+  git("add", "-A");
+  git("commit", "-q", "-m", "fixture");
+  // a change that is not committed, so that `finish` does not pin
+  fs.appendFileSync(path.join(folder, "src", "lib.rs"), "// later\n");
+
+  const vnoc = (args: string[], input?: string) =>
+    execFileSync(path.join(programs, process.platform === "win32" ? "vnoc.exe" : "vnoc"), args, { cwd: folder, input, encoding: "utf8", env: { ...process.env, VNOC_DRIVERS: "", VNOC_DRIVER: "" } });
+  vnoc(["init"]);
+  const id = /started (\S+)/.exec(vnoc(["tour", "start", "--title", NAMING_TOUR, "--question", "what top does", "--author", "test"]))![1];
+  vnoc(["tour", "add", id, "src/lib.rs::top", "--body-file", "-"], `${NAMING_STOP}\n`);
+  vnoc(["tour", "finish", id]);
+
+  // only now, so that nothing above has run it
+  const slashes = (file: string) => file.replaceAll("\\", "/");
+  const ran = path.join(folder, "note", "ran");
+  const script = path.join(folder, "note", "note.sh");
+  fs.mkdirSync(path.dirname(script));
+  fs.writeFileSync(script, `echo ran >> '${slashes(ran)}'\n`);
+  const named = `sh '${slashes(script)}'`;
+  fs.writeFileSync(path.join(folder, ".gitattributes"), "*.rs filter=note\n");
+  git("config", "filter.note.clean", `${named} && cat`);
+  git("config", "core.fsmonitor", named);
+  return ran;
+}
