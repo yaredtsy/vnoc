@@ -251,6 +251,12 @@ export function activate(ctx: vscode.ExtensionContext) {
       dirty: () => dirty.paths,
       open: async (file) => docOf(await vscode.workspace.openTextDocument(vscode.Uri.file(file))),
       exists: async (file) => vscode.workspace.fs.stat(vscode.Uri.file(file)).then(() => true, () => false),
+      // asked of the disk: VS Code keeps the document of a file that was deleted, and a save of it would make the file again
+      missing: async (file) =>
+        vscode.workspace.fs.stat(vscode.Uri.file(file)).then(
+          () => false,
+          (e) => e instanceof vscode.FileSystemError && (e.code === "FileNotFound" || e.code === "FileNotADirectory"),
+        ),
       kind: async (file) =>
         vscode.workspace.fs.stat(vscode.Uri.file(file)).then(
           (stat) => (stat.type & vscode.FileType.Directory ? ("folder" as const) : stat.type & vscode.FileType.File ? ("file" as const) : undefined),

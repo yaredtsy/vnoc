@@ -39,6 +39,8 @@ export interface Files {
   /** `atMost`: a file of more bytes is refused (`EFBIG`), where the side can tell before it reads it */
   open(path: string, atMost?: number): Promise<Doc>;
   exists(path: string): Promise<boolean>;
+  /** true only when there is no such file: what cannot be looked at for another reason (no permission, the disk) is not missing */
+  missing(path: string): Promise<boolean>;
   kind(path: string): Promise<"file" | "folder" | undefined>;
   /** all of them, or none. Nothing is written over */
   move(moves: { from: string; to: string }[]): Promise<void>;

@@ -237,6 +237,7 @@ const link = (id: string) => `.vnoc/nodes/${id}/note.md`;
 test("a doc picked in the search: of a node, of a Missing node, and of neither", async (t) => {
   const w = open(t);
   await w.vnoc.handlers.structure(undefined);
+  w.documents.set(docOf("OTHER"), { content: "", version: 1, dirty: false });
   await w.vnoc.handlers.showDoc({ node: A, nodeId: "IN_TREE", missing: false, path: docOf("IN_TREE") });
   await w.vnoc.handlers.showDoc({ node: null, nodeId: "MISSING", missing: true, path: docOf("MISSING") });
   await w.vnoc.handlers.showDoc({ node: null, nodeId: "OTHER", missing: false, path: docOf("OTHER") });

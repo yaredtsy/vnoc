@@ -92,6 +92,11 @@ export function createFiles(roots: () => Promise<string[]>, vnocFolder: () => Pr
     dirty: () => [],
     open,
     exists: (file) => inside(file).then(() => true, () => false),
+    missing: (file) =>
+      fs.stat(file).then(
+        () => false,
+        (e) => (e as NodeJS.ErrnoException).code === "ENOENT" || (e as NodeJS.ErrnoException).code === "ENOTDIR",
+      ),
     kind: async (file) => {
       const found = await inside(file).then((real) => fs.stat(real), () => undefined).catch(() => undefined);
       return found?.isDirectory() ? "folder" : found?.isFile() ? "file" : undefined;

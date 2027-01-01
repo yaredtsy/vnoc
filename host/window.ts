@@ -115,7 +115,7 @@ export function createWindow({ editor: side, link: line, actions, trail, suiteDi
   // the pencil of a doc (§8): a doc the other page has a draft of is `busy`, and the window is the only one that can say so
   const editStart = (p: EditStartParams): Promise<EditStartResult> => (drafts.busy(p.path, p.page) ? Promise.resolve({ busy: true as const }) : commands.editStartDocOf(p.path, p.saveFirst === true));
 
-  const docs = new Docs(() => core.gitRoot, editor.files, editor.show, emit);
+  const docs = new Docs(() => core.gitRoot, editor.files, editor.show, emit, (level, text, buttons) => editor.dialogs.say(level, text, buttons));
   const commands = createCommands({ editor, core, session, docs, docAdded: () => actions.docAdded(), openTourDialogs: suiteDialogs?.openTour ?? editor.dialogs });
 
   /** a tour that is being written was announced (W11): its id, and what **Open Tour** of the message does */

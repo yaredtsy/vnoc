@@ -4,7 +4,7 @@ import * as path from "path";
 import * as vscode from "vscode";
 
 import { dedent } from "@vnoc/shared/indent";
-import type { CodeResult, Range, TreeNode } from "@vnoc/shared/messages";
+import type { CodeResult, EditSaveParams, EditSaveResult, Range, TreeNode } from "@vnoc/shared/messages";
 import { allNodes } from "@vnoc/shared/tree";
 import { canvasTabs, closeCanvas, guarded, sleep, soft, until } from "./util";
 
@@ -19,6 +19,7 @@ interface Api {
   viewCommand(data: { name: "setDraft" | "save"; key: string; text?: string }): void;
   setDraftNotify(notify?: (message: string, ...buttons: string[]) => Promise<string | undefined>): void;
   codeOf(path: string, range: Range): Promise<CodeResult>;
+  editSave(params: EditSaveParams): Promise<EditSaveResult>;
   dispatch(intent: { type: "expand"; ids: string[] } | { type: "reveal"; id: string; canvas: boolean } | { type: "collapseAll" }): void;
 }
 
@@ -103,5 +104,64 @@ suite("a written file (docs/38-standalone/)", () => {
     console.log(`      save to writable: ${ms} ms`);
     assert.ok(fs.readFileSync(file, "utf8").includes("return 6"));
     assert.ok(ms < 2500, `${ms} ms: the card waited for an index that had nothing to say`);
+  });
+});
+
+// Save on a draft whose file is not there any more (docs/17 §7). VS Code may still hold the document of a deleted file, and a save of that would make the file again.
+suite("a draft whose file is not there (docs/17-edit-in-canvas.md §7)", () => {
+  const BODY = "def f():\n    return 1\n";
+  const range = { start: { line: 0, character: 0 }, end: { line: 1, character: 12 } };
+  let folder: string;
+  const made: string[] = [];
+
+  suiteSetup(async () => {
+    api = guarded(await vscode.extensions.getExtension("vnoc.vnoc")!.activate());
+    folder = vscode.workspace.workspaceFolders![0].uri.fsPath;
+  });
+
+  suiteTeardown(() => {
+    for (const file of made) {
+      if (!fs.existsSync(file)) continue;
+      fs.chmodSync(file, 0o644);
+      fs.unlinkSync(file);
+    }
+  });
+
+  const write = (name: string) => {
+    const file = path.join(folder, name);
+    fs.writeFileSync(file, BODY);
+    made.push(file);
+    return file;
+  };
+  const draft = (name: string, version: number) => ({ key: `${name}::f`, path: name, range, version, base: BODY.trimEnd(), prefix: "", eol: "\n" as const, text: "def f():\n    return 2" });
+
+  test("deleted, though VS Code holds its document: gone, and the file is not made again", async () => {
+    const file = write("gone_deleted.py");
+    const got = await api.codeOf("gone_deleted.py", range);
+    fs.unlinkSync(file);
+    assert.deepStrictEqual(await api.editSave(draft("gone_deleted.py", got.version)), { gone: true });
+    assert.ok(!fs.existsSync(file));
+  });
+
+  test("renamed: gone, and neither name is written", async () => {
+    const file = write("gone_renamed.py");
+    const got = await api.codeOf("gone_renamed.py", range);
+    const to = path.join(folder, "gone_renamed_to.py");
+    made.push(to);
+    fs.renameSync(file, to);
+    assert.deepStrictEqual(await api.editSave(draft("gone_renamed.py", got.version)), { gone: true });
+    assert.deepStrictEqual([fs.existsSync(file), fs.readFileSync(to, "utf8")], [false, BODY]);
+  });
+
+  test("not readable: an error, not gone, and nothing is written", async function () {
+    if (process.platform === "win32") this.skip();
+    const file = write("gone_unreadable.py"); // never opened: VS Code has no copy of it
+    fs.chmodSync(file, 0o000);
+    try {
+      await assert.rejects(api.editSave(draft("gone_unreadable.py", 1)));
+    } finally {
+      fs.chmodSync(file, 0o644);
+    }
+    assert.strictEqual(fs.readFileSync(file, "utf8"), BODY);
   });
 });

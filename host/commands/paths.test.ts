@@ -10,6 +10,7 @@ const OUTSIDE = ["../outside.py", "a/../../outside.py", "../project-other/a.py",
 
 test("a call site is opened only inside the opened folder", async (t) => {
   const w = open(t);
+  w.documents.set(path.join(ROOT, "app.py"), { content: "x = 1\n", version: 1, dirty: false });
   await w.vnoc.handlers.openAt({ path: "lib/../app.py", range: range(3) });
   assert.deepEqual(w.shown, [["code", path.join(ROOT, "app.py"), range(3), undefined]]);
   for (const outside of OUTSIDE) {

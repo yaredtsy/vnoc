@@ -2,7 +2,7 @@ import * as path from "path";
 
 import { docFormat } from "@vnoc/shared/docFormat.ts";
 
-import type { Files, Pages, Show } from "./editor.ts";
+import type { Dialogs, Files, Pages, Show } from "./editor.ts";
 
 // What the doc panel needs from the editor: the text of a doc (with the unsaved typing, where there is an editor), opening a doc or a
 // link, and a push of the new text when a doc changes. The panel never reads files and never writes; every path it sends is checked here.
@@ -15,16 +15,18 @@ export class Docs {
   /** the docs a page was given the text of */
   private readonly given = new Set<string>();
   private readonly gitRoot: () => string | undefined;
-  private readonly files: Pick<Files, "text">;
+  private readonly files: Pick<Files, "text" | "missing">;
   private readonly show: Show;
   private readonly emit: Pages["emit"];
+  private readonly say: Dialogs["say"];
 
   /** `gitRoot` is where `.vnoc/` is; `emit` sends an event to every open V-NOC page. */
-  constructor(gitRoot: () => string | undefined, files: Pick<Files, "text">, show: Show, emit: Pages["emit"]) {
+  constructor(gitRoot: () => string | undefined, files: Pick<Files, "text" | "missing">, show: Show, emit: Pages["emit"], say: Dialogs["say"]) {
     this.gitRoot = gitRoot;
     this.files = files;
     this.show = show;
     this.emit = emit;
+    this.say = say;
   }
 
   /** A doc is a `.md` or a `.html` file inside `<git root>/.vnoc/nodes/`. The webview names files, so nothing else is ever read for it. */
@@ -48,7 +50,9 @@ export class Docs {
 
   /** "Edit": a normal editor tab beside the canvas. The panel is its live preview. */
   async open(file: string): Promise<void> {
-    await this.show.file(this.check(file), { beside: true });
+    const doc = this.check(file);
+    if (await this.files.missing(doc)) return void this.say("warn", `${path.basename(doc)} is not there any more.`);
+    await this.show.file(doc, { beside: true });
   }
 
   /** A link in a doc: `http(s)` opens in the browser, a relative link opens that file (inside the repository). */

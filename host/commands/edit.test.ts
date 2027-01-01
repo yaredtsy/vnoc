@@ -11,6 +11,7 @@ import { A, ROOT, open, until } from "../pretend.ts";
 // Save on a draft, with the pretend editor: each row of docs/17-edit-in-canvas.md §6, what changes while the core or the person is asked, and Show Diff.
 
 const FILE = path.join(ROOT, "app.py");
+const DOC = path.join(ROOT, ".vnoc", "nodes", "X", "note.md");
 const BASE = "def a():\n    return 1";
 const TEXT = `${BASE}\n\n\ndef b():\n    return 2\n`;
 const at = (from: number, to: number, end = 12): Range => ({ start: { line: from, character: 0 }, end: { line: to, character: end } });
@@ -140,3 +141,44 @@ test("Show Diff: the file, and beside it the file with the draft where the funct
   await w.vnoc.handlers.editDiff(draft({ range: at(2, 3) }));
   assert.equal((w.shown[1][2] as { text: string }).text, ADDED + TEXT.replace("return 1", "return 10"));
 });
+
+test("the file is deleted or renamed: gone; one that cannot be read is an error; nothing is written in any", async (t) => {
+  for (const [what, happen] of [
+    ["deleted", (w: Awaited<ReturnType<typeof ready>>) => void w.documents.delete(FILE)],
+    ["renamed", (w: Awaited<ReturnType<typeof ready>>) => void (w.documents.delete(FILE), w.documents.set(path.join(ROOT, "other.py"), w.held))],
+    ["unreadable", (w: Awaited<ReturnType<typeof ready>>) => void Object.assign(w.held, { unreadable: true })],
+  ] as const) {
+    const w = await ready(t);
+    happen(w);
+    if (what === "unreadable") await assert.rejects(w.save(draft()), /EACCES/);
+    else assert.deepEqual(await w.save(draft()), { gone: true }, what);
+    assert.deepEqual([w.held.content, w.held.version, w.saves], [TEXT, 7, []], what);
+  }
+});
+
+test("the file goes while the core is looking, or while the question is open: gone, though the editor still holds it", async (t) => {
+  const looking = await ready(t, ADDED + TEXT, 8);
+  assert.deepEqual(await looking.save(draft(), looking.found(at(2, 3), () => looking.documents.delete(FILE))), { gone: true });
+  assert.deepEqual([looking.held.content, looking.saves], [ADDED + TEXT, []]);
+
+  const asking = await ready(t, ID_TEXT);
+  let answered!: (button: string) => void;
+  asking.answers.push(new Promise<string>((resolve) => (answered = resolve)));
+  const saving = asking.save(noId());
+  await until("the question", () => asking.confirmed.length === 1);
+  asking.documents.delete(FILE);
+  answered(SAVE_ANYWAY);
+  assert.deepEqual(await saving, { gone: true });
+  assert.deepEqual([asking.held.content, asking.saves], [ID_TEXT, []]);
+});
+
+test("Open in Editor and Show Diff on a file that is not there any more say so, and open nothing", async (t) => {
+  const w = await ready(t);
+  w.documents.delete(FILE);
+  await w.vnoc.handlers.openAt({ path: "app.py", range: at(0, 1) });
+  await w.vnoc.handlers.openDoc({ path: DOC });
+  await w.vnoc.handlers.editDiff(draft());
+  assert.deepEqual(w.said.map((s) => s.text), ["app.py is not there any more.", "note.md is not there any more.", "app.py is not there any more."]);
+  assert.deepEqual(w.shown, []);
+});
+

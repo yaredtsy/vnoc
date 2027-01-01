@@ -45,6 +45,8 @@ export interface PretendDocument {
   dirty: boolean;
   /** a save of it fails */
   readOnly?: boolean;
+  /** it is there and cannot be read: opening it fails */
+  unreadable?: boolean;
 }
 
 export class PretendLink implements CoreLink {
@@ -176,6 +178,7 @@ export function open(t: TestContext, saved = new Map<string, string>()) {
   const openDocument = (file: string): Doc => {
     const held = documents.get(file);
     if (!held) throw new Error(`there is no ${file}`);
+    if (held.unreadable) throw Object.assign(new Error(`EACCES: ${file}`), { code: "EACCES" });
     const eol = () => (held.content.includes("\r\n") ? "\r\n" : "\n");
     const lines = () => held.content.split(eol());
     const offset = ({ line, character }: Range["start"]) => lines().slice(0, line).reduce((sum, l) => sum + l.length + eol().length, 0) + character;
@@ -218,6 +221,7 @@ export function open(t: TestContext, saved = new Map<string, string>()) {
       dirty: () => [...documents].filter(([, held]) => held.dirty).map(([file]) => path.relative(ROOT, file)),
       open: async (file) => openDocument(file),
       exists: async (file) => documents.has(file),
+      missing: async (file) => !documents.has(file) && !folders.has(file),
       kind: async (file) => (documents.has(file) ? "file" : folders.has(file) ? "folder" : undefined),
       move: async (moves) => void moved.push(moves),
     },

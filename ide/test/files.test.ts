@@ -128,3 +128,26 @@ test("nothing is moved out of `.vnoc/` or into it, by `..` or by a link either",
   assert.deepEqual([text(a), fs.readdirSync(outside), fs.existsSync(path.join(project, "src", "a.py"))], ["a", ["secret"], true]);
   await assert.rejects(createFiles(async () => [project]).move([{ from: a, to: path.join(vnoc, "b") }]), /does not know its folder/);
 });
+
+test("only a file that is not there is missing: a deleted or renamed one, not one that cannot be read", { skip: process.platform === "win32" }, async (t) => {
+  const { project, files } = folders(t);
+  const file = path.join(project, "src", "a.py");
+  assert.equal(await files.missing(file), false);
+  assert.equal(await files.missing(path.join(project, "gone")), true);
+  assert.equal(await files.missing(path.join(file, "below-a-file")), true);
+
+  fs.chmodSync(file, 0o000);
+  t.after(() => fs.existsSync(file) && fs.chmodSync(file, 0o644));
+  assert.equal(await files.missing(file), false);
+  await assert.rejects(files.open(file), { code: "EACCES" });
+  // a folder that cannot be looked into: the file may well be there
+  fs.chmodSync(path.join(project, "src"), 0o000);
+  try {
+    assert.equal(await files.missing(file), false);
+  } finally {
+    fs.chmodSync(path.join(project, "src"), 0o755);
+  }
+
+  fs.renameSync(file, path.join(project, "src", "b.py"));
+  assert.equal(await files.missing(file), true);
+});

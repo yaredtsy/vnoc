@@ -63,7 +63,9 @@ export function nodeCommands({ core, editor, session }: Pieces) {
 
   /** A file below the opened folder, at a range (a call site). `keepFocus`: the list of call sites is moved through, and keeps the keyboard. */
   async function openAt(relative: string, range: Range, how?: { keepFocus?: boolean }): Promise<void> {
-    await editor.show.code(fileIn(editor.folder, relative), range, how);
+    const file = fileIn(editor.folder, relative);
+    if (await editor.files.missing(file)) return void editor.dialogs.say("warn", `${relative} is not there any more.`); // Open in Editor on a draft that is gone
+    await editor.show.code(file, range, how);
   }
 
   return { rowClick, goToCode, goToCodeOf, openAt };
