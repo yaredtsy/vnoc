@@ -9,7 +9,7 @@ import type { ContextId, Session } from "@vnoc/shared/session.ts";
 import { on, request, vscode } from "../host.ts";
 import { type Follow, type Target, placeShown, selectionSeen } from "./place.ts";
 
-/** How long a change of the file waits for the index to say where the functions are now: it has nothing to say of a change that moves none. */
+/** How long after a write the file is read once more: the index says nothing of a change that moves no function, and a moved one it says first. */
 const INDEX_MS = 500;
 
 interface Code {
@@ -56,10 +56,7 @@ let waiting: ReturnType<typeof setTimeout> | undefined;
 
 on("session", take);
 on("showCode", ({ path, range }) => useCode.setState(({ follow }) => ({ follow: placeShown(follow, path, range) })));
-on("indexChanged", () => {
-  clearTimeout(waiting);
-  readStructure();
-});
+on("indexChanged", readStructure);
 on("codeChanged", ({ path }) => {
   if (path !== shown) return;
   clearTimeout(waiting);
