@@ -12,6 +12,8 @@ const PUSH_DEBOUNCE_MS = 150;
 
 export class Docs {
   private readonly timers = new Map<string, NodeJS.Timeout>();
+  /** the docs a page was given the text of */
+  private readonly given = new Set<string>();
   private readonly gitRoot: () => string | undefined;
   private readonly files: Pick<Files, "text">;
   private readonly show: Show;
@@ -39,7 +41,9 @@ export class Docs {
   }
 
   async text(file: string): Promise<string> {
-    return this.files.text(this.check(file));
+    const doc = this.check(file);
+    this.given.add(doc);
+    return this.files.text(doc);
   }
 
   /** "Edit": a normal editor tab beside the canvas. The panel is its live preview. */
@@ -75,6 +79,11 @@ export class Docs {
         this.text(doc).then((text) => this.emit("docText", { path: doc, text }), () => {});
       }, PUSH_DEBOUNCE_MS),
     );
+  }
+
+  /** Any of them may have changed unseen: the text of each doc that a page was given is sent again. */
+  reread(): void {
+    this.given.forEach((doc) => this.changed(doc));
   }
 
   /** The window is going: what waits to be sent is dropped. */

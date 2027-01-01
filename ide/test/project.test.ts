@@ -4,7 +4,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { type TestContext, test } from "node:test";
 
-import { A, B, PretendLink, ROOT, until } from "@vnoc/host/pretend.ts";
+import { A, B, PretendLink, ROOT, STRUCTURE, until } from "@vnoc/host/pretend.ts";
 import type { Notes, Requests } from "@vnoc/shared/messages";
 
 import { BrowserPages } from "../server/editor/pages.ts";
@@ -18,7 +18,7 @@ import type { WatcherOptions } from "../server/watch.ts";
 import type { Frame, State, ToShell } from "../wire.ts";
 
 /** A project over a pretend core, and a tab that records what it is sent. */
-function open(t: TestContext) {
+function open(t: TestContext, folder: string = ROOT) {
   const link = new PretendLink();
   const lines: string[] = [];
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "vnoc-project-"));
@@ -35,7 +35,7 @@ function open(t: TestContext) {
   const ended: string[] = [];
   const kept = logLines();
   const project = createProject({
-    folder: ROOT,
+    folder,
     store,
     link: () => (made++ === 0 ? link : links[links.push(new PretendLink()) - 1]),
     trust: () => trusted++,
@@ -379,6 +379,41 @@ test("the files are followed from the core's languages; what is heard reaches th
   // events were lost: the structure is read again, as *Refresh Structure* does
   watchers[0].options.lost();
   assert.deepEqual(told("vnoc/rebuild"), [undefined]);
+});
+
+test("when events were lost, and when the watcher begins, the tours and the docs that are shown are read again", async (t) => {
+  const folder = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "vnoc-lost-")));
+  t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
+  const doc = path.join(folder, ".vnoc", "nodes", "ab", "IN_TREE", "note.md");
+  fs.mkdirSync(path.dirname(doc), { recursive: true });
+  fs.writeFileSync(doc, "first\n");
+  const { link, tab, watchers } = open(t, folder);
+  link.replies["vnoc/structure"] = { ...STRUCTURE, git_root: folder };
+  const first = tab();
+  await first.ask("canvas", "structure");
+  await until("the languages", () => watchers[0].asked.length > 0);
+  await first.ask("canvas", "tours");
+  assert.equal((await first.ask("canvas", "docText", { path: doc })).result, "first\n");
+  first.note("canvas", { type: "intent", context: "main", intent: { type: "tourOpen", id: "t1" } });
+  const asked = (method: string) => link.asked.filter((a) => a.method === method).length;
+  await until("the tour", () => asked("vnoc/tour") > 0);
+  const texts = () => first.got.flatMap((m) => ("to" in m && m.to === "canvas" && m.message.type === "event" && m.message.name === "docText" ? [(m.message.data as { text: string }).text] : []));
+
+  for (const [words, said] of [
+    ["lost", () => watchers[0].options.lost()],
+    ["begun", () => watchers[0].options.report([])],
+  ] as const) {
+    const before = { tours: asked("vnoc/tours"), tour: asked("vnoc/tour") };
+    fs.writeFileSync(doc, `${words}\n`);
+    said();
+    await until(`the doc, ${words}`, () => texts().at(-1) === `${words}\n`);
+    await until(`the tours, ${words}`, () => asked("vnoc/tours") > before.tours && asked("vnoc/tour") > before.tour);
+  }
+  // a burst of files is the core's to tell of: nothing is asked for here
+  const before = asked("vnoc/tours");
+  watchers[0].options.report([path.join(folder, "app.py")]);
+  await first.ask("canvas", "stageTicket");
+  assert.equal(asked("vnoc/tours"), before);
 });
 
 test("a folder that cannot be followed is said once for the project, to a tab", async (t) => {

@@ -89,12 +89,25 @@ export function createProject({ folder, store, link, trust, trusted, log, logTex
 
   /** The files of the window's folder, as far as its core reads them: followed from when the core has said its languages. */
   function follow(vnoc: VnocWindow): Watcher {
+    /** What was read of the tours and the docs may be old: nothing said what changed */
+    const reread = () => {
+      const open = vnoc.tours.openId();
+      vnoc.tours.toursChanged(open === null ? [] : [open]);
+      vnoc.docs.reread();
+    };
     const files = watch({
       folder,
       touched: (file) => vnoc.docs.changed(file),
       // a core that stays down reads the folder when it is started again
-      report: (paths) => void vnoc.core.notify("vnoc/filesChanged", { paths }).catch((e) => log(`the core was not told of changes: ${wordsOf(e)}`)),
-      lost: () => void Promise.resolve(vnoc.menu["vnoc.refreshStructure"]()).catch((e) => log(`the structure was not read again: ${wordsOf(e)}`)),
+      report: (paths) => {
+        void vnoc.core.notify("vnoc/filesChanged", { paths }).catch((e) => log(`the core was not told of changes: ${wordsOf(e)}`));
+        // "look again" is said once, when the watcher has just begun: what changed before that was not heard
+        if (paths.length === 0) reread();
+      },
+      lost: () => {
+        void Promise.resolve(vnoc.menu["vnoc.refreshStructure"]()).catch((e) => log(`the structure was not read again: ${wordsOf(e)}`));
+        reread();
+      },
       failed: (words) => {
         unwatched ??= { words, said: false };
         tellUnwatched();
