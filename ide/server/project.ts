@@ -5,10 +5,11 @@ import type { CoreLink } from "@vnoc/host/core.ts";
 import type { Editor } from "@vnoc/host/editor.ts";
 import { wordsOf } from "@vnoc/host/askAgain.ts";
 import { type Handlers, serve } from "@vnoc/host/relay.ts";
+import { type AttentionRow, drawRow } from "@vnoc/host/attention.ts";
 import { type VnocWindow, createWindow } from "@vnoc/host/window.ts";
 import type { Notes, RequestMessage } from "@vnoc/shared/messages";
 
-import type { Frame, NoticeKind, State, ToServer } from "../wire.ts";
+import type { AttentionNode, Frame, NoticeKind, State, ToServer } from "../wire.ts";
 import { createDialogs } from "./editor/dialogs.ts";
 import { createFiles } from "./editor/files.ts";
 import { BrowserPages } from "./editor/pages.ts";
@@ -66,6 +67,17 @@ export function createProject({ folder, store, link, trust, log }: ProjectOption
     return gitRoot === undefined ? undefined : path.join(await fs.realpath(gitRoot), ".vnoc");
   };
 
+  const attentionOf = (vnoc: VnocWindow): AttentionNode[] => {
+    const draw = (row: AttentionRow): AttentionNode => {
+      const drawn = drawRow(row);
+      return drawn.group ? { row, drawn, rows: vnoc.attention.children(row).map(draw) } : { row, drawn };
+    };
+    return vnoc.attention.children().map(draw);
+  };
+
+  /** all of it, for a tab that connects */
+  const whole = (): State => ({ keys: Object.fromEntries(keys), names: [...MENU], busy: dialogs.isBusy(), attention: attentionOf(window!) });
+
   const open = (): VnocWindow => {
     keys.clear();
     const editor: Editor = {
@@ -94,7 +106,9 @@ export function createProject({ folder, store, link, trust, log }: ProjectOption
       if (name !== "refreshStructure") return noCommand(name);
       await window!.menu["vnoc.refreshStructure"]();
     };
+    actions.focusAttention = async () => pages.tell({ show: "attention" });
     const made = createWindow({ editor, link: link(), actions });
+    made.attention.onChange(() => tellState({ attention: attentionOf(made) }));
     handlers = withNotYet(made.handlers, log, dialogs.say);
     made.start();
     return made;
@@ -128,7 +142,7 @@ export function createProject({ folder, store, link, trust, log }: ProjectOption
       if (!there) return;
       pages.anew();
       pages.tell({ project: path.basename(folder) });
-      tellState({ keys: Object.fromEntries(keys), names: [...MENU], busy: dialogs.isBusy() });
+      tellState(whole());
     })().catch((e) => notice("coreStopped", wordsOf(e)));
   }
 
@@ -169,7 +183,7 @@ export function createProject({ folder, store, link, trust, log }: ProjectOption
       pages.connect(send, frames);
       there = true;
       window ??= open();
-      tellState({ keys: Object.fromEntries(keys), names: [...MENU], busy: dialogs.isBusy() });
+      tellState(whole());
       for (const [kind, text] of notices) pages.tell({ notice: kind, text });
       dialogs.reopen();
       return {

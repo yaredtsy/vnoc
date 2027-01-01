@@ -19,6 +19,9 @@ export interface Menus {
 
 const groupName = (item: MenuItem) => (item.group ?? "").split("@")[0];
 
+/** A group of a view's menus that VS Code draws as buttons, not in the menu: `inline` of a row, `navigation` of a title. */
+export const isButtons = (group: MenuItem[]) => ["inline", "navigation"].includes(groupName(group[0]));
+
 /** The entries to show, in their order, each group a list of its own: a line goes between two. */
 export function groupsOf(menu: readonly MenuItem[], context: Record<string, unknown>, names: ReadonlySet<string>): MenuItem[][] {
   const groups: MenuItem[][] = [];

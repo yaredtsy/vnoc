@@ -285,3 +285,24 @@ test("a project that is stopped while its core starts again leaves no core", asy
   await stopping;
   assert.equal(running, false);
 });
+
+test("the shell is told the rows of Needs Attention; a click and an entry send the row back", async (t) => {
+  const { tab } = open(t);
+  const first = tab();
+  await first.ask("sidebar", "structure");
+  const rows = () => first.got.flatMap((m) => ("state" in m && m.state.attention ? [m.state.attention] : [])).at(-1)!;
+  const [group] = rows();
+  assert.deepEqual([rows().length, group.drawn.label, group.drawn.context, group.rows!.length], [1, "Missing (1)", "missingGroup", 1]);
+  const [row] = group.rows!;
+  assert.deepEqual([row.drawn.label, row.drawn.context, row.drawn.open?.command], ["gone", "missing", "vnoc.openMissingDocs"]);
+  // as it goes over the line
+  first.line.receive({ command: row.drawn.open!.command, argument: JSON.parse(JSON.stringify(row.row)) });
+  await until("the docs page", () => first.got.some((m) => "show" in m && m.show === "page" && m.page === "docs"));
+
+  await first.ask("canvas", "focusAttention");
+  assert.ok(first.got.some((m) => "show" in m && m.show === "attention"));
+  // a tab that connects is told them again
+  first.line.gone();
+  const again = tab();
+  assert.equal(again.got.flatMap((m) => ("state" in m && m.state.attention ? m.state.attention : []))[0].drawn.label, "Missing (1)");
+});

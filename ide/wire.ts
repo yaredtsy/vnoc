@@ -1,6 +1,7 @@
 // Every message between the server and the shell, declared once (docs/38-standalone/03-the-server.md §6): one JSON object for each WebSocket message.
 // What a page and the host say to each other is `shared/messages.ts`'s, and goes through unchanged.
 
+import type { AttentionRow, DrawnRow } from "@vnoc/host/attention.ts";
 import type { InputOptions, PickItem } from "@vnoc/host/editor.ts";
 import type { EventMessage, Notes, Page, RequestMessage, ResponseMessage } from "@vnoc/shared/messages";
 
@@ -31,6 +32,13 @@ export type Ask =
 
 export type Asked = { ask: number } & Ask;
 
+/** A row of Needs Attention: what a click or a menu entry sends back, how it is drawn, and the rows of a group. */
+export interface AttentionNode {
+  row: AttentionRow;
+  drawn: DrawnRow;
+  rows?: AttentionNode[];
+}
+
 /** What the shell draws by itself: all of it to a tab that connects, and after that what changed. */
 export interface State {
   /** the menus' keys (`vnoc.focused` …): these are added to those the shell has */
@@ -39,6 +47,8 @@ export interface State {
   names?: string[];
   /** something is being read */
   busy?: boolean;
+  /** the groups of Needs Attention that have rows */
+  attention?: AttentionNode[];
 }
 
 /** shell → server: what the person did with a message or a question */
@@ -94,6 +104,8 @@ export type ToShell =
   | { to: Frame; message: ResponseMessage | EventMessage }
   /** a page comes up; `node` and `doc` are what a new docs page is pinned to */
   | { show: "page"; page: Page; keepFocus?: boolean; node?: string; doc?: string }
+  /** a page asked for Needs Attention */
+  | { show: "attention" }
   /** a page asked to be closed */
   | { show: "close"; page: Page }
   /** an `http(s)` address, for a new tab */

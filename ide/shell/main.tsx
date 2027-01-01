@@ -4,10 +4,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 
 import type { Answered, Frame, NoticeKind, State } from "../wire.ts";
+import { Attention } from "./attention.tsx";
 import { Messages, Modal, useAsks } from "./dialogs.tsx";
-import { type Menus, groupsOf } from "./entries.ts";
+import { type Menus, groupsOf, isButtons } from "./entries.ts";
 import { type Line, type LineState, connect } from "./frames.ts";
 import { isSearchKey, onMac } from "./keys.ts";
+import { Icon } from "./icon.tsx";
 import { List } from "./list.tsx";
 import { Menu, type OpenMenu } from "./menu.tsx";
 import { NO_KEY_SENTENCE, Notice, STOPPED, Sentence } from "./notice.tsx";
@@ -22,7 +24,7 @@ const HOME = location.pathname;
 const DOCS_KEY = `vnoc:${HOME}docs`;
 /** what a `when` reads of the page a right-click was in: VS Code's `webviewId` */
 const VIEW: Record<Frame, string> = { sidebar: "vnoc.structure", canvas: "vnoc.canvas", docs: "vnoc.docs" };
-const NOTHING: Required<State> = { keys: {}, names: [], busy: false };
+const NOTHING: Required<State> = { keys: {}, names: [], busy: false, attention: [] };
 /** the one button of each notice */
 const BUTTON: Record<NoticeKind, string> = { untrusted: "Trust This Folder", coreStopped: "Try Again" };
 
@@ -49,12 +51,25 @@ function Shell() {
   const now = useRef({ ui, menus });
   now.current = { ui, menus };
 
-  const openMenu = useCallback((which: keyof Menus, context: Record<string, unknown>, place: { x: number; y: number }, argument: unknown, from: HTMLElement | null) => {
+  /** goes up each time a page asks for Needs Attention */
+  const [askedAttention, setAskedAttention] = useState(0);
+
+  /** the entries of one of the menus that hold now, each group a list of its own */
+  const entries = (which: keyof Menus, context: Record<string, unknown>) => {
     const { ui, menus } = now.current;
-    if (!menus) return;
-    const groups = groupsOf(menus[which], { ...context, ...ui.keys }, new Set(ui.names));
+    return menus ? groupsOf(menus[which], { ...context, ...ui.keys }, new Set(ui.names)) : [];
+  };
+  const openMenu = useCallback((which: keyof Menus, context: Record<string, unknown>, place: { x: number; y: number }, argument: unknown, from: HTMLElement | null) => {
+    const all = entries(which, context);
+    // of a view's menus, what is a button is not in the menu too
+    const groups = which === "webview/context" ? all : all.filter((group) => !isButtons(group));
     if (groups.length > 0) setMenu({ ...place, groups, argument, from });
   }, []);
+  const buttons = (which: keyof Menus, context: Record<string, unknown>) => entries(which, context).filter(isButtons).flat();
+  const titleMenu = (view: string, from: HTMLElement) => {
+    const box = from.getBoundingClientRect();
+    openMenu("view/title", { view }, { x: box.left, y: box.bottom }, undefined, from);
+  };
 
   const run = useCallback((command: string, argument?: unknown) => {
     // Search is the sidebar's box: the cursor goes into it, so its frame has the keyboard first
@@ -106,6 +121,8 @@ function Shell() {
         } else if (message.show === "copy") {
           // `?.`: a page that is not at 127.0.0.1 or https has no clipboard at all
           navigator.clipboard?.writeText(message.text).catch(() => asks.copyBy(message.text));
+        } else if (message.show === "attention") {
+          setAskedAttention((n) => n + 1);
         } else if (message.show === "close") {
           if (message.page !== "docs") return;
           line.current?.close("docs");
@@ -150,10 +167,30 @@ function Shell() {
         <main>
           <div className="side">
             {ui.busy && <div className="busy" role="progressbar" aria-label="Reading" />}
-            <a className="project" href="/" title="All projects">
-              {name}
-            </a>
+            <div className="head title">
+              <a className="project" href="/" title="All projects">
+                {name}
+              </a>
+              {buttons("view/title", { view: "vnoc.structure" }).map((item) => (
+                <button key={item.command} className="icon" title={item.title} aria-label={item.title} data-command={item.command} onClick={() => run(item.command)}>
+                  {item.icon === undefined ? item.title : <Icon name={item.icon} />}
+                </button>
+              ))}
+              <button className="icon" title="More Actions…" aria-label="More Actions" data-more="vnoc.structure" onClick={(e) => titleMenu("vnoc.structure", e.currentTarget)}>
+                <Icon name="ellipsis" />
+              </button>
+            </div>
             <PageFrame key={`sidebar ${generation}`} page="sidebar" title={`${name}: structure`} line={line} />
+            {ui.attention.length > 0 && (
+              <Attention
+                rows={ui.attention}
+                asked={askedAttention}
+                buttons={({ drawn }) => buttons("view/item/context", { view: "vnoc.attention", viewItem: drawn.context })}
+                run={run}
+                rowMenu={({ drawn, row }, place, from) => openMenu("view/item/context", { view: "vnoc.attention", viewItem: drawn.context }, place, row, from)}
+                titleMenu={(from) => titleMenu("vnoc.attention", from)}
+              />
+            )}
           </div>
           <PageFrame key={`canvas ${generation}`} page="canvas" title={`${name}: canvas`} line={line} />
           {docs !== null && <PageFrame key={`docs ${generation}`} page="docs" title={`${name}: docs`} query={docs} line={line} />}
