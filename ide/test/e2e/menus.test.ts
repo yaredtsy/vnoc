@@ -353,6 +353,21 @@ test("the entries of a node: focus, open and close, reveal, code, docs, path", a
   await fit();
   await choose(card("app.py::helper"), "hideCodeInCard");
   await card("app.py::helper").locator(".view-line").first().waitFor({ state: "detached" });
+  await still();
+  await fit();
+  // *Edit in Card*: the code is shown and the keyboard is in its editor, so that what is typed goes there
+  await choose(card("app.py::helper"), "editInCard");
+  await card("app.py::helper").locator(".view-line").first().waitFor();
+  await until(
+    "the keyboard in the card's editor",
+    async () =>
+      (await page.locator("iframe.canvas").evaluate((frame) => frame.ownerDocument.activeElement === frame)) &&
+      (await card("app.py::helper").evaluate((element) => !!element.ownerDocument.activeElement?.closest(".monaco-editor") && element.contains(element.ownerDocument.activeElement))),
+  );
+  await still();
+  await fit();
+  await choose(card("app.py::helper"), "hideCodeInCard");
+  await card("app.py::helper").locator(".view-line").first().waitFor({ state: "detached" });
 
   await choose(row("function", "helper"), "copyPath");
   const line = app().split("\r\n").indexOf("def helper(y):") + 1;
