@@ -6,7 +6,7 @@ on:
       os:
         description: runner
         type: choice
-        options: [windows-latest, macos-latest, ubuntu-22.04]
+        options: [windows-latest, macos-latest, ubuntu-22.04, ubuntu-22.04-arm]
         default: windows-latest
       suite:
         description: "VNOC_SUITE: a suite name, or several with commas (e.g. tour)"
@@ -82,7 +82,7 @@ jobs:
           VNOC_SUITE: ${{ inputs.suite }}
           VNOC_GREP: ${{ inputs.grep }}
           TIMES: ${{ inputs.times }}
-          WINDOW: ${{ inputs.os == 'ubuntu-22.04' && 'xvfb-run -a' || '' }}
+          WINDOW: ${{ startsWith(inputs.os, 'ubuntu') && 'xvfb-run -a' || '' }}
         run: |
           set +e # a failed run must not stop the loop
           passed=0

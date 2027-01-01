@@ -87,7 +87,7 @@ Those editors cannot use Microsoft's Marketplace. They install from `open-vsx.or
 | D2 | The licence | you must pick one: the Marketplace shows it, and the repo has no `LICENSE` file. `language_driver_rs` already has one: use the same unless you have a reason |
 | D3 | Open VSX in 0.1? | yes: it is one more step in the workflow and it reaches Cursor users |
 | D4 | Is the `vnoc` repo public at 0.1? | the listing links to it (`repository`). A private repo still publishes; the link is dead for others |
-| D5 | More platforms (`linux-arm64`, `win32-arm64`, `alpine`) | after 0.1, when somebody asks |
+| D5 | More platforms (`win32-arm64`, `alpine`) | when somebody asks, as `linux-arm64` was (issue #50) |
 
 ## 4. The refactor suite
 
@@ -124,7 +124,7 @@ Nothing to build: §5 makes it run on three systems.
 
 | Change | Detail |
 |---|---|
-| a Rust target per VSIX target | `darwin-arm64 → aarch64-apple-darwin`, `darwin-x64 → x86_64-apple-darwin`, `linux-x64 → x86_64-unknown-linux-gnu`, `win32-x64 → x86_64-pc-windows-msvc`. Pass `--target <triple>` to both `cargo build` calls, and copy from `target/<triple>/release/`. An unknown `--target` is an error with the list |
+| a Rust target per VSIX target | `darwin-arm64 → aarch64-apple-darwin`, `darwin-x64 → x86_64-apple-darwin`, `linux-x64 → x86_64-unknown-linux-gnu`, `linux-arm64 → aarch64-unknown-linux-gnu`, `win32-x64 → x86_64-pc-windows-msvc`. Pass `--target <triple>` to both `cargo build` calls, and copy from `target/<triple>/release/`. An unknown `--target` is an error with the list |
 | no `--allow-missing-repository`, no `--skip-license` | once §6 is done they hide real mistakes |
 
 `darwin-x64` is **cross-built** on the arm64 Mac runner (`rustup target add x86_64-apple-darwin` for both toolchains): the Intel Mac runners are
@@ -138,6 +138,7 @@ One job becomes a matrix. Every row runs the full list of steps that the job run
 |---|---|---|
 | `macos-latest` (arm64) | all | `darwin-arm64`, `darwin-x64` |
 | `ubuntu-22.04` | all | `linux-x64` |
+| `ubuntu-22.04-arm` | all | `linux-arm64` |
 | `windows-latest` | all | `win32-x64` |
 
 | Detail | Why |

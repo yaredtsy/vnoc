@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.2
+
+Linux on ARM64.
+
+- **V-NOC runs on Linux ARM64**: the extension, also when VS Code is connected to an ARM64 Linux machine in remote mode, and the `vnoc` command, which `install.sh` now installs there.
+  It needs glibc 2.34 or newer (Ubuntu 22.04, Debian 12).
+
 ## 0.7.1
 
 A security fix. Everyone should update.

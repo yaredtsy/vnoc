@@ -105,7 +105,7 @@ V-NOC is a **pre-release**. In VS Code's Extensions view, search **V-NOC** and c
 | Bend | ✅ Supported |
 | Rust | ✅ Supported ([what to know](#rust)) |
 
-**Platforms:** macOS (Apple silicon and Intel), Linux x64 and Windows x64.
+**Platforms:** macOS (Apple silicon and Intel), Linux (x64 and ARM64) and Windows x64.
 
 ### Rust
 
@@ -147,7 +147,7 @@ the copy inside the extension (the way VS Code installs `code`), and tells you i
 curl -fsSL https://github.com/yaredtsy/vnoc/releases/latest/download/install.sh | sh
 ```
 
-It runs on macOS (Apple silicon and Intel) and Linux x64. `VNOC_INSTALL_DIR=<folder>` installs somewhere else, and `VNOC_VERSION=<version>`
+It runs on macOS (Apple silicon and Intel) and Linux (x64 and ARM64). `VNOC_INSTALL_DIR=<folder>` installs somewhere else, and `VNOC_VERSION=<version>`
 (for example `0.5.1`) installs that release instead of the newest. It needs `curl` or `wget`, and `tar`. It does not use `sudo`.
 
 **From a release file.** Each release has `vnoc-cli-<system>.tar.gz` (`vnoc-cli-win32-x64.zip` on Windows) with `vnoc`, the language drivers
