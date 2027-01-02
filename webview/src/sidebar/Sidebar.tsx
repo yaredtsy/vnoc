@@ -7,6 +7,7 @@ import { useData } from "../state/data.ts";
 import { useSession } from "../state/session.ts";
 import { isSearchKey } from "./keys.ts";
 import { Panels } from "./Panels.tsx";
+import { ROW_H } from "./Row.tsx";
 import { SearchBox } from "./SearchBox.tsx";
 import { SearchResults, resultId } from "./SearchResults.tsx";
 import { sidebarBody } from "./sidebarBody.ts";
@@ -40,6 +41,8 @@ export function Sidebar() {
       <div
         className="flex h-screen flex-col bg-[color:var(--side-bar-bg)] text-[color:var(--side-bar-fg)]"
         data-vscode-context={PAGE_CONTEXT}
+        // the rows of the search results and of Tours are as high as the tree's
+        style={{ "--row-h": `${ROW_H}px` } as React.CSSProperties}
         // `/` and Ctrl/Cmd+F from anywhere in the view but the box itself (where `/` is a character): the cursor goes into the box
         onKeyDown={(e) => {
           if (showBox && e.target !== search.input.current && isSearchKey(e)) {

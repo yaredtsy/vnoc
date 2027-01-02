@@ -17,7 +17,7 @@ import { AskDialog } from "./tour/AskDialog.tsx";
 import { PinDialog } from "./tour/PinDialog.tsx";
 import { Stage } from "./tour/Stage.tsx";
 import { TourCanvas } from "./tour/TourCanvas.tsx";
-import "./state/draftFeed.ts"; // the canvas page tells the host its drafts, and takes the host's copy when it starts with none (9.5c)
+import "./state/pageDrafts.ts"; // the canvas page tells the host its drafts, and takes the host's copy when it starts with none (9.5c)
 import { setDocsOpen, useView } from "./state/view.ts";
 import { useEffect } from "react";
 

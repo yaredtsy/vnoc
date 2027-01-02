@@ -121,7 +121,7 @@ fn starts_driver(path: &[String]) -> bool {
             path.get(1).map(String::as_str),
             Some("add" | "check" | "list" | "plan" | "route" | "show" | "start" | "where")
         ),
-        Some("tags" | "tag" | "guide" | "skill" | "agent" | "init") => false,
+        Some("tags" | "tag" | "guide" | "skill" | "agent" | "init" | "root") => false,
         _ => true,
     }
 }
@@ -177,6 +177,9 @@ pub enum Format {
 
 #[derive(Debug, Subcommand)]
 pub enum Command {
+    /// Prints the project's folder as every command finds it, and nothing else. It starts no driver.
+    #[command(hide = true)]
+    Root,
     /// Says whether V-NOC works in this project and what it knows. Run it first, or when anything seems off.
     ///
     /// Tells you whether V-NOC works in this project and what it knows: its version, the root, each driver and what it read, how many folders, files,

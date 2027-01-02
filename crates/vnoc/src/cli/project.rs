@@ -6,7 +6,7 @@ use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::sync::RwLock;
 
-use super::{Failure, Global};
+use super::{Failure, Global, out};
 use crate::driver_host::{DriverHost, LanguageState, Mode};
 use crate::index::{Index, Touched, refresh};
 use crate::project::{Project, Trust};
@@ -106,6 +106,15 @@ pub fn find_root(cwd: &Path, root_flag: Option<&Path>) -> PathBuf {
         .or_else(|| nearest(&|dir| dir.join(".vnoc").is_dir()))
         .unwrap_or(cwd)
         .to_path_buf()
+}
+
+/// `vnoc root`: [`find_root`]'s folder and a newline. `vnoc ui` asks it which folder is the project (docs/38-standalone/03-the-server.md §2): no
+/// driver is looked for, and nothing is read or written.
+pub fn print_root(global: &Global) -> Result<(), Failure> {
+    let cwd = std::env::current_dir()
+        .map_err(|e| Failure::Environment(format!("the current folder is not known: {e}")))?;
+    let root = find_root(&cwd, global.root.as_deref());
+    out::raw(&format!("{}\n", root.display()))
 }
 
 /// The drivers to run (C8, docs/23 §5): [`discover`]'s list, or a failure that says where it looked.

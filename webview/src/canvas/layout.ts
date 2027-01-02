@@ -59,8 +59,8 @@ export const codeCardWidth = (columns: number, charW: number): number => Math.mi
 /** A card with its code open: its `lines` of code at CODE_LINE_H and its padding, at least what one line needs, at most CODE_H. */
 export const codeViewHeight = (lines: number): number => Math.min(CODE_H, Math.max(1, lines) * CODE_LINE_H + CODE_PAD_PX);
 
-/** The height of a drawn card: the base card, its open code view, its open site list. */
-export const cardHeight = (p: Pick<Placed, "codeOpen" | "codeH" | "siteRows">): number => CARD_H + (p.codeOpen ? p.codeH : 0) + siteListHeight(p.siteRows);
+/** The height of a drawn card: the base card, its open code view with the line above it, its open site list. */
+export const cardHeight = (p: Pick<Placed, "codeOpen" | "codeH" | "markH" | "siteRows">): number => CARD_H + (p.codeOpen ? p.codeH + p.markH : 0) + siteListHeight(p.siteRows);
 
 /** What a call card knows about the call it stands for (04 §2): one callee, called from its parent card, the calls to it merged. */
 export type CallInfo = {
@@ -97,6 +97,8 @@ export type Placed = {
   width: number;
   /** what the open code view adds to the card: as tall as its lines, at most CODE_H (`codeViewHeight`); CODE_H while the code is not read yet */
   codeH: number;
+  /** what the line above the code adds, when there is one: as tall as its words and buttons need (measured where it is drawn) */
+  markH: number;
   depth: number;
   x: number;
   y: number;
@@ -197,10 +199,12 @@ export function layout(
   codeHeight: (id: string) => number = () => CODE_H,
   /** the name of the language of this file when it loads its project before it answers a call tree, else null */
   loads: (path: string) => string | null = loadsNothing,
+  /** the height of the line above a card's code; 0 when it has none */
+  markHeight: (id: string) => number = () => 0,
 ): Layout {
-  const drawn = build(MAX_CARDS, root, expanded, codeOpen, callsOf, sitesOpen, whole, codeWidth, codeHeight, loads);
+  const drawn = build(MAX_CARDS, root, expanded, codeOpen, callsOf, sitesOpen, whole, codeWidth, codeHeight, loads, markHeight);
   // when the budget held something back, a second walk with none says how many cards there would have been
-  return { ...drawn, total: drawn.capped ? build(Infinity, root, expanded, codeOpen, callsOf, sitesOpen, whole, codeWidth, codeHeight, loads).nodes.length : drawn.nodes.length };
+  return { ...drawn, total: drawn.capped ? build(Infinity, root, expanded, codeOpen, callsOf, sitesOpen, whole, codeWidth, codeHeight, loads, markHeight).nodes.length : drawn.nodes.length };
 }
 
 /**
@@ -208,7 +212,7 @@ export function layout(
  * calls, together: a family) do not all fit, that card is drawn closed with its `+N`, and so is every open card after it. The root and its whole family
  * are always drawn, past the budget if they must be: they count against it, so everything below them stays closed (03 §6.1).
  */
-function build(budget: number, root: TreeNode, expanded: ReadonlySet<string>, codeOpen: ReadonlySet<string>, callsOf: (id: string, drawn?: readonly string[]) => Calls, sitesOpen: ReadonlySet<string>, whole: TreeNode, codeWidth: (id: string) => number, codeHeight: (id: string) => number, loads: (path: string) => string | null): Omit<Layout, "total"> & { capped: boolean } {
+function build(budget: number, root: TreeNode, expanded: ReadonlySet<string>, codeOpen: ReadonlySet<string>, callsOf: (id: string, drawn?: readonly string[]) => Calls, sitesOpen: ReadonlySet<string>, whole: TreeNode, codeWidth: (id: string) => number, codeHeight: (id: string) => number, loads: (path: string) => string | null, markHeight: (id: string) => number): Omit<Layout, "total"> & { capped: boolean } {
   const nodes: Placed[] = [];
   let capped = false;
   /** The cards drawn or promised: the root, and every family accepted so far (its cards are drawn when the walk gets to them). */
@@ -268,7 +272,7 @@ function build(budget: number, root: TreeNode, expanded: ReadonlySet<string>, co
     const width = widthOf(n.id, shown);
     place({
       id: n.id, role: "node", key: n.id, kind: n.kind, name: n.name, path: n.path, line: n.range ? n.range.start.line + 1 : null, range,
-      codeOpen: shown, width, codeH: heightOf(n.id), depth, x, y, parentId, inClass: n.kind === "function" && parentKind === "class",
+      codeOpen: shown, width, codeH: heightOf(n.id), markH: markHeight(n.id), depth, x, y, parentId, inClass: n.kind === "function" && parentKind === "class",
       childCount: n.children.length, callsChevron: look?.chevron ?? false, loads: language, chevronTip: unread ? readTip(language!) : null, plus: n.children.length + (look?.plus ?? 0), callsFooter: structural && footer?.state === "nothing" ? null : footer, warnings: warningsOf(calls), contents: contentsOf(n),
       collapsed: isCollapsed, syntaxError: n.syntax_error, docs: n.docs, link: n.link, call: null, siteRows: 0, heldBack: asked && isCollapsed,
     });
@@ -304,7 +308,7 @@ function build(budget: number, root: TreeNode, expanded: ReadonlySet<string>, co
       const unread = language !== null && look.chevron && calls.state === "unknown";
       place({
         id, role: "call", key: c.key, kind: c.kind, name: c.name, path: c.path ?? "", line: range ? range.start.line + 1 : null, range,
-        codeOpen: shown, width, codeH: heightOf(id), depth, x, y, parentId, inClass: c.kind === "function" && callee?.parentKind === "class",
+        codeOpen: shown, width, codeH: heightOf(id), markH: markHeight(id), depth, x, y, parentId, inClass: c.kind === "function" && callee?.parentKind === "class",
         childCount: 0, callsChevron: look.chevron, loads: language, chevronTip: unread ? readTip(language!) : null, plus: look.plus ?? 0, callsFooter: look.unknown || c.marks.includes("recursive") ? null : callsFooter(calls), warnings: warningsOf(calls), contents: noContents, collapsed, syntaxError: callee?.node.syntax_error ?? false,
         docs: callee?.node.docs ?? 0, link: callee?.node.link ?? null,
         call: { count: c.call_count, sites: c.call_sites, lines: c.call_sites.map((s) => s.start.line + 1), callerName: caller.name, callerPath: caller.path, look },

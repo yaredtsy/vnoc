@@ -4,14 +4,15 @@
 import type { Range } from "@vnoc/shared/messages.ts";
 
 import type { Placed } from "../canvas/layout.ts";
-import { request } from "../host.ts";
-import { unsavedDrafts, nextCard } from "../canvas/top-bar/unsavedDrafts.ts";
-import { canSave, docBaselineOf, draftFrom, indexMovedOn, markKey, noticeFor, savedAs, settleTyping } from "./draftRules.ts";
-import { PAGE } from "./page.ts";
+import { on, request } from "../host.ts";
+import { useConnection } from "./connection.ts";
+import { canSave, docBaselineOf, draftFrom, indexMovedOn, markKey, noticeFor, sameShape, savedAs, settleTyping } from "./draftRules.ts";
+import { PANEL } from "./page.ts";
 import { useData } from "./data.ts";
 import { dropDraft, putDraft, setBaseline, setDraftState, setElsewhere, setNotice, setRefused, setSettling, useDrafts } from "./drafts.ts";
 import { dispatch } from "./session.ts";
-import { requestCodeFocus, setDocsOpen } from "./view.ts";
+import { requestCodeFocus } from "./view.ts";
+import { INDEX_MS } from "./written.ts";
 
 /** What an edit starts from: the card, and the code it shows (a call card's is its callee's). */
 export interface CardRef {
@@ -45,35 +46,26 @@ export function typeIn(id: string, key: string, text: string): void {
 /** Brings a card into view with the session's `reveal`, which a sidebar click sends too: its parents open so it is drawn, and the canvas centres on it and pulses it. */
 export const revealCard = (id: string): void => dispatch({ type: "reveal", id, canvas: true });
 
-/** The last card the bar's chip took you to: the next click goes to the one after it. */
-let lastCycled: string | null = null;
-
-/** The bar's "N unsaved drafts": reveals the next draft's card, cycling through them. */
-export function revealNextDraft(): void {
-  const found = unsavedDrafts(useDrafts.getState().drafts);
-  const next = found ? nextCard(found.cards, lastCycled) : null;
-  if (next === null) return;
-  lastCycled = next;
-  revealCard(next);
-  // a doc's draft shows in the doc panel: open it, for the node the draft was started on (the reveal selected it)
-  if (Object.values(useDrafts.getState().drafts).some((d) => d.kind === "doc" && d.card === next)) setDocsOpen(true);
-}
-
 /** The longest the card waits for the index to catch up with a save. */
 const INDEX_WAIT_MS = 3000;
 
 /**
- * Resolves when the index has moved on from `before` (a newer revision, or another run of the core), or after a few seconds: a save that changed no byte may not
- * bump it. Start it before the save is asked for, so an index that is quick is not missed.
+ * Resolves when the index has moved on from `before` (a newer revision, or another run of the core). A write that moves nothing is not said by the index at all: where
+ * `written` names the file, its `codeChanged` ends the wait too, `after` ms later. Else, and at the latest, after a few seconds. Start it before the save is asked
+ * for, so an index that is quick is not missed.
  */
-function indexCaughtUp(before: ReturnType<typeof useData.getState>["structure"]): { done: Promise<void>; cancel: () => void } {
+function indexCaughtUp(before: ReturnType<typeof useData.getState>["structure"], written?: { path: string; after: number }): { done: Promise<void>; cancel: () => void } {
   let done!: () => void;
   const promise = new Promise<void>((resolve) => {
     const timer = setTimeout(finish, INDEX_WAIT_MS);
     const stop = useData.subscribe((s) => indexMovedOn(before, s.structure) && finish());
+    let soon: ReturnType<typeof setTimeout> | undefined;
+    const heard = written && on("codeChanged", ({ path }) => path === written.path && (soon ??= setTimeout(finish, written.after)));
     function finish() {
       clearTimeout(timer);
+      clearTimeout(soon);
       stop();
+      heard?.();
       resolve();
     }
     done = finish;
@@ -88,7 +80,8 @@ function indexCaughtUp(before: ReturnType<typeof useData.getState>["structure"])
 export async function saveFile(card: CardRef): Promise<void> {
   if (card.range === null) return;
   setSettling(card.id, true);
-  const moved = indexCaughtUp(useData.getState().structure);
+  // the range may be stale after this save: the index is given the time to say so
+  const moved = indexCaughtUp(useData.getState().structure, { path: card.path, after: INDEX_MS });
   try {
     await request("code", { path: card.path, range: card.range, saveFirst: true }); // the answer is for the old range: only the save is wanted
   } catch {
@@ -119,13 +112,14 @@ export function discardDraft(key: string): void {
  */
 export async function saveDraft(key: string): Promise<void> {
   const d = useDrafts.getState().drafts[key];
-  if (!canSave(d)) return;
+  if (!canSave(d) || useConnection.getState().away) return; // the card says that the server is gone
   const file = d.path.slice(d.path.lastIndexOf("/") + 1);
   const mark = markKey(d);
   setNotice(mark, null);
   setDraftState(key, "saving");
   // a doc is not in the index: there is nothing to wait for, and the draft goes as soon as the host has written it (§8)
-  const moved = d.kind === "doc" ? { done: Promise.resolve(), cancel: () => {} } : indexCaughtUp(useData.getState().structure);
+  // a write that takes the lines it took before moves nothing: that it was written is all there is to hear
+  const moved = d.kind === "doc" ? { done: Promise.resolve(), cancel: () => {} } : indexCaughtUp(useData.getState().structure, sameShape(d) ? { path: d.path, after: 0 } : undefined);
   let answer;
   try {
     answer = await request("editSave", { ...(d.kind ? { kind: d.kind } : {}), key, path: d.path, range: d.range, version: d.version, base: d.base, prefix: d.prefix, eol: d.eol, text: d.text });
@@ -193,7 +187,7 @@ export async function openDocSource(doc: DocRef, saveFirst = false, refresh = fa
   if (useDrafts.getState().drafts[doc.path]) return "ignored";
   setNotice(doc.path, null);
   try {
-    const got = await request("editStart", { kind: "doc", path: doc.path, page: PAGE, saveFirst });
+    const got = await request("editStart", { kind: "doc", path: doc.path, page: PANEL, saveFirst });
     if (useDrafts.getState().drafts[doc.path]) return "ignored"; // typed while the host answered: the draft has its own base
     if ("dirty" in got) {
       setElsewhere(doc.path, false);
@@ -209,6 +203,11 @@ export async function openDocSource(doc: DocRef, saveFirst = false, refresh = fa
     }
     setRefused(doc.path, false);
     setElsewhere(doc.path, false);
+    if ("readOnly" in got) {
+      setNotice(doc.path, { kind: "readOnly", text: got.readOnly });
+      setBaseline(doc.path, null);
+      return "refused";
+    }
     setBaseline(doc.path, docBaselineOf(doc, got));
     if (!refresh) requestCodeFocus(doc.path);
     return "shown";

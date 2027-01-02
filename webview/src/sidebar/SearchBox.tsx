@@ -16,9 +16,9 @@ export function SearchBox({ value, onChange, onKeyDown, inputRef, disabled, expa
   onClear: () => void;
 }) {
   return (
-    <div className="flex-none p-1.5">
+    <div className="flex-none p-[var(--search-margin)]">
       <div className="relative">
-        <Codicon name="search" className="pointer-events-none absolute top-1/2 left-1.5 -translate-y-1/2 text-[14px] text-[color:var(--input-placeholder)]" />
+        <Codicon name="search" className="pointer-events-none absolute top-1/2 left-[var(--search-icon-x)] -translate-y-1/2 text-[14px] text-[color:var(--input-placeholder)]" />
         <input
           ref={inputRef}
           type="text"
@@ -35,7 +35,7 @@ export function SearchBox({ value, onChange, onKeyDown, inputRef, disabled, expa
           value={value}
           onChange={(e) => onChange(e.target.value)}
           onKeyDown={onKeyDown}
-          className="h-6 w-full rounded-[3px] border border-[color:var(--input-border)] bg-[color:var(--input-bg)] pr-6 pl-6 text-[length:var(--font-size)] text-[color:var(--input-fg)] outline-none placeholder:text-[color:var(--input-placeholder)] focus:border-[color:var(--ring)] disabled:opacity-60"
+          className="block h-[var(--search-h)] w-full rounded-[var(--search-radius)] border border-[color:var(--input-border)] bg-[color:var(--search-bg)] pr-6 pl-[var(--search-text-x)] text-[length:var(--font-size)] text-[color:var(--input-fg)] outline-none placeholder:text-[color:var(--input-placeholder)] focus:border-[color:var(--ring)] disabled:opacity-60"
         />
         {value !== "" && (
           <button type="button" tabIndex={-1} aria-label="Clear search" title="Clear (Esc)" className="absolute top-1/2 right-1 flex size-4 -translate-y-1/2 items-center justify-center rounded-sm text-[color:var(--input-placeholder)] hover:text-[color:var(--input-fg)]" onClick={onClear}>

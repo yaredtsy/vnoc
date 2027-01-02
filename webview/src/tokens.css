@@ -71,6 +71,41 @@
   --row-outline-selected: var(--vscode-contrastActiveBorder, transparent);
   --side-bar-bg: var(--vscode-sideBar-background, var(--background));
   --side-bar-fg: var(--vscode-sideBar-foreground, var(--foreground));
+  /* the sidebar's sizes and shapes: VS Code's look here, and `ide/shell/look.css` gives the browser's (docs/38-standalone/07-the-look.md §3). The height of
+     a row is not here: the list's code counts with it, so it is `data-row-height` (`sidebar/Row.tsx`) */
+  --row-margin: 0px; /* how far a row's strip is from each side of the sidebar */
+  --row-radius: 0px;
+  --row-indent-first: 8px; /* in front of the first level */
+  --row-pad-end: 8px;
+  --row-actions-end: 0px; /* between a row's buttons and the end of its strip */
+  --guide-rest: 0; /* how much of an indent guide is seen, and while the pointer is over the tree */
+  --guide-hover: 0.6;
+  --section-h: 22px; /* the header of Tours */
+  --section-pad-start: 4px;
+  --section-pad-end: 4px;
+  --section-font: 11px;
+  --section-weight: 700;
+  --section-case: uppercase;
+  --section-tracking: 0.025em;
+  --section-button: 18px;
+  --panel-close: 16px; /* the ✕ of a panel's header */
+  --count-bg: var(--card-badge-bg); /* the number beside it */
+  --count-fg: var(--card-badge-fg);
+  --count-pad: 6px;
+  --count-font: 10px;
+  --search-margin: 6px;
+  --search-h: 24px;
+  --search-radius: 3px;
+  --search-bg: var(--input-bg);
+  --search-icon-x: 6px;
+  --search-text-x: 24px;
+  --focus-h: 30px; /* the focus bar */
+  --focus-margin: 0px;
+  --focus-pad-start: 6px;
+  --focus-pad-end: 6px;
+  --focus-radius: 0px;
+  --focus-line: 1px; /* the line under it */
+  --focus-bg: transparent;
   --edge-call: color-mix(in srgb, var(--vscode-charts-blue, #3794ff) 70%, transparent); /* a call edge: dashed, blue at 70% */
 
   /* the bar: the ⚠ when something is cut or unread, and VS Code's own progress line */

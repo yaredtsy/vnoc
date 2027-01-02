@@ -3,10 +3,12 @@
 
 import { create } from "zustand";
 
+import { type Viewports, fromSaved, toSave } from "../canvas/viewports.ts";
 import { vscode } from "../host.ts";
 import { DEFAULT_TOURS_SHARE } from "../sidebar/tours/split.ts";
 import { type Drafts } from "./draftRules.ts";
 import { useDrafts } from "./drafts.ts";
+import { draftIds } from "./loads.ts";
 
 interface Saved {
   codeOpen?: string[];
@@ -23,8 +25,12 @@ interface Saved {
   toursFolded?: boolean;
   /** the TOURS section's share of the sidebar's height (the splitter between the tree and it): kept per window */
   toursShare?: number;
+  /** each context's pan and zoom (canvas/viewports.ts) */
+  viewports?: Viewports;
   /** the drafts of the cards being edited (docs/17 E6): in the one object, so the one `setState` below keeps them */
   drafts?: Drafts;
+  /** the ids of this frame's loads, the latest last (`draftRules.ts`, `startDrafts`) */
+  draftIds?: string[];
 }
 
 /** What a card's code needs: columns for its width, lines for its height. */
@@ -40,6 +46,8 @@ interface View {
   sitesOpen: ReadonlySet<string>;
   /** for each card that shows its code, how many characters wide (`codeColumns`) and how many lines tall the code it read is: the layout makes the card as wide and its code view as tall; not saved */
   codeSize: Readonly<Record<string, CodeSize>>;
+  /** for each card with a line above its code, how tall the line is: the layout makes the card that much taller; not saved */
+  markH: Readonly<Record<string, number>>;
   /** the canvas's doc panel, and its width */
   docsOpen: boolean;
   docWidth: number;
@@ -55,6 +63,8 @@ interface View {
   toursFolded: boolean;
   /** the TOURS section's share of the sidebar's height */
   toursShare: number;
+  /** each context's pan and zoom (canvas/viewports.ts has the rules, state/viewports.ts changes them) */
+  viewports: Viewports;
   /** the docs tab: the node it is held on (a tab opened by "Show Docs" on a row or a card starts pinned; the page carries it, as a message could be lost) */
   pinned: string | null;
   // not saved: how the canvas points at things (docs/10-ui-rework/06-how-it-looks.md)
@@ -77,6 +87,7 @@ export const useView = create<View>(() => ({
   codeOpen: new Set(saved.codeOpen),
   sitesOpen: new Set(),
   codeSize: {},
+  markH: {},
   docsOpen: saved.docsOpen ?? false,
   docWidth: saved.docWidth ?? 380,
   minimap: saved.minimap ?? false,
@@ -86,6 +97,7 @@ export const useView = create<View>(() => ({
   stageFolded: saved.stageFolded ?? false,
   toursFolded: saved.toursFolded ?? true,
   toursShare: saved.toursShare ?? DEFAULT_TOURS_SHARE,
+  viewports: fromSaved(saved.viewports),
   pinned: document.getElementById("root")?.dataset.node ?? saved.pinned ?? null,
   hover: null,
   revealed: null,
@@ -136,6 +148,15 @@ export function setCodeSize(id: string, size: CodeSize | null): void {
   });
 }
 
+/** The line above this card's code is this tall (null: there is none). It stays while the card is off screen, as the code's size does. Said only when it changed. */
+export function setMarkHeight(id: string, height: number | null): void {
+  useView.setState(({ markH }) => {
+    if ((markH[id] ?? null) === height) return {};
+    const { [id]: _, ...rest } = markH;
+    return { markH: height === null ? rest : { ...rest, [id]: height } };
+  });
+}
+
 export function toggleSites(id: string): void {
   useView.setState(({ sitesOpen }) => {
     const next = new Set(sitesOpen);
@@ -158,8 +179,9 @@ export const setPanelShares = (shares: Record<string, number>) => useView.setSta
 
 // the one place the view is saved: the view and the drafts are one object, because `setState` keeps one object per webview (a second call would wipe this one)
 function save() {
-  const { codeOpen, docsOpen, docWidth, minimap, pinned, panelShares, stageHeight, stageText, stageFolded, toursFolded, toursShare } = useView.getState();
-  vscode.setState<Saved>({ codeOpen: [...codeOpen], docsOpen, docWidth, minimap, pinned: pinned ?? undefined, panelShares, stageHeight, stageText, stageFolded, toursFolded, toursShare, drafts: useDrafts.getState().drafts });
+  const { codeOpen, docsOpen, docWidth, minimap, pinned, panelShares, stageHeight, stageText, stageFolded, toursFolded, toursShare, viewports } = useView.getState();
+  vscode.setState<Saved>({ codeOpen: [...codeOpen], docsOpen, docWidth, minimap, pinned: pinned ?? undefined, panelShares, stageHeight, stageText, stageFolded, toursFolded, toursShare, viewports: toSave(viewports), drafts: useDrafts.getState().drafts, draftIds });
 }
 useView.subscribe(save);
 useDrafts.subscribe(save);
+save(); // this load's id is kept before anything else changes

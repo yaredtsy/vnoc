@@ -1,0 +1,313 @@
+/* The code editor of the browser: the crumbs, and Monaco under them. The colours of the code are Shiki's, as in a card; the page behind it is the editor's. */
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font);
+  font-size: var(--font-size);
+}
+
+.code-page {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+/* a draft elsewhere holds these lines: the line that says so, and goes to it */
+.held {
+  flex: none;
+  margin: 0;
+  padding: 2px 12px;
+  border: 0;
+  background: none;
+  color: var(--muted-foreground);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.held:hover {
+  color: var(--foreground);
+  text-decoration: underline;
+}
+
+.crumbs {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 12px;
+  overflow: hidden;
+  color: var(--muted-foreground);
+  white-space: nowrap;
+}
+
+/* with no room the folders are cut first, then each name */
+.crumbs .folders {
+  flex: 0 1000 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.crumbs .crumb {
+  display: flex;
+  flex: 0 1 auto;
+  gap: 4px;
+  min-width: 3em;
+}
+
+.crumbs button,
+.crumbs .crumb > span:last-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.crumbs button {
+  padding: 0 2px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.crumbs button:hover {
+  color: var(--foreground);
+}
+
+.crumbs .crumb:last-child button {
+  color: var(--foreground);
+}
+
+.place {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+.place .editor {
+  position: absolute;
+  inset: 0;
+}
+
+/* Shiki's theme has a background of its own; here the editor is the whole page's */
+.place .monaco-editor,
+.place .monaco-editor .margin,
+.place .monaco-editor-background {
+  background-color: var(--background);
+}
+
+.sentence {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 24px;
+  background: var(--background);
+  color: var(--muted-foreground);
+  text-align: center;
+}
+
+.sentence p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.sentence button {
+  padding: 3px 12px;
+  border: 0;
+  border-radius: 2px;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font: inherit;
+  cursor: pointer;
+}
+
+.goto {
+  position: absolute;
+  z-index: 10;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  box-sizing: border-box;
+  width: min(360px, 90%);
+  padding: 6px;
+  border: 1px solid var(--card-border);
+  border-radius: 0 0 4px 4px;
+  background: var(--card);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 30%);
+}
+
+.goto input {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 4px 8px;
+  border: 1px solid var(--ring);
+  border-radius: 2px;
+  background: var(--input-bg);
+  color: var(--input-fg);
+  font: inherit;
+  outline: none;
+}
+
+.goto p {
+  margin: 6px 2px 0;
+  color: var(--destructive);
+}
+
+/* the dialog of Show Diff: the diff editor is the whole page */
+.diff-page {
+  position: absolute;
+  inset: 0;
+}
+
+/* a line above the code: what happened to the draft, or why the code takes no typing */
+.note {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  padding: 3px 12px;
+  color: var(--muted-foreground);
+  overflow-wrap: anywhere;
+}
+
+.note.error {
+  color: var(--destructive);
+}
+
+.note button,
+.crumbs .actions button {
+  flex: none;
+  padding: 1px 10px;
+  border: 1px solid var(--card-border);
+  border-radius: 2px;
+  background: var(--card);
+  color: var(--foreground);
+  font: inherit;
+  cursor: pointer;
+}
+
+/* Save and Discard, at the right of the path: the path is cut before they are */
+.crumbs .actions {
+  display: flex;
+  flex: none;
+  gap: 6px;
+  margin-left: auto;
+  padding-left: 8px;
+}
+
+.crumbs .actions button {
+  color: var(--foreground);
+  line-height: 16px;
+}
+
+.crumbs .actions button.primary {
+  border-color: transparent;
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+
+.note button:disabled,
+.crumbs .actions button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* the tabs above the path: one for each node that is open */
+.code-tabs {
+  display: flex;
+  flex: none;
+  overflow: auto hidden;
+  border-bottom: 1px solid var(--card-border);
+  scrollbar-width: none;
+}
+
+.code-tabs .tab {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  padding-right: 6px;
+  border-right: 1px solid var(--card-border);
+  color: var(--muted-foreground);
+}
+
+.code-tabs .tab.front {
+  color: var(--foreground);
+  box-shadow: inset 0 -1px var(--primary);
+}
+
+.code-tabs button {
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.code-tabs [role="tab"] {
+  max-width: 24em;
+  padding: 5px 4px 5px 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.code-tabs .preview [role="tab"] {
+  font-style: italic;
+}
+
+.code-tabs .x,
+.code-tabs .dot {
+  box-sizing: border-box;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  font-size: 11px;
+  line-height: 18px;
+}
+
+/* the ✕ of a tab that is not in front is there when the pointer is over it, and keeps its room */
+.code-tabs .tab:not(.front, :hover) .x {
+  opacity: 0;
+}
+
+.code-tabs .dot {
+  position: relative;
+}
+
+.code-tabs .dot::after {
+  position: absolute;
+  top: 5px;
+  left: 5px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+  content: "";
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

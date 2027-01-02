@@ -1,0 +1,191 @@
+import type { CallTreeResult, CodeResult, Draft, EditDiffParams, EditSaveParams, EditSaveResult, EditStartParams, EditStartResult, Page, DraftNodes, Events, EventMessage, LoadingLanguages, Range, RequestMessage, Requests, ResponseMessage, StructureResult } from "@vnoc/shared/messages";
+import type { ContextId, Session } from "@vnoc/shared/session.ts";
+import type { AsWritten, Place, StopId, TourAskParams, TourCallsAnswer, TourHaltAnswer, TourId, TourMove, TourPinAnswer, TourPinParams, TourRow, TourUnreadable, TourView } from "@vnoc/shared/tours.ts";
+
+import { asksAgain } from "./askAgain.ts";
+
+/** What the relay asks of the docs (`extension/src/docs.ts`). */
+export interface RelayDocs {
+  text(file: string): Promise<string>;
+  open(file: string): Promise<void>;
+  openLink(href: string, from: string): Promise<void>;
+}
+
+// What a webview may ask of the extension: one handler per request in `shared/messages.ts`. Leave one out and TypeScript says which.
+
+export type Handlers = { [M in keyof Requests]: (params: Requests[M]["params"]) => Promise<Requests[M]["result"]> };
+
+/** What the handlers need from the rest of the extension. */
+export interface Deps {
+  structure(): Promise<StructureResult>;
+  /** a request to the core */
+  core<T>(method: string, params?: object): Promise<T>;
+  /** the "Add doc" flow for a node; resolves to whether a doc was added */
+  addDoc(key: string): Promise<boolean>;
+  docs: RelayDocs;
+  /** a definition's text and its baseline, from VS Code's document (`range: null`: the whole file); `saveFirst` saves a document with unsaved changes first */
+  code(path: string, range: Range | null, saveFirst: boolean): Promise<CodeResult>;
+  /** The doc panel's pencil: the baseline of the whole file, that the file has unsaved changes, or that the other page has the doc */
+  editStart(params: EditStartParams): Promise<EditStartResult>;
+  /** Save on a draft: checks the document against what the draft started from, writes it re-indented into the range */
+  editSave(params: EditSaveParams): Promise<EditSaveResult>;
+  /** Show Diff: opens the file beside the file with the draft in place */
+  editDiff(params: EditDiffParams): Promise<void>;
+  /** Copy Draft: puts text on the clipboard */
+  copyText(text: string): Promise<void>;
+  goToCode(key: string, keep?: boolean): Promise<void>;
+  codeTab(key: string): Promise<void>;
+  /** the files with unsaved changes, relative to the opened folder */
+  dirtyFiles(): string[];
+  /** the host's copy of a page's drafts */
+  drafts(page: Page): Draft[];
+  /** who wrote that copy last */
+  draftsBy(page: Page): string | undefined;
+  /** which nodes each page has a draft of */
+  draftNodes(): DraftNodes;
+  /** the call trees held, by entry key */
+  callTrees(): Record<string, CallTreeResult>;
+  /** the languages that load their project before a call tree */
+  loadingLanguages(): LoadingLanguages;
+  /** opens a file below the opened folder at a range */
+  openAt(path: string, range: Range): Promise<void>;
+  session(): Session;
+  /** the last ticket the test api gave a stage action (0 before any) */
+  stageTicket(): number;
+  /** the list of call sites, with a preview as it is moved through */
+  pickCallSite(sites: { path: string; range: Range }[]): Promise<void>;
+  /** shows the NEEDS ATTENTION view */
+  focusAttention(): Promise<void>;
+  /** reveals the output channel */
+  showLog(): Promise<void>;
+  /** the sidebar's error state: Report Issue… (the command asks first, then opens the form) */
+  reportIssue(): Promise<void>;
+  /** fetches a call tree again after it failed */
+  retryCalls(key: string): Promise<void>;
+  /** a click on a sidebar row: the click rule (07 §4) */
+  rowClick(context: ContextId, id: string, pick?: boolean): Promise<void>;
+  /** a doc row of the search was picked: see `Requests.showDoc` */
+  showDoc(params: Requests["showDoc"]["params"]): Promise<void>;
+  /** a click on a doc link of a tour's step: see `Requests.showDocLink` */
+  showDocLink(params: Requests["showDocLink"]["params"]): Promise<void>;
+  /** a button of the sidebar's states */
+  command(name: "openFolder" | "refreshStructure"): Promise<void>;
+  /** the host's holder of tours (`host/tours.ts`): the core's list, the open tour as the host holds it, a move */
+  tours: {
+    list(params?: { on?: string; check?: TourId[] }): Promise<TourRow[]>;
+    get(id: TourId): Promise<TourView | TourUnreadable>;
+    go(id: TourId, move: TourMove): Promise<Place>;
+    halt(id: TourId): Promise<TourHaltAnswer>;
+    code(id: TourId, stop: StopId): Promise<AsWritten | null>;
+    calls(id: TourId): Promise<TourCallsAnswer>;
+    countsOf(): Promise<{ counts: Record<string, number> }>;
+    /** `vnoc/tourPin`: a dry one is asked again while the core says to; one with `commit` is asked once */
+    pin(params: TourPinParams): Promise<TourPinAnswer>;
+    /** the tour **Commit and Pin…** was chosen for in the host, once (see `Requests.tourDialogTake`) */
+    takeDialog(): { id: TourId; title: string | null } | null;
+    /** where **Ask for a Tour…** was chosen in the host, once (see `Requests.tourAskTake`) */
+    takeAsk(): { key?: string; tour?: TourId } | null;
+  };
+  /** **Ask for a Tour…**: the canvas page comes up with the ask dialog, filled in from a node or a row's tour */
+  openAsk(from: { key?: string; tour?: TourId }): void;
+  /** what the user does to a tour from a button (`tourActions.ts`): the host asks, saves, writes and says what happened */
+  tourActions: {
+    writeIds(id: TourId): Promise<unknown>;
+    settings(): Promise<unknown>;
+    delete(id: TourId): Promise<unknown>;
+    undo(tokens: readonly string[]): Promise<unknown>;
+    deleteFinished(): Promise<unknown>;
+    share(id: TourId, share: boolean): Promise<unknown>;
+    importFile(): Promise<unknown>;
+    checkAll(): Promise<unknown>;
+    ask(params?: TourAskParams): Promise<unknown>;
+  };
+  /** the bar's **Open Tour…**: the command `vnoc.openTour`, which asks which tour */
+  openTour(): Promise<void>;
+  /** a file's diff against HEAD (`git.openChange`), a link of the **Commit and Pin…** dialog */
+  openChange(path: string): Promise<void>;
+  /** `▶ N` and **Show Tours**: the node is selected in its context, the TOURS section shows its tours */
+  showTours(key: string, context: ContextId): Promise<void>;
+}
+
+export function createHandlers(d: Deps): Handlers {
+  return {
+    structure: () => d.structure(),
+    search: (params) => d.core("vnoc/search", params),
+    searchCards: (params) => d.core("vnoc/searchCards", params),
+    docs: ({ nodeId }) => d.core("vnoc/docs", { id: nodeId }), // the core calls the permanent ID `id`; every other id in the UI is the location key
+    docText: ({ path }) => d.docs.text(path),
+    code: ({ path, range, saveFirst }) => d.code(path, range, saveFirst === true),
+    editStart: (params) => d.editStart(params),
+    editSave: (params) => d.editSave(params),
+    editDiff: (params) => d.editDiff(params),
+    copyText: ({ text }) => d.copyText(text),
+    addDoc: async ({ key }) => ({ added: await d.addDoc(key) }),
+    openDoc: ({ path }) => d.docs.open(path),
+    showDoc: (params) => d.showDoc(params),
+    showDocLink: (params) => d.showDocLink(params),
+    openLink: ({ href, from }) => d.docs.openLink(href, from),
+    goToCode: ({ key, keep }) => d.goToCode(key, keep),
+    codeTab: ({ key }) => d.codeTab(key),
+    dirtyFiles: async () => ({ paths: d.dirtyFiles() }),
+    drafts: async ({ page }) => {
+      const by = d.draftsBy(page);
+      return { drafts: d.drafts(page), ...(by === undefined ? {} : { by }) };
+    },
+    draftNodes: async () => d.draftNodes(),
+    callTrees: async () => d.callTrees(),
+    loadingLanguages: async () => d.loadingLanguages(),
+    openAt: ({ path, range }) => d.openAt(path, range),
+    session: async () => d.session(),
+    stageTicket: async () => d.stageTicket(),
+    pickCallSite: ({ sites }) => d.pickCallSite(sites),
+    focusAttention: () => d.focusAttention(),
+    showLog: () => d.showLog(),
+    reportIssue: () => d.reportIssue(),
+    retryCalls: ({ key }) => d.retryCalls(key),
+    rowClick: ({ context, id, pick }) => d.rowClick(context, id, pick),
+    command: ({ name }) => d.command(name),
+    tours: (params) => d.tours.list(params ?? undefined),
+    tour: ({ id }) => d.tours.get(id),
+    tourGo: ({ id, move }) => d.tours.go(id, move),
+    tourHalt: ({ id }) => d.tours.halt(id),
+    tourCode: ({ id, stop }) => d.tours.code(id, stop),
+    tourCalls: ({ id }) => d.tours.calls(id),
+    tourCounts: () => d.tours.countsOf(),
+    tourPin: (params) => d.tours.pin(params),
+    tourSettings: (params) => d.core("vnoc/tourSettings", params),
+    tourWriteIds: async ({ id }) => void (await d.tourActions.writeIds(id)),
+    tourDialogTake: async () => d.tours.takeDialog(),
+    tourAskOpen: async (from) => d.openAsk(from),
+    tourAskTake: async () => d.tours.takeAsk(),
+    openChange: ({ path }) => d.openChange(path),
+    tourSettingsPick: async () => void (await d.tourActions.settings()),
+    tourDelete: async ({ id }) => void (await d.tourActions.delete(id)),
+    tourUndo: async ({ tokens }) => void (await d.tourActions.undo(tokens)),
+    tourDeleteFinished: async () => void (await d.tourActions.deleteFinished()),
+    tourShare: async ({ id }) => void (await d.tourActions.share(id, true)),
+    tourAsk: async (params) => void (await d.tourActions.ask(params ?? undefined)),
+    tourAskText: (params) => d.core("vnoc/tourAsk", params ?? undefined),
+    tourImportFile: async () => void (await d.tourActions.importFile()),
+    tourCheckAll: async () => void (await d.tourActions.checkAll()),
+    openTour: () => d.openTour(),
+    showTours: ({ key, context }) => d.showTours(key, context),
+  };
+}
+
+/** Serves one request message: the handler for its method, and the answer (or the error) as the message to post back. */
+export async function serve(handlers: Handlers, message: RequestMessage): Promise<ResponseMessage> {
+  const handler = handlers[message.method] as ((params: unknown) => Promise<unknown>) | undefined;
+  try {
+    if (!handler) throw new Error(`unknown request ${String(message.method)}`);
+    return { type: "res", id: message.id, result: await handler(message.params) };
+  } catch (e) {
+    const error = String((e as Error).message ?? e);
+    return asksAgain(e) ? { type: "res", id: message.id, error, askAgain: true } : { type: "res", id: message.id, error };
+  }
+}
+
+/** The message that carries an event to a webview. */
+export function event<E extends keyof Events>(name: E, data: Events[E]): EventMessage {
+  return { type: "event", name, data } as EventMessage;
+}

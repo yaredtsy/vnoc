@@ -6,5 +6,10 @@
     "build": "pnpm -r build",
     "typecheck": "pnpm -r --if-present typecheck",
     "package": "node scripts/package.mjs"
+  },
+  "pnpm": {
+    "neverBuiltDependencies": [
+      "@parcel/watcher"
+    ]
   }
 }

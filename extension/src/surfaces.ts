@@ -1,8 +1,8 @@
 import * as vscode from "vscode";
 
-import type { Events, Notes, Page, RequestMessage } from "@vnoc/shared/messages";
+import type { Events, Notes, PanelPage, RequestMessage } from "@vnoc/shared/messages";
 
-import { type Handlers, event, serve } from "./relay";
+import { type Handlers, event, serve } from "@vnoc/host/relay.ts";
 import { SidebarSlot } from "./sidebarSlot";
 
 // The three webview surfaces: the canvas and the docs tab beside a code editor (one bundle; the mode tells the page which one it is), and the STRUCTURE
@@ -25,7 +25,7 @@ export class Surfaces {
     /** what a webview says that needs no answer (`Notes`); `close` is handled here */
     private readonly onNote: (note: Notes) => void,
     /** the canvas tab or the docs tab was closed (not hidden): a webview panel cannot veto its own close, so the host asks after it (docs/17-edit-in-canvas.md §7, 9.5c, §8) */
-    private readonly onPageClosed: (page: Page) => void = () => {},
+    private readonly onPageClosed: (page: PanelPage) => void = () => {},
     /** the STRUCTURE view was disposed while it was the current one: its page's own cleanup did not run, so the host ends what the page had told the session (the box's text and the pointer) */
     onSidebarClosed: () => void = () => {},
   ) {

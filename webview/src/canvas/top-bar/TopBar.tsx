@@ -7,6 +7,7 @@ import { ContextChips } from "./ContextChips.tsx";
 import { BudgetNote } from "./BudgetNote.tsx";
 import { Crumbs } from "./Crumbs.tsx";
 import { DocsToggle } from "./DocsToggle.tsx";
+import { LostDraft } from "./LostDraft.tsx";
 import { MoreMenu } from "./MoreMenu.tsx";
 import { RevealButton } from "./RevealButton.tsx";
 import { UnsavedDrafts } from "./UnsavedDrafts.tsx";
@@ -42,6 +43,7 @@ export function TopBar({ structure, status, message, cards }: { structure: Struc
         </>
       )}
       <UnsavedDrafts />
+      <LostDraft />
       <Warning structure={structure} status={status} message={message} />
       {tour ? (
         <>

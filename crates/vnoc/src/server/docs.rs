@@ -1,3 +1,6 @@
+use std::path::PathBuf;
+use std::sync::atomic::Ordering;
+
 use async_lsp::{ErrorCode, ResponseError};
 
 use super::{Core, Work, internal, write_lock};
@@ -6,10 +9,29 @@ use crate::protocol::{
     AttachParams, AttachResult, DocInfo, DocsParams, MovePlan, RelinkParams, RelinkResult,
     RestorePlanParams, TrashInfoResult, TrashItem, TrashParams, WriteIdParams, WriteIdResult,
 };
-use crate::protocol::{LocateParams, Located};
+use crate::protocol::{Document, LocateParams, Located};
 use crate::userdata::{DocFormat, TrashError, UserData};
 use crate::watchdog::timed;
 use vnoc_domain::NodeId;
+
+/// Who applies the edit that puts an ID into a file: the client when it said it can, else the core, on disk.
+fn edit_sink(core: &Core) -> EditSink {
+    if core.state.client_edits.load(Ordering::Acquire) {
+        EditSink::Editor(core.client.clone())
+    } else {
+        EditSink::Disk
+    }
+}
+
+/// The file the core wrote itself, for the update that follows: nobody else tells it of that change. With an editor on the other end it is the
+/// editor's save that does.
+fn written_here(edits: &EditSink, document: Option<&Document>) -> Vec<PathBuf> {
+    document
+        .filter(|_| edits.is_disk())
+        .and_then(|d| d.uri.to_file_path().ok())
+        .into_iter()
+        .collect()
+}
 
 /// `vnoc/attach`: see `identity::attach`.
 pub(super) fn attach(
@@ -36,14 +58,15 @@ pub(super) fn attach(
             project,
             index: &core.state.index,
             host: &core.host,
-            edits: EditSink::Editor(core.client.clone()),
+            edits: edit_sink(&core),
         };
+        let written = written_here(&env.edits, params.document.as_ref());
         let options = identity::AttachOptions::editor(params.format);
         let result = identity::attach(env, params, options)
             .await
             .map_err(internal)?
             .result;
-        core.spawn_update(Work::Files(vec![])); // the new node and doc are in `.vnoc/` now: the tree shows them
+        core.spawn_update(Work::Files(written)); // the new node and doc are in `.vnoc/` now: the tree shows them
         Ok(result)
     })
 }
@@ -67,8 +90,9 @@ pub(super) fn relink(
             project,
             index: &core.state.index,
             host: &core.host,
-            edits: EditSink::Editor(core.client.clone()),
+            edits: edit_sink(&core),
         };
+        let written = written_here(&env.edits, params.document.as_ref());
         let result = identity::relink(env, params)
             .await
             .map_err(|e| match e {
@@ -76,7 +100,7 @@ pub(super) fn relink(
                 _ => ResponseError::new(ErrorCode::INVALID_PARAMS, e),
             })?
             .result;
-        core.spawn_update(Work::Files(vec![])); // node.toml moved: the tree shows the docs at the new place
+        core.spawn_update(Work::Files(written)); // node.toml moved: the tree shows the docs at the new place
         Ok(result)
     })
 }
@@ -100,8 +124,9 @@ pub(super) fn write_id(
             project,
             index: &core.state.index,
             host: &core.host,
-            edits: EditSink::Editor(core.client.clone()),
+            edits: edit_sink(&core),
         };
+        let written = written_here(&env.edits, params.document.as_ref());
         let result = identity::write_id(env, params)
             .await
             .map_err(|e| match e {
@@ -110,7 +135,7 @@ pub(super) fn write_id(
             })?
             .result;
         if result.written {
-            core.spawn_update(Work::Files(vec![])); // node.toml changed: the node is found by its ID from now on
+            core.spawn_update(Work::Files(written)); // node.toml changed: the node is found by its ID from now on
         }
         Ok(result)
     })

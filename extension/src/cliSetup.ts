@@ -6,7 +6,8 @@ import * as vscode from "vscode";
 
 import { allowFlag, allowQuestion, type AgentRow, type Changes, decideOffer, detectedNames, errorLine, left, lineOf, type OfferDecision, parseChanges, parseList, parseStatus, rulesFile, setUpArgument, touching } from "./agentsJson.ts";
 import { addToPath, cliInstalled, type Facts, linkPath, type Place, planInstall, planMove, planUninstall, parseWrapper, removeFromPath, type Step, windowsProgram, wrapperText } from "./cliInstall.ts";
-import type { Core } from "./core";
+import type { Core } from "@vnoc/host/core.ts";
+import type { LanguageClientLink } from "./coreLink";
 
 // The command line's two commands and the offer (docs/21-agent-cli/07-install.md §3): *Install `vnoc` Command in PATH*, *Uninstall `vnoc` Command from PATH*, *Set Up Coding Agents*.
 // What to make and what to say is `cliInstall.ts` (pure); what the binary's answers mean is `agentsJson.ts` (pure). This file reads the machine, does what they say, and draws the questions.
@@ -43,7 +44,9 @@ export class CliSetup {
 
   constructor(
     private readonly ctx: vscode.ExtensionContext,
-    private readonly core: Core,
+    private readonly core: Pick<Core, "ready">,
+    /** the programs the extension runs, chosen by the start of the core */
+    private readonly programs: Pick<LanguageClientLink, "binaryPath" | "driverPaths">,
     private readonly output: vscode.OutputChannel,
   ) {}
 
@@ -72,8 +75,8 @@ export class CliSetup {
     const pkg = this.ctx.extension.packageJSON as { publisher: string; name: string };
     return {
       ...base,
-      binary: this.core.binaryPath!,
-      drivers: this.core.driverPaths,
+      binary: this.programs.binaryPath!,
+      drivers: this.programs.driverPaths,
       production: this.ctx.extensionMode === vscode.ExtensionMode.Production,
       extension: { publisher: pkg.publisher, name: pkg.name },
       place: "link" in where ? readPlace(where.link, win) : { kind: "nothing" },
@@ -160,12 +163,12 @@ export class CliSetup {
     const folder = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
     if (!folder) throw new Error("Open a folder first: V-NOC sets up the agents of the folder you opened.");
     return new Promise((resolve, reject) =>
-      execFile(this.core.binaryPath!, args, { cwd: folder, maxBuffer: 16 * 1024 * 1024, windowsHide: true }, (error, stdout, stderr) => {
+      execFile(this.programs.binaryPath!, args, { cwd: folder, maxBuffer: 16 * 1024 * 1024, windowsHide: true }, (error, stdout, stderr) => {
         if (!error) return resolve({ code: 0, stdout, stderr });
         const code = (error as { code?: unknown }).code;
         // a program that ran and failed has a number; one that could not start has a word (`ENOENT`)
         if (typeof code === "number") return resolve({ code, stdout, stderr });
-        reject(new Error(`V-NOC could not run ${this.core.binaryPath}: ${error.message}`));
+        reject(new Error(`V-NOC could not run ${this.programs.binaryPath}: ${error.message}`));
       }),
     );
   }

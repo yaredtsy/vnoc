@@ -1,7 +1,9 @@
 // The rules of a draft (docs/17-edit-in-canvas.md §4, §5, E6). Pure, so the table is tested; `drafts.ts` holds the store and `edit.ts` talks to the host.
 
-import type { CodeResult, Draft, Range } from "@vnoc/shared/messages.ts";
+import type { CodeResult, Draft, DraftNodes, Range, TreeNode } from "@vnoc/shared/messages.ts";
 import { countsOnClose, isChanged, readDraft, savedAs, startText } from "@vnoc/shared/drafts.ts";
+import { heldBy, heldText } from "@vnoc/shared/held.ts";
+import { reindent, splitLines } from "@vnoc/shared/indent.ts";
 
 import { type DraftState } from "../node-card/editState.ts";
 
@@ -17,20 +19,36 @@ export function draftFor(drafts: Drafts, card: { id: string; key: string | null 
   return d && d.card === card.id ? d : undefined;
 }
 
-/**
- * Which card a node's draft belongs to (§7): a node has one draft (E6), so the card that holds it is `same`, and any other card on that node, a call card or the structure card,
- * is `other`: it is read-only while the draft exists (9.7), and names the holder, which a click brings into view.
- */
-export type EditBlock = null | { kind: "same" } | { kind: "other"; holder: string };
-
-export function editBlock(drafts: Drafts, card: { id: string; key: string | null }): EditBlock {
-  const d = card.key === null ? undefined : drafts[card.key];
-  if (!d) return null;
-  return d.card === card.id ? { kind: "same" } : { kind: "other", holder: d.card };
+/** The draft that keeps a card from typing: in another card, or in the code editor. `key`: the node that has it. */
+export interface Held {
+  in: "card" | "code";
+  key: string;
 }
 
-/** The line a card shows while another card holds its node's draft (§7, 9.7). */
-export const ELSEWHERE_TEXT = "Being edited in another card";
+/**
+ * Whose draft a card's lines are in (§7; docs/38-standalone/04-the-shell.md §5): `same` is this card's own, and it types whatever others hold. `other`: the node
+ * has a draft in another card or in the code editor, or a node inside it or around it has one (`shared/held.ts`). The card is then read-only while that draft
+ * exists (9.7), and a click on its line goes to it. `tree`: the structure; `inCode`: the code editor's drafts.
+ */
+export type EditBlock = null | { kind: "same" } | ({ kind: "other" } & Held);
+
+export function editBlock(drafts: Drafts, card: { id: string; key: string | null }, tree: TreeNode | null = null, inCode: DraftNodes["code"] = []): EditBlock {
+  const key = card.key;
+  if (key === null) return null;
+  const own = drafts[key];
+  if (own) return own.card === card.id ? { kind: "same" } : { kind: "other", in: "card", key };
+  const here = Object.values(drafts).filter((d) => d.kind !== "doc" && d.card !== card.id).map((d) => d.key);
+  if (here.length === 0 && inCode.length === 0) return null;
+  const there = inCode.map((d) => d.key);
+  if (there.includes(key)) return { kind: "other", in: "code", key };
+  const near = heldBy(tree, key, here);
+  if (near !== null) return { kind: "other", in: "card", key: near };
+  const code = heldBy(tree, key, there);
+  return code === null ? null : { kind: "other", in: "code", key: code };
+}
+
+/** The line a card shows while another holds its lines (§7, 9.7). `name`: of the node that has the draft, null when it is this card's own node. */
+export const elsewhereText = (held: Held, name: string | null): string => heldText(held.in === "code" ? "the code editor" : "another card", name);
 
 /** A draft the user would lose: typed into, or in a state that waits on the user (saving, or a save that found a conflict or a function that is gone). The bar counts these (§7). */
 export const isUnsaved = (d: Draft): boolean => countsOnClose(d) || d.state === "saving";
@@ -80,7 +98,7 @@ export function settleTyping(drafts: Drafts, key: string, text: string): Drafts 
  * `text` creates the draft from it, with no request. `card` is the card that shows it (a doc's is the node), `key` the node (a doc's is its path).
  */
 export interface Baseline {
-  kind?: "doc";
+  kind?: "doc" | "file";
   card: string;
   key: string;
   path: string;
@@ -92,8 +110,8 @@ export interface Baseline {
 }
 
 /** A card's baseline, from what `code` answered for its range. */
-export const baselineOf = (card: { id: string; key: string; path: string; range: Range }, got: Pick<CodeResult, "text" | "version" | "prefix" | "eol">): Baseline => ({
-  card: card.id, key: card.key, path: card.path, range: card.range, version: got.version, text: got.text, prefix: got.prefix, eol: got.eol,
+export const baselineOf = (card: { id: string; key: string; path: string; range: Range }, got: Pick<CodeResult, "text" | "range" | "version" | "prefix" | "eol">): Baseline => ({
+  card: card.id, key: card.key, path: card.path, range: got.range ?? card.range, version: got.version, text: got.text, prefix: got.prefix, eol: got.eol,
 });
 
 /** A doc's baseline, from what the pencil's `editStart` answered: the whole file, no prefix. */
@@ -128,6 +146,32 @@ export function restoreDrafts(saved: unknown): Drafts {
   return out;
 }
 
+/**
+ * What a page that starts holds, and whether the host is to be told (`send: "own"`). `own`: the drafts it has now; `kept`: the keys of those it had kept from before it
+ * asked; `theirs`: the host's copy; `by`: who wrote that copy last; `loads`: this load of the page and the earlier ones of its frame.
+ *
+ * - The copy was written by one of `loads`: nothing came between, so the page's own are at least as new (they are kept at each keystroke, the host is told later). A draft
+ *   the page no longer has was saved or discarded, and does not come back.
+ * - It was written by another (another tab had the project, or the host saved or dropped them): the host's copy counts. Of the page's own, only a draft typed while it
+ *   was asking is kept.
+ * - Nobody is named (no draft was ever told of, or a copy of an older version): the page's own when it had kept any, else the host's, with what was typed meanwhile.
+ */
+export function startDrafts(f: { own: Drafts; kept: ReadonlySet<string>; theirs: Drafts; by: string | undefined; loads: readonly string[] }): { drafts: Drafts; send: "own" | "none" } {
+  if (f.by === undefined ? f.kept.size > 0 : f.loads.includes(f.by)) return { drafts: f.own, send: "own" };
+  const typed = Object.fromEntries(Object.entries(f.own).filter(([key]) => !f.kept.has(key)));
+  return { drafts: { ...f.theirs, ...typed }, send: Object.keys(typed).length > 0 ? "own" : "none" };
+}
+
+/**
+ * Whether what Save writes takes as many lines as the draft started from, and ends in the same column: then the node's range is where it was and nothing below moved,
+ * so the index has nothing to say about these lines.
+ */
+export function sameShape(d: Pick<Draft, "text" | "base" | "prefix" | "eol">): boolean {
+  const written = splitLines(reindent(d.text, d.base, d.prefix, d.eol));
+  const base = splitLines(d.base);
+  return written.length === base.length && written.at(-1)!.length === base.at(-1)!.length;
+}
+
 /** Whether the index has moved on since `before`: a newer revision of the same run of the core, or another run (a restarted core counts from the start again). */
 export function indexMovedOn(before: { revision: number; epoch?: number } | null, now: { revision: number; epoch?: number } | null): boolean {
   if (!now) return false;
@@ -149,11 +193,12 @@ export const canSave = (d: Draft | undefined): d is Draft => d !== undefined && 
  * stays until the file is saved. `error`: the request failed; it stays with the draft. A conflict and a gone function are states of the draft, and their line is `stateLine`.
  */
 export interface Notice {
-  kind: "written" | "error";
+  /** `readOnly`: not a Save's doing, but why there is none to press */
+  kind: "written" | "error" | "readOnly" | "away";
   text: string;
 }
 
-export function noticeFor(kind: Notice["kind"], file: string, detail?: string): Notice {
+export function noticeFor(kind: "written" | "error", file: string, detail?: string): Notice {
   switch (kind) {
     case "written":
       return { kind, text: `Written into ${file}, not saved.` };
@@ -174,7 +219,7 @@ export type DraftAction = "reload" | "showDiff" | "openInEditor" | "copyDraft";
 export function stateLine(state: DraftState, file: string): { text: string; actions: DraftAction[] } | null {
   switch (state) {
     case "conflict":
-      return { text: "Changed in the editor since you started", actions: ["reload", "showDiff"] };
+      return { text: "Changed since you started", actions: ["reload", "showDiff"] };
     case "gone":
       return { text: `Not found in ${file} any more`, actions: ["openInEditor", "copyDraft"] };
     default:
@@ -218,20 +263,25 @@ export interface CodeFacts {
   /** this card holds its node's draft */
   hasDraft: boolean;
   /** the card that holds the node's draft when it is another card */
-  holder: string | null;
+  /** the draft elsewhere that keeps it from typing, and the name of its node when that is not this card's */
+  held: (Held & { name: string | null }) | null;
   /** the draft's state, when this card holds it */
   state: DraftState | null;
   /** the file has unsaved changes in a tab */
   dirty: boolean;
   /** the card pressed Save on the file and is waiting for the index to read it */
   settling: boolean;
+  /** why the file can be read and not edited (`CodeResult.readOnly`) */
+  readOnly?: string;
+  /** the browser's server is gone (`connection`) */
+  away?: boolean;
   file: string;
   notice?: Notice;
 }
 
 export type CodeMark =
   /** another card holds this node's draft: read-only, and a click reveals that card */
-  | { kind: "elsewhere"; holder: string; text: string }
+  | { kind: "elsewhere"; in: Held["in"]; key: string; text: string }
   /** a draft in conflict or gone: what happened, and what can be done about it */
   | { kind: "state"; text: string; actions: DraftAction[] }
   /** E5, up front: the file has unsaved changes and no draft holds the card, so it is read-only until the file is saved: "Save `<file>` to edit here" and a Save button */
@@ -245,24 +295,29 @@ export type CodeMark =
  * The one line above a card's code, in this order: another card holds the node's draft; a draft's own state (conflict, gone); the file has unsaved changes (this line replaces
  * "unsaved in editor", and says what the last Save did when that is why the file is dirty); the file is being saved; what the last Save did.
  */
+/** What a draft says while the server is gone. */
+export const AWAY: Notice = { kind: "away", text: "V-NOC is not running: your text is kept here. Save it when V-NOC is back." };
+
 export function codeMark(f: CodeFacts): CodeMark | null {
-  if (f.holder !== null) return { kind: "elsewhere", holder: f.holder, text: ELSEWHERE_TEXT };
+  if (f.held !== null) return { kind: "elsewhere", in: f.held.in, key: f.held.key, text: elsewhereText(f.held, f.held.name) };
   if (f.hasDraft) {
+    if (f.away) return { kind: "notice", notice: AWAY };
     const line = f.state ? stateLine(f.state, f.file) : null;
     if (line) return { kind: "state", ...line };
     return f.notice ? { kind: "notice", notice: f.notice } : null;
   }
   if (f.settling) return { kind: "saving", text: `Saving ${f.file}…` };
+  if (f.readOnly !== undefined) return { kind: "notice", notice: { kind: "readOnly", text: f.readOnly } };
   if (f.dirty) return { kind: "saveFirst", text: f.notice?.kind === "written" ? `${f.notice.text} Save to edit here` : `Save ${f.file} to edit here` };
   return f.notice ? { kind: "notice", notice: f.notice } : null;
 }
 
 /**
  * Whether Monaco takes typing: while it shows a draft that is `editing`, or while it shows the code with no draft, the file saved, and the card not waiting for the index. Never while
- * another card holds the node's draft. (A dirty file is read-only because the card's range comes from the last save and can point at the wrong lines.)
+ * a draft elsewhere holds its lines. (A dirty file is read-only because the card's range comes from the last save and can point at the wrong lines.)
  */
-export function isWritable(f: Pick<CodeFacts, "hasDraft" | "holder" | "state" | "dirty" | "settling">): boolean {
-  if (f.holder !== null) return false;
+export function isWritable(f: Pick<CodeFacts, "hasDraft" | "held" | "state" | "dirty" | "settling" | "readOnly">): boolean {
+  if (f.held !== null) return false;
   if (f.hasDraft) return f.state === "editing";
-  return !f.dirty && !f.settling;
+  return !f.dirty && !f.settling && f.readOnly === undefined;
 }

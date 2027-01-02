@@ -6,22 +6,29 @@ export interface UnsavedDrafts {
   count: number;
   /** "1 unsaved draft", "3 unsaved drafts" */
   label: string;
-  /** the ids of the cards that hold them, in reading order: by file, then by line, then by key. A click walks this list */
-  cards: string[];
+  /** their keys, in reading order: by file, then by line, then by key. A click walks this list */
+  keys: string[];
 }
 
-/** The chip's content, or null (no chip) when no draft is unsaved. */
-export function unsavedDrafts(drafts: Drafts): UnsavedDrafts | null {
+/** What marks a key of the code editor's drafts in `keys`: no path has a new line, so no draft of the canvas has such a key. */
+export const IN_CODE = "\n";
+
+/** The chip's content, or null (no chip) when no draft is unsaved. `code`: the drafts of the browser's code editor, which come after the canvas' own. */
+export function unsavedDrafts(drafts: Drafts, code: readonly { key: string }[] = []): UnsavedDrafts | null {
   const held = Object.values(drafts)
     .filter(isUnsaved)
     .sort((a, b) => a.path.localeCompare(b.path) || a.range.start.line - b.range.start.line || a.range.start.character - b.range.start.character || a.key.localeCompare(b.key));
-  if (held.length === 0) return null;
-  return { count: held.length, label: held.length === 1 ? "1 unsaved draft" : `${held.length} unsaved drafts`, cards: held.map((d) => d.card) };
+  const keys = [...held.map((d) => d.key), ...code.map((d) => IN_CODE + d.key).sort()];
+  if (keys.length === 0) return null;
+  return { count: keys.length, label: keys.length === 1 ? "1 unsaved draft" : `${keys.length} unsaved drafts`, keys };
 }
 
-/** The card a click goes to: the one after `last` in the list, back to the first after the end; the first when `last` is not in the list (never clicked, or that draft is gone). */
-export function nextCard(cards: readonly string[], last: string | null): string | null {
-  if (cards.length === 0) return null;
-  const at = last === null ? -1 : cards.indexOf(last);
-  return cards[(at + 1) % cards.length];
+/**
+ * The draft a click goes to: the one after `last` in the list, back to the first after the end; the first when `last` is not in the list (never clicked, or that draft is
+ * gone). By draft and not by card: a function's draft and a doc's may have the same card.
+ */
+export function nextDraft(keys: readonly string[], last: string | null): string | null {
+  if (keys.length === 0) return null;
+  const at = last === null ? -1 : keys.indexOf(last);
+  return keys[(at + 1) % keys.length];
 }

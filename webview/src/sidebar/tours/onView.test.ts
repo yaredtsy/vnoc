@@ -4,12 +4,20 @@ import { test } from "node:test";
 import type { TreeNode } from "@vnoc/shared/messages.ts";
 import { type ContextState, MAIN, emptySession } from "@vnoc/shared/session.ts";
 import type { TourRow } from "@vnoc/shared/tours.ts";
-import { ASK_FOR_ONE, copyRequest, emptyOn, lineTwo, offChipText, offChipTip, opensAt, selectionOf, showAll, stateWordOf, toursChipText, toursChipTip, viewButtons, viewKey, viewOf } from "./onView.ts";
+import { ASK_FOR_ONE, copyRequest, emptyOn, lineTwo, offChipText, offChipTip, opensAt, rowsSignature, selectionOf, showAll, stateWordOf, toursChipText, toursChipTip, viewButtons, viewKey, viewOf } from "./onView.ts";
 
 const row = (on?: TourRow["on"]): TourRow => ({ id: "t-1", folder: "private", readable: true, quiet: false, root: null, place: null, offers: null, words: "finished · 6 stops · today", state_word: "finished", ...(on ? { on } : {}) });
 const node = (id: string, children: TreeNode[] = []): TreeNode => ({ id, name: id, kind: "function", children, docs: 0 }) as unknown as TreeNode;
 const tree = node("/", [node("a.py", [node("a.py::f#1"), node("a.py::g#1")])]);
 const noFacts = () => null;
+
+test("the second list is asked for again when a row's title changes, and not when the same rows come again", () => {
+  const titled = (title: string): TourRow => ({ ...row(), title });
+  assert.notEqual(rowsSignature([titled("Before")]), rowsSignature([titled("After")]), "a rename changes only the title");
+  assert.equal(rowsSignature([titled("Before")]), rowsSignature([titled("Before")]));
+  assert.notEqual(rowsSignature([row()]), rowsSignature([{ ...row(), words: "finished · 7 stops · today" }]));
+  assert.notEqual(rowsSignature([row()]), rowsSignature([{ ...row(), folder: "project" }]));
+});
 
 test("the view is the saved one only when there is a selection to follow; with none it is All", () => {
   assert.equal(viewOf("onSelection", "a.py::f#1"), "on");

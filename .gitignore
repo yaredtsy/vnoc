@@ -2,6 +2,7 @@ target/
 node_modules/
 extension/dist/
 extension/media/webview/
+webview/dist-code/
 extension/bin/*
 !extension/bin/.gitkeep
 *.vsix
@@ -13,3 +14,6 @@ tools/media/out/
 vnoc-cli-*
 tools/agent-trial/runs/
 tools/agent-trial/__pycache__/
+ide/dist/
+ide/.programs/
+ide/test/e2e/out/

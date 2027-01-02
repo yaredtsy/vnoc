@@ -68,12 +68,17 @@ impl Core {
         root: &std::path::Path,
         env: &[(&str, &str)],
     ) -> Core {
-        Core::start_in(driver, root, env, true)
+        Core::start_in(driver, root, env, true, true)
+    }
+
+    /// A client that does not say it applies edits, as `vnoc ui`'s server: the core writes the files itself.
+    fn start_without_an_editor(root: &std::path::Path) -> Core {
+        Core::start_in(Some(driver_path()), root, &[], true, false)
     }
 
     /// The core on a folder that is not trusted: an editor in Restricted Mode, the server before *Trust This Folder*.
     fn start_untrusted(root: &std::path::Path) -> Core {
-        Core::start_in(Some(driver_path()), root, &[], false)
+        Core::start_in(Some(driver_path()), root, &[], false, true)
     }
 
     fn start_in(
@@ -81,6 +86,7 @@ impl Core {
         root: &std::path::Path,
         env: &[(&str, &str)],
         trusted: bool,
+        applies_edits: bool,
     ) -> Core {
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_vnoc"));
         cmd.stdin(Stdio::piped())
@@ -106,7 +112,11 @@ impl Core {
         if let Some(driver) = driver {
             options["driverPath"] = json!(driver);
         }
-        let init = core.request("initialize", json!({ "processId": null, "rootUri": null, "capabilities": {}, "initializationOptions": options })).expect("initialize answers");
+        let capabilities = match applies_edits {
+            true => json!({ "workspace": { "applyEdit": true } }),
+            false => json!({}),
+        };
+        let init = core.request("initialize", json!({ "processId": null, "rootUri": null, "capabilities": capabilities, "initializationOptions": options })).expect("initialize answers");
         assert_eq!(init["serverInfo"]["name"], "vnoc");
         core.notify("initialized", json!({}));
         core
@@ -1187,6 +1197,83 @@ fn an_attach_through_the_editor_tells_the_tours_of_the_file_where_their_lines_we
     assert_eq!(rebase["steps"]["s2"]["lines"], json!([6, 7]));
     let (ok, said) = tour_command(&root, &["check", "--again"], "");
     assert!(ok && said.contains("all fresh"), "{said}");
+    core.finish();
+}
+
+#[test]
+fn a_client_that_cannot_edit_gets_its_id_lines_on_disk() {
+    let root = std::env::temp_dir().join(format!("vnoc-attach-disk-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    testdir::remove_at_end(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    let orders = ORDERS.replace('\n', "\r\n");
+    std::fs::write(root.join("orders.py"), &orders).unwrap();
+    let mut core = Core::start_without_an_editor(&root);
+    core.request("vnoc/structure", Value::Null).unwrap();
+
+    let key = "orders.py::OrderService.parse_order";
+    let r = core
+        .request("vnoc/attach", attach_params(&root, key, "Why", Some(true)))
+        .expect("attach answers");
+    let id = r["id"].as_str().unwrap().to_string();
+    assert_eq!(
+        (r["id_in_code"].as_bool(), r["notice"].is_null()),
+        (Some(true), true),
+        "{r}"
+    );
+    assert!(
+        core.edit_requests.is_empty(),
+        "nothing was asked of the client"
+    );
+    let line = format!("        \"\"\"ID: {id}\"\"\"\r\n");
+    let code = std::fs::read_to_string(root.join("orders.py")).unwrap();
+    assert_eq!(
+        code,
+        orders.replacen(
+            "def parse_order(self, raw):\r\n",
+            &format!("def parse_order(self, raw):\r\n{line}"),
+            1
+        )
+    );
+    // nobody else tells the core of its own write: the index follows by itself, and the node is found by its ID
+    let found =
+        |s: &Value| find_node(&s["root"], &|n| n["id"] == key && n["link"] == "marker").is_some();
+    structure_when(&mut core, found);
+
+    // the line is removed by hand: Write ID puts it back, also on disk
+    std::fs::write(root.join("orders.py"), &orders).unwrap();
+    core.notify(
+        "vnoc/filesChanged",
+        json!({ "paths": [root.join("orders.py")] }),
+    );
+    structure_when(&mut core, |s| {
+        find_node(&s["root"], &|n| n["id"] == key && n["link"] == "name").is_some()
+    });
+    let file = root.join("orders.py");
+    let document = json!({ "uri": file_uri(&file), "version": 7, "text": orders });
+    let r = core
+        .request("vnoc/writeId", json!({ "key": key, "document": document }))
+        .expect("writeId answers");
+    assert_eq!(r["written"], true, "{r}");
+    assert!(core.edit_requests.is_empty());
+    assert!(
+        std::fs::read_to_string(&file).unwrap().contains(&line),
+        "the line is back"
+    );
+    structure_when(&mut core, found);
+
+    // a file that is not what was sent any more is never written over
+    std::fs::write(&file, &orders).unwrap();
+    let stale =
+        json!({ "uri": file_uri(&file), "version": 8, "text": orders.replace("pass", "return 1") });
+    let r = core
+        .request(
+            "vnoc/attach",
+            json!({ "key": "orders.py::OrderService.other", "title": "Other", "document": stale }),
+        )
+        .expect("attach answers");
+    assert_eq!(r["id_in_code"], false, "{r}");
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), orders);
     core.finish();
 }
 

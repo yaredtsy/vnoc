@@ -4,7 +4,7 @@ import * as path from "path";
 import * as vscode from "vscode";
 
 import { dedent } from "@vnoc/shared/indent";
-import type { CodeResult, Draft, EditSaveParams, EditSaveResult, EditStartParams, EditStartResult, Page, Range, TreeNode } from "@vnoc/shared/messages";
+import type { CodeResult, Draft, EditSaveParams, EditSaveResult, EditStartParams, EditStartResult, Page, PanelPage, Range, TreeNode } from "@vnoc/shared/messages";
 import { callId } from "@vnoc/shared/calls.ts";
 import type { Intent, Session } from "@vnoc/shared/session.ts";
 import { allNodes } from "@vnoc/shared/tree";
@@ -64,6 +64,8 @@ async function typing(id: string, text: string): Promise<void> {
 const KEY = "nested.py::decorated";
 
 /** The line ending of a fixture's text: git checks the fixtures out with CRLF on Windows, so the tests build what they expect from the fixture's own (the CRLF run: `VNOC_FIXTURE_EOL=crlf`). */
+/** What a Save answered, by its outcome alone: these tests are about whether it was written. */
+const outcome = (answer: EditSaveResult) => ("saved" in answer ? { saved: true as const } : answer);
 const eolOf = (text: string) => (text.includes("\r\n") ? "\r\n" : "\n");
 const inEol = (text: string, eol: string) => text.replace(/\r?\n/g, eol);
 
@@ -283,7 +285,7 @@ suite("editing: typing in a card's code starts a draft (docs/17-edit-in-canvas.m
       const document = await vscode.workspace.openTextDocument(vscode.Uri.file(file));
       const text = document.getText(new vscode.Range(range.start.line, range.start.character, range.end.line, range.end.character));
       const clean = await api.codeOf("nested.py", range);
-      assert.deepStrictEqual(clean, { text, version: document.version, prefix: "        ", eol, dirty: false });
+      assert.deepStrictEqual(clean, { text, range, version: document.version, prefix: "        ", eol, dirty: false });
       assert.match(clean.text, /^def method\(self\):/, "the range starts at `def`, the prefix is the indentation before it");
 
       const edit = new vscode.WorkspaceEdit();
@@ -300,7 +302,7 @@ suite("editing: typing in a card's code starts a draft (docs/17-edit-in-canvas.m
 
       const saved = await api.codeOf("nested.py", range, true);
       assert.ok(!document.isDirty, "Save saved the document");
-      assert.deepStrictEqual(saved, { text, version: document.version, prefix: "        ", eol, dirty: false });
+      assert.deepStrictEqual(saved, { text, range, version: document.version, prefix: "        ", eol, dirty: false });
     } finally {
       await vscode.commands.executeCommand("workbench.action.closeAllEditors");
       await restoreFixture(file, original);
@@ -546,13 +548,13 @@ suite("saving: Save writes the draft into the file (docs/17-edit-in-canvas.md st
   test("Save twice on the same draft: the second answers saved and writes nothing", async () => {
     try {
       const params = await draftParams("nested.py::decorated", "return 9", "return 99");
-      assert.deepStrictEqual(await api.editSave(params), { saved: true });
+      assert.deepStrictEqual(outcome(await api.editSave(params)), { saved: true });
       const expected = original.replace(inEol("return 9\n", eol), inEol("return 99\n", eol));
       await waitFor("the first Save to be on disk", () => fs.readFileSync(file(), "utf8") === expected, 30_000);
       const document = vscode.workspace.textDocuments.find((d) => d.uri.fsPath === file())!;
       const version = document.version;
       // the page's Save again, or a Save the page lost with a reload: the version moved, the core finds the function, and it holds what Save would write
-      assert.deepStrictEqual(await api.editSave(params), { saved: true });
+      assert.deepStrictEqual(outcome(await api.editSave(params)), { saved: true });
       assert.strictEqual(document.version, version, "the document was not edited");
       assert.strictEqual(fs.readFileSync(file(), "utf8"), expected);
     } finally {
@@ -812,7 +814,7 @@ suite("Save asks before it removes a function's ID (docs/17-edit-in-canvas.md st
       assert.ok(!document || (document.getText() === SOURCE && !document.isDirty), "and so is the document");
 
       const anyway = await api.editSave(await params(idLine, "\n"), undefined, async (key) => (asked.push(key), true));
-      assert.deepStrictEqual(anyway, { saved: true });
+      assert.deepStrictEqual(outcome(anyway), { saved: true });
       assert.strictEqual(asked.length, 2);
       const expected = SOURCE.replace(idLine, "\n");
       await waitFor("the file on disk to be the draft", () => fs.readFileSync(file(), "utf8") === expected, 30_000);
@@ -825,13 +827,13 @@ suite("Save asks before it removes a function's ID (docs/17-edit-in-canvas.md st
     try {
       let asked = 0;
       const ask = async () => (asked++, false);
-      assert.deepStrictEqual(await api.editSave(await params("return 1", "return 2"), undefined, ask), { saved: true });
+      assert.deepStrictEqual(outcome(await api.editSave(await params("return 1", "return 2"), undefined, ask)), { saved: true });
       assert.strictEqual(asked, 0, "the ID is kept: no question");
       await waitFor("the file to have the edit", () => fs.readFileSync(file(), "utf8") === SOURCE.replace("return 1", "return 2"), 30_000);
       await putBack();
       // the ID line moved up into the first line of the docstring: not a loss
       const moved = await params(`Keeps its ID.\n\n    ID: ${ID}\n`, `Keeps its ID. ID: ${ID}\n`);
-      assert.deepStrictEqual(await api.editSave(moved, undefined, ask), { saved: true });
+      assert.deepStrictEqual(outcome(await api.editSave(moved, undefined, ask)), { saved: true });
       assert.strictEqual(asked, 0, "the ID moved: no question");
     } finally {
       await putBack();
@@ -916,7 +918,7 @@ suite("a doc's Markdown saves through the same rows (docs/17-edit-in-canvas.md s
   }
 
   /** What the panel sends for a draft of the doc whose text has `from` replaced by `to`. */
-  async function docParams(from: string, to: string, page: Page = "docs"): Promise<EditSaveParams> {
+  async function docParams(from: string, to: string, page: PanelPage = "docs"): Promise<EditSaveParams> {
     const got = await api.editStartRequest({ kind: "doc", path: file, page });
     assert.ok("text" in got, `Edit on the doc answered ${JSON.stringify(got)}`);
     assert.ok(got.text.includes(from), `the doc has ${JSON.stringify(from)}`);
@@ -945,7 +947,7 @@ suite("a doc's Markdown saves through the same rows (docs/17-edit-in-canvas.md s
       const params = await docParams("the same field twice. ID: not-an-ID-line", "the same field twice.");
       let asked = 0;
       const answer = await api.editSave(params, undefined, async () => (asked++, false));
-      assert.deepStrictEqual(answer, { saved: true });
+      assert.deepStrictEqual(outcome(answer), { saved: true });
       assert.strictEqual(asked, 0, "a Markdown file has no ID line to take away");
       const expected = DOC.replace("the same field twice. ID: not-an-ID-line", "the same field twice.");
       await waitFor("the .md on disk to be the edited text", () => fs.readFileSync(file, "utf8") === expected, 30_000);
@@ -969,11 +971,11 @@ suite("a doc's Markdown saves through the same rows (docs/17-edit-in-canvas.md s
       assert.strictEqual(got.eol, "\r\n");
       const params: EditSaveParams = { kind: "doc", key: crlfFile, path: crlfFile, range: got.range!, version: got.version, base: got.text, prefix: "", eol: got.eol, text: got.text.replace("Last line", "The last line") };
       // Monaco's text, as it may hold it: its own line endings do not matter
-      assert.deepStrictEqual(await api.editSave({ ...params, text: params.text.replace(/\r\n/g, "\n") }), { saved: true });
+      assert.deepStrictEqual(outcome(await api.editSave({ ...params, text: params.text.replace(/\r\n/g, "\n") })), { saved: true });
       await waitFor("the file to have the edit and CRLF", () => fs.readFileSync(crlfFile, "utf8") === crlf.replace("Last line", "The last line"), 30_000);
       const document = vscode.workspace.textDocuments.find((d) => d.uri.fsPath === crlfFile)!;
       const version = document.version;
-      assert.deepStrictEqual(await api.editSave(params), { saved: true }, "a second Save of the same draft");
+      assert.deepStrictEqual(outcome(await api.editSave(params)), { saved: true }, "a second Save of the same draft");
       assert.strictEqual(document.version, version, "nothing was written");
     } finally {
       await vscode.commands.executeCommand("workbench.action.closeAllEditors");

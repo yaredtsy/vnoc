@@ -2,13 +2,16 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
+import { drawRow } from "../../host/attention.ts";
+import { MENU_NAMES } from "../../host/menu.ts";
+import { type MenuEntry, evalWhen, shownEntries } from "../../shared/when.ts";
 import { nodeContext, paneContext, panelContext } from "../../webview/src/node-card/nodeContext.ts";
 import { tourRowContext } from "../../webview/src/sidebar/tours/menu.ts";
 
 // A menu that names a command that does not exist, or a `when` with a typo, fails silently in VS Code. This reads package.json and fails instead
 // (docs/16-ui-redesign/08-menus.md §9). It is not type-checked with the extension: it reaches into the webview for `nodeContext`.
 
-type Entry = { command?: string; submenu?: string; when?: string; group?: string };
+type Entry = MenuEntry;
 const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
 const menus: Record<string, Entry[]> = pkg.contributes.menus;
 const declared = new Set<string>(pkg.contributes.commands.map((c: { command: string }) => c.command));
@@ -20,75 +23,11 @@ const whenOf = (e: Entry) => e.when ?? "";
 const nodeMenu = webviewMenu.filter((e) => e.command && whenOf(e).includes("webviewSection == 'node'") && whenOf(e).includes("role == node"));
 const callMenu = webviewMenu.filter((e) => e.command && whenOf(e).includes("webviewSection == 'node'") && whenOf(e).includes("role == call"));
 
-// ── what a `when` clause says ───────────────────────────────────────────────────────────────────────────────────────────
-
 type Keys = { "vnoc.hasMissing": boolean; "vnoc.callTreeExtensions": string[]; "vnoc.focused": boolean; "vnoc.hasSelection": boolean; "vnoc.activeIsExplore": boolean };
 const noKeys: Keys = { "vnoc.hasMissing": false, "vnoc.callTreeExtensions": [], "vnoc.focused": false, "vnoc.hasSelection": false, "vnoc.activeIsExplore": false };
 
-/**
- * The part of `when` clauses these menus use: `&&`, `||`, `!`, parentheses, `==`, `!=`, `=~` with a regular expression, `>` and `<` on numbers, and `key in list` (a context key that holds a list), and a bare key
- * (true when set). A bare word on the right of `==` is a string.
- */
-function evalWhen(source: string, context: Record<string, unknown>): boolean {
-  const regexes: string[] = [];
-  const text = source.replace(/\/(?:\\.|[^/\\])+\//g, (re) => (regexes.push(re.slice(1, -1)), `__re${regexes.length - 1}__`));
-  const tokens = text.match(/\(|\)|&&|\|\||==|!=|=~|!|[^\s()!&|=]+/g) ?? [];
-  let at = 0;
-  const literal = (t: string) => (t.startsWith("'") ? t.slice(1, -1) : t === "true" ? true : t === "false" ? false : t);
-  const or = (): boolean => {
-    let v = and();
-    while (tokens[at] === "||") (at++, (v = and() || v));
-    return v;
-  };
-  const and = (): boolean => {
-    let v = not();
-    while (tokens[at] === "&&") (at++, (v = not() && v));
-    return v;
-  };
-  const not = (): boolean => (tokens[at] === "!" ? (at++, !not()) : atom());
-  const atom = (): boolean => {
-    if (tokens[at] === "(") {
-      at++;
-      const v = or();
-      assert.equal(tokens[at++], ")");
-      return v;
-    }
-    const key = tokens[at++];
-    const op = tokens[at];
-    if (op === "==" || op === "!=") {
-      at++;
-      const same = context[key] === literal(tokens[at++]);
-      return op === "==" ? same : !same;
-    }
-    if (op === "in") {
-      at++;
-      const list = context[tokens[at++]];
-      return Array.isArray(list) && list.includes(context[key]);
-    }
-    if (op === "=~") {
-      at++;
-      return new RegExp(regexes[Number(/__re(\d+)__/.exec(tokens[at++])![1])]).test(String(context[key] ?? ""));
-    }
-    if (op === ">" || op === "<") {
-      at++;
-      const number = Number(context[key]);
-      const bound = Number(tokens[at++]);
-      return op === ">" ? number > bound : number < bound;
-    }
-    return Boolean(context[key]);
-  };
-  const result = or();
-  assert.equal(at, tokens.length, `could not read the whole clause: ${source}`);
-  return result;
-}
-
-/** The commands a right-click would show: the entries of `menu` whose `when` is true for `context`, in menu order (group, then position). */
-function shown(menu: Entry[], context: Record<string, unknown>): string[] {
-  return [...menu]
-    .filter((e) => e.command && evalWhen(whenOf(e), context))
-    .sort((a, b) => (a.group ?? "").localeCompare(b.group ?? "", undefined, { numeric: true }))
-    .map((e) => e.command!.replace("vnoc.", ""));
-}
+/** The commands a right-click would show, in menu order. */
+const shown = (menu: Entry[], context: Record<string, unknown>): string[] => shownEntries(menu, context).map((e) => e.command!.replace("vnoc.", ""));
 
 /** What a card or a row tells the menu: the facts `nodeContext()` reads. */
 const facts = (kind: string, over: Record<string, unknown> = {}) =>
@@ -250,7 +189,7 @@ test("08 §3: the sidebar has no call rows: a call context on the sidebar's surf
 
 // ── 4. VS Code's menus ──────────────────────────────────────────────────────────────────────────────────────────────────
 
-/** The commands that accept a `vscode.Uri` (an editor's, a tab's or the Explorer's right-click gives one): `Commands.nodeFor` reads it. */
+/** The commands that accept a `vscode.Uri` (an editor's, a tab's or the Explorer's right-click gives one): `arguments.ts` reads it. */
 const ACCEPT_URI = ["vnoc.revealInSidebar", "vnoc.openInCanvas", "vnoc.focus", "vnoc.showCalls", "vnoc.showDocs", "vnoc.addDoc", "vnoc.attachMissingDocHere", "vnoc.writeId"];
 
 test("08 §4: the editor's and the Explorer's V-NOC submenus are the entries listed there, no more, and name only commands that accept a Uri", () => {
@@ -338,6 +277,28 @@ test("the global keys a `when` tests are ones V-NOC sets", () => {
   for (const e of Object.values(menus).flat()) for (const key of whenOf(e).match(/vnoc\.[A-Za-z]+/g) ?? []) assert.ok(known.has(key) || /^vnoc\.(canvas|structure|attention|editorMenu|explorerMenu)$/.test(key), `${e.command ?? e.submenu}: ${key}`);
 });
 
+// ── 6. what a menu does is the window's, or only VS Code's ──────────────────────────────────────────────────────────────
+
+/** The commands a menu of a page, the sidebar's ⋯ or Needs Attention names that are not in the window's table (`host/menu.ts`), and why. */
+const NOT_IN_THE_TABLE: Record<string, string> = {
+  "vnoc.openCanvas": "a button of VS Code's view title: the browser has the canvas beside the sidebar",
+  "vnoc.revealInExplorer": "the browser has no Explorer",
+  "vnoc.help": "VS Code's list of help links (S10)",
+};
+
+test("every command of a page's menu, the sidebar's ⋯ and Needs Attention is in the window's table, or is listed here with why not", () => {
+  const table = new Set<string>(MENU_NAMES);
+  const clicks = [
+    drawRow({ row: "missing", node: { id: "m", kind: "function", path: "a.py", qualname: "f", docs: 1 } }),
+    drawRow({ row: "lostId", item: { id: "l", key: "a.py::f", kind: "function", label: "f", description: "a.py", tooltip: "" } }),
+    drawRow({ row: "notRead", item: { kind: "file", path: "a.py", label: "a.py", reason: "", tooltip: "" } }),
+    drawRow({ row: "problem", problem: { text: "t", file: "a.py", line: null } }),
+  ].map((row) => row.open!.command);
+  const named = new Set([...["webview/context", "view/title", "view/item/context"].flatMap((m) => menus[m].map((e) => e.command!)), ...clicks]);
+  assert.deepEqual([...named].filter((c) => !table.has(c)).sort(), Object.keys(NOT_IN_THE_TABLE).sort());
+  for (const c of table) assert.ok(declared.has(c), `${c} is in the table and not declared`);
+});
+
 // ── the move from the native tree (8.5), and what 8.7 changed on purpose ──────────────────────────────────────────────
 
 /**
@@ -401,18 +362,6 @@ test("the view's title: Open Canvas and Collapse All are buttons; Refresh, Searc
   const title = (menus["view/title"] as Entry[]).filter((e) => e.when === "view == vnoc.structure").map((e) => [e.command, e.group]);
   assert.deepEqual(title.sort(), [["vnoc.collapseAll", "navigation@2"], ["vnoc.openCanvas", "navigation@1"], ["vnoc.help", "9_help@1"], ["vnoc.refreshStructure", "1_more@1"], ["vnoc.restoreRemoved", "1_more@3"], ["vnoc.search", "1_more@2"]].sort());
   for (const command of ["vnoc.openCanvas", "vnoc.collapseAll"]) assert.ok((pkg.contributes.commands as { command: string; icon?: string }[]).find((c) => c.command === command)?.icon, `${command} needs an icon to be a button`);
-});
-
-test("the evaluator reads the clauses it is asked to (so a test above cannot pass by reading nothing)", () => {
-  const c = { webviewId: "vnoc.structure", webviewSection: "node", kind: "file", "vnoc.callTreeExtensions": [".py"], ext: ".py", open: false };
-  assert.equal(evalWhen("webviewId =~ /^vnoc\\.(canvas|structure)$/ && webviewSection == 'node'", c), true);
-  assert.equal(evalWhen("webviewId =~ /^vnoc\\.(canvas|structure)$/", { ...c, webviewId: "vnoc.docs" }), false);
-  assert.equal(evalWhen("(kind == file || kind == folder) && !open", c), true);
-  assert.equal(evalWhen("kind != file", c), false);
-  assert.equal(evalWhen("vnoc.callTreeExtensions && open", c), false);
-  assert.equal(evalWhen("ext in vnoc.callTreeExtensions", c), true);
-  assert.equal(evalWhen("ext in vnoc.callTreeExtensions", { ...c, ext: ".bend" }), false);
-  assert.equal(evalWhen("kind == file && ext in vnoc.callTreeExtensions", { ...c, "vnoc.callTreeExtensions": undefined }), false);
 });
 
 test("Show Calls on a node is offered by the extension of its file, whatever the language", () => {

@@ -65,6 +65,25 @@ pub fn exit_code(failure: &Failure) -> i32 {
     }
 }
 
+/// What `vnoc ui` says here: the UI comes with the `vnoc` of npm, and this is the Rust program that VS Code or `install.sh` installed
+/// (docs/38-standalone/01-for-the-user.md).
+const NO_UI: &str =
+    "This copy of vnoc has no UI. Run `npx @v-noc/ide`, or install it: `npm i -g @v-noc/ide`";
+
+/// `ui` is no command of clap's, so that whatever follows it, `--help` too, gets the same sentence.
+fn no_ui() -> i32 {
+    let failure = Failure::Usage(NO_UI.into());
+    out::error(&failure.to_string());
+    exit_code(&failure)
+}
+
+/// `vnoc --json ui`: a global flag before it, which clap reads first.
+fn asks_for_ui(e: &clap::Error) -> bool {
+    use clap::error::{ContextKind, ContextValue, ErrorKind};
+    e.kind() == ErrorKind::InvalidSubcommand
+        && matches!(e.get(ContextKind::InvalidSubcommand), Some(ContextValue::String(name)) if name == "ui")
+}
+
 /// Runs the command line `args` (without the program's name) and returns the exit code. clap's own usage errors are `2` and `--help` /
 /// `--version` are `0`, as clap has them.
 pub async fn run(args: Vec<OsString>) -> i32 {
@@ -74,8 +93,12 @@ pub async fn run(args: Vec<OsString>) -> i32 {
         .iter()
         .map(|a| a.to_string_lossy().into_owned())
         .collect();
+    if words.first().is_some_and(|w| w == "ui") {
+        return no_ui();
+    }
     let cli = match Cli::parse_args(std::iter::once(OsString::from("vnoc")).chain(args)) {
         Ok(cli) => cli,
+        Err(e) if asks_for_ui(&e) => return no_ui(),
         Err(mut e) => {
             add_filter_hint(&mut e, &words);
             return out::clap_error(&e);
@@ -183,6 +206,7 @@ fn filter_hint(args: &[String], refused: &str) -> Option<String> {
 
 async fn execute(cli: &Cli) -> Result<(), Failure> {
     match &cli.command {
+        Command::Root => project::print_root(&cli.global),
         Command::Status => status::run(&cli.global).await,
         Command::Show(args) => show::run(&cli.global, args).await,
         Command::Code(args) => code::run(&cli.global, args).await,

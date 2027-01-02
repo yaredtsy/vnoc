@@ -1,0 +1,969 @@
+/* The colours are those of the pages, whose names are in tokens.css, and their values are theme.css's (docs/38-standalone/04-the-shell.md §4): no
+   colour is written here. The two names tokens.css has no use for are named where they are used. */
+@import "./theme.css";
+@import "../../webview/src/tokens.css";
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font: 13px/1.5 -apple-system, BlinkMacSystemFont, "Segoe WPC", "Segoe UI", system-ui, Ubuntu, "Droid Sans", sans-serif;
+}
+
+.window {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+main {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+/* the foot: the tour's item, *Not trusted* and the colours. Help comes later */
+footer {
+  display: flex;
+  flex: none;
+  align-items: stretch;
+  gap: 2px;
+  height: 22px;
+  padding: 0 6px;
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+}
+
+footer button {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  white-space: nowrap;
+}
+
+footer button:hover {
+  background: var(--toolbar-hover);
+}
+
+footer button:focus-visible {
+  outline-offset: -1px;
+}
+
+footer .space {
+  flex: 1;
+}
+
+footer .trust {
+  color: var(--warning);
+}
+
+iframe {
+  height: 100%;
+  border: 0;
+  /* what is there until the page of a frame is drawn */
+  background: var(--background);
+}
+
+/* the sidebar's column. In a window that became small it and the docs page give way, so that all three are there */
+.side {
+  flex: 0 1 var(--side-width);
+  display: flex;
+  flex-direction: column;
+  min-width: 140px;
+  background: var(--side-bar-bg);
+  color: var(--side-bar-fg);
+}
+
+.mark {
+  flex: none;
+  fill: var(--brand);
+}
+
+/* above the sidebar, the way to the list of projects: as high as the canvas' bar, and the line under both is one line */
+.brand {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  box-sizing: border-box;
+  height: 35px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--border);
+  overflow: hidden;
+  color: var(--list-active-fg);
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.brand .mark {
+  width: 17px;
+  height: 17px;
+}
+
+.brand:hover {
+  background: var(--list-hover-bg);
+}
+
+.brand:focus-visible {
+  outline-offset: -1px;
+}
+
+/* the title of a view, with its buttons */
+.head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  padding-right: 6px;
+  border-bottom: 1px solid var(--border);
+}
+
+/* the project's name is the sidebar's title: no line under it */
+.head.title {
+  box-sizing: border-box;
+  height: 34px;
+  padding: 4px 8px 0 12px;
+  border-bottom: 0;
+}
+
+.head.title .project {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--list-active-fg);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.head.title button.icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  color: var(--muted-foreground);
+}
+
+iframe.sidebar {
+  background: var(--side-bar-bg);
+  flex: 1 1 0;
+  width: 100%;
+  min-height: 0;
+}
+
+iframe.canvas {
+  flex: 1 1 0;
+  min-width: 200px;
+}
+
+/* the docs page and the code editor: one place. One is before the other, and the other is still laid out */
+.right {
+  display: flex;
+  flex: 0 1 var(--docs-width);
+  flex-direction: column;
+  min-width: 200px;
+}
+
+.stack {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+.stack iframe {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+}
+
+.stack iframe.behind {
+  visibility: hidden;
+}
+
+.tabs [role="tablist"] {
+  display: flex;
+  align-self: stretch;
+}
+
+.tabs [role="tab"] {
+  padding: 4px 12px;
+  border: 0;
+  border-bottom: 1px solid transparent;
+  border-radius: 0;
+  background: none;
+  color: var(--muted-foreground);
+}
+
+.tabs [role="tab"][aria-selected="true"] {
+  border-bottom-color: var(--ring);
+  color: inherit;
+}
+
+.tabs .space {
+  flex: 1;
+}
+
+/* in a narrow pane the editor's name is cut, not the ✕ */
+.tabs .open-in {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* a line of one pixel, which takes the mouse a few pixels to each side of it */
+.divider {
+  position: relative;
+  z-index: 2;
+  flex: none;
+  width: 1px;
+  background: var(--border);
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.divider::after {
+  content: "";
+  position: absolute;
+  inset: 0 -3px;
+}
+
+.divider:hover,
+.divider:focus-visible,
+.dragging .divider:focus {
+  outline: 1px solid var(--ring);
+  background: var(--ring);
+}
+
+.dragging {
+  cursor: col-resize;
+  user-select: none;
+}
+
+.dragging iframe {
+  pointer-events: none;
+}
+
+.notice {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: color-mix(in srgb, var(--background) 85%, transparent);
+  text-align: center;
+}
+
+/* Show Diff: a dialog over the window, with its page in a frame */
+.diff-back {
+  position: fixed;
+  z-index: 4;
+  inset: 0;
+  display: flex;
+  padding: 5vh 5vw;
+  background: color-mix(in srgb, var(--background) 60%, transparent);
+}
+
+.diff-dialog {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  background: var(--background);
+  border: 1px solid var(--card-border);
+  border-radius: 6px;
+  box-shadow: 0 8px 32px var(--vscode-widget-shadow, rgb(0 0 0 / 50%));
+}
+
+.diff-dialog .diff-title {
+  overflow: hidden;
+  padding-left: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.diff-dialog iframe {
+  flex: 1;
+  width: 100%;
+  border: 0;
+}
+
+/* the server is gone and a page holds a draft: said at the top, over no page's text */
+.away {
+  position: fixed;
+  z-index: 5;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: min(560px, 90vw);
+  padding: 0 16px;
+  background: var(--card);
+  border: 1px solid var(--vscode-editorWarning-foreground);
+  border-radius: 6px;
+  text-align: center;
+}
+
+/* at the bottom right, over the pages, which stay usable */
+.notices {
+  position: fixed;
+  z-index: 5;
+  right: 16px;
+  bottom: 32px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  max-height: calc(100% - 48px);
+  overflow: auto;
+}
+
+.notices .box {
+  box-shadow: 0 2px 12px var(--vscode-widget-shadow, rgb(0 0 0 / 50%));
+}
+
+.box {
+  max-width: 420px;
+  padding: 12px 20px;
+  border: 1px solid var(--card-border);
+  border-radius: 6px;
+  background: var(--card);
+}
+
+.box p {
+  margin: 0;
+}
+
+.box button {
+  margin-top: 10px;
+}
+
+.box > button + button {
+  margin-left: 8px;
+}
+
+code {
+  padding: 0 4px;
+  border-radius: 3px;
+  background: var(--code-bg);
+  font: 12px Menlo, Monaco, Consolas, "Droid Sans Mono", "Courier New", monospace;
+}
+
+button {
+  padding: 3px 12px;
+  border: 1px solid var(--vscode-button-border, transparent);
+  border-radius: 2px;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font: inherit;
+  cursor: pointer;
+}
+
+button:hover {
+  background: var(--vscode-button-hoverBackground, #1177bb);
+}
+
+/* the list of projects (docs/38-standalone/07-the-look.md §1): the canvas' dotted ground, and one block in the middle of it. A node is 58px high with 12px
+   between two, which the lines of list.tsx count with */
+.list {
+  box-sizing: border-box;
+  height: 100%;
+  overflow: auto;
+  padding: 96px 32px 64px;
+  background-image: radial-gradient(circle, color-mix(in srgb, var(--foreground) 22%, transparent) 0.75px, transparent 1.25px);
+  background-size: 20px 20px;
+  /* the dots go with what is scrolled */
+  background-attachment: local;
+}
+
+.list .tree {
+  position: relative;
+  box-sizing: border-box;
+  max-width: 820px;
+  margin: 0 auto;
+  padding-left: 208px;
+}
+
+/* the root: as high as a node, so that the line to the first one is straight */
+.list h1 {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 58px;
+  margin: 0;
+  color: var(--list-active-fg);
+  font-size: 22px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+
+.list h1 .mark {
+  width: 38px;
+  height: 38px;
+}
+
+.list .edges {
+  position: absolute;
+  top: 0;
+  left: 132px;
+  overflow: visible;
+  fill: none;
+  stroke: color-mix(in srgb, var(--foreground) 35%, transparent);
+  stroke-width: 1.25;
+}
+
+.list .edges .lit {
+  stroke: var(--brand-line);
+  stroke-width: 2;
+}
+
+.list .edges .add {
+  stroke-dasharray: 3 4;
+}
+
+.list ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.list li {
+  margin-bottom: 12px;
+}
+
+/* the border and the stripe of a card of the canvas */
+.list .node {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  box-sizing: border-box;
+  height: 58px;
+  padding: 0 16px 0 17px;
+  border: 1px solid var(--card-border);
+  border-left-width: 3px;
+  border-radius: 4px;
+  background: var(--card);
+  color: inherit;
+  text-decoration: none;
+}
+
+.list a.node:hover,
+.list a.node:focus-visible {
+  border-color: var(--brand-line);
+}
+
+.list a.node:focus-visible {
+  outline: 1px solid var(--brand-line);
+  outline-offset: 0;
+}
+
+.list .text {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.4;
+}
+
+.list .name,
+.list .path {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.list .name {
+  color: var(--list-active-fg);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.list .path,
+.list .when {
+  color: var(--muted-foreground);
+}
+
+.list .when {
+  flex: none;
+}
+
+/* a folder that is not there: the ground shows through */
+.list .node.gone {
+  background: var(--background);
+}
+
+.list .node.gone .name {
+  color: var(--muted-foreground);
+}
+
+.list .node.add {
+  border-style: dashed;
+  background: var(--background);
+}
+
+.list .node.add .name {
+  font-weight: 500;
+}
+
+.list .node code {
+  padding: 0;
+  background: none;
+  color: var(--list-active-fg);
+}
+
+.list button.plain {
+  flex: none;
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--card-border);
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+}
+
+.list button.plain:hover {
+  background: var(--toolbar-hover);
+}
+
+/* a narrow window: the root is above the nodes, and there are no lines */
+@media (max-width: 639px) {
+  .list {
+    padding: 32px 16px;
+  }
+
+  .list .tree {
+    padding-left: 0;
+  }
+
+  .list h1 {
+    position: static;
+    margin-bottom: 12px;
+  }
+
+  .list .edges {
+    display: none;
+  }
+}
+
+.message {
+  display: flex;
+  flex: none;
+  align-items: flex-start;
+  gap: 10px;
+  box-sizing: border-box;
+  width: 420px;
+  padding: 10px 12px;
+}
+
+.message .body {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.message pre {
+  max-height: 120px;
+  overflow: auto;
+  margin: 6px 0 0;
+  white-space: pre-wrap;
+  font: 12px var(--editor-font);
+}
+
+.message.info > .codicon {
+  color: var(--link);
+}
+
+.message.warn > .codicon {
+  color: var(--warning);
+}
+
+.message.error > .codicon {
+  color: var(--destructive);
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.buttons button,
+.message .buttons button {
+  margin-top: 10px;
+}
+
+button.secondary {
+  background: var(--chip-active);
+  color: var(--chip-active-foreground);
+}
+
+.box button.close,
+button.icon,
+button.close {
+  border: 0;
+  flex: none;
+  margin: 0;
+  padding: 2px 4px;
+  background: none;
+  color: inherit;
+}
+
+button.close:hover,
+button.icon:hover {
+  background: var(--toolbar-hover);
+}
+
+:focus-visible {
+  outline: 1px solid var(--ring);
+  outline-offset: 1px;
+}
+
+/* one question, list or box over the window, near its top */
+.backdrop {
+  position: fixed;
+  z-index: 10;
+  inset: 0;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 10vh 16px 16px;
+  background: var(--vscode-widget-shadow, rgb(0 0 0 / 35%));
+}
+
+.modal {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: min(560px, 100%);
+  max-height: 75vh;
+  padding: 16px;
+  border: 1px solid var(--card-border);
+  border-radius: 6px;
+  background: var(--card);
+  box-shadow: 0 4px 24px var(--vscode-widget-shadow, rgb(0 0 0 / 60%));
+}
+
+.modal h2 {
+  margin: 0 0 8px;
+  font-size: 13px;
+}
+
+.modal .question {
+  display: flex;
+  gap: 10px;
+}
+
+.modal .question.warn > .codicon {
+  color: var(--warning);
+}
+
+.modal p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.modal p.detail {
+  margin-top: 8px;
+  color: var(--muted-foreground);
+  white-space: pre-wrap;
+  overflow: auto;
+}
+
+.modal .problem {
+  margin-top: 6px;
+  color: var(--destructive);
+}
+
+.modal input {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 4px 8px;
+  border: 1px solid var(--input);
+  border-radius: 2px;
+  background: var(--input-bg);
+  color: var(--input-fg);
+  font: inherit;
+}
+
+.field {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.modal ul {
+  min-height: 0;
+  margin: 8px 0 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+
+.modal li {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 8px;
+  align-items: center;
+  padding: 3px 8px;
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.modal li .description,
+.modal li .detail {
+  color: var(--muted-foreground);
+}
+
+.modal li .detail {
+  flex-basis: 100%;
+}
+
+.modal li[aria-selected="true"] {
+  background: var(--card-selected-bg);
+  color: var(--card-selected-fg);
+}
+
+.modal li[aria-selected="true"] * {
+  color: inherit;
+}
+
+.modal li.heading {
+  color: var(--muted-foreground);
+  border-top: 1px solid var(--card-border);
+  border-radius: 0;
+  cursor: default;
+}
+
+/* the project's log: wider than a question, and its lines scroll */
+.modal.log {
+  width: min(900px, 100%);
+}
+
+.modal.log pre {
+  min-height: 120px;
+  overflow: auto;
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: 12px/1.5 var(--editor-font);
+  user-select: text;
+}
+
+.progress .codicon {
+  animation: codicon-spin 1.5s steps(30) infinite;
+}
+
+/* the thin line above the sidebar while something is read */
+.side {
+  position: relative;
+}
+
+.busy {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  left: 0;
+  width: 30%;
+  height: 2px;
+  background: var(--progress);
+  animation: busy 1.2s ease-in-out infinite alternate;
+}
+
+@keyframes busy {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(233%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .busy {
+    width: 100%;
+    animation: none;
+  }
+}
+
+/* while a menu is open nothing under it takes the mouse: a click in a frame closes it */
+.sheet {
+  position: fixed;
+  z-index: 8;
+  inset: 0;
+}
+
+.menu {
+  position: fixed;
+  box-sizing: border-box;
+  min-width: 200px;
+  max-width: 360px;
+  max-height: calc(100% - 8px);
+  overflow: auto;
+  padding: 4px;
+  border: 1px solid var(--card-border);
+  border-radius: 6px;
+  background: var(--popover);
+  color: var(--popover-foreground);
+  box-shadow: 0 4px 16px var(--vscode-widget-shadow, rgb(0 0 0 / 50%));
+  outline: none;
+}
+
+.menu [role="menuitem"] {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 3px 12px;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.menu [role="menuitem"]:focus {
+  outline: none;
+  background: var(--card-selected-bg);
+  color: var(--card-selected-fg);
+}
+
+.menu [role="separator"] {
+  height: 1px;
+  margin: 4px 8px;
+  background: var(--card-border);
+}
+
+/* Needs Attention takes no more than half of the sidebar, and scrolls in that */
+.attention {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  max-height: 50%;
+  min-height: 33px;
+  border-top: 1px solid var(--border);
+}
+
+/* its words, its number and its button stand under those of the Tours header above it: the same gaps and the same sizes */
+.attention .head {
+  gap: 4px;
+  padding-right: 8px;
+  border: 0;
+}
+
+.attention .head button[data-more] {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 5px;
+  color: var(--muted-foreground);
+}
+
+.attention button.fold {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  height: 32px;
+  padding: 0 8px;
+  font-weight: 600;
+  text-align: left;
+}
+
+/* in a narrow sidebar the title is cut, not the number */
+.attention button.fold .title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.attention .count {
+  margin-left: 6px;
+  color: var(--muted-foreground);
+  font-weight: 400;
+}
+
+/* the arrows are dim */
+.attention [class*="codicon-chevron-"] {
+  color: var(--muted-foreground);
+}
+
+.attention .rows {
+  min-height: 0;
+  overflow: auto;
+}
+
+.attention .row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 1px 8px 1px 22px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.attention .row.group {
+  padding-left: 8px;
+}
+
+.attention .row:hover {
+  background: var(--toolbar-hover);
+}
+
+.attention .row:focus-visible {
+  outline-offset: -1px;
+}
+
+.attention .label {
+  flex: 0 1 auto;
+  min-width: 2em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.attention .description {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted-foreground);
+  text-overflow: ellipsis;
+}
+
+/* in a sidebar too narrow for it, its words are cut with "…", not at the edge */
+.attention button.inline {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 0 6px;
+  border: 0;
+  background: var(--chip-active);
+  color: var(--chip-active-foreground);
+  font-size: 11px;
+}

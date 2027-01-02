@@ -2,6 +2,7 @@ import { Codicon } from "@/components/Codicon.tsx";
 import { IconButton } from "@/components/IconButton.tsx";
 import { cn } from "@/lib/utils.ts";
 import type { Placed } from "../canvas/layout.ts";
+import { useConnection } from "../state/connection.ts";
 import { discardDraft, saveDraft } from "../state/edit.ts";
 import { type ButtonId, cardButtons } from "./cardButtons.ts";
 import { platformNow, saveTip } from "./cardKeys.ts";
@@ -25,6 +26,7 @@ const BUTTONS: Record<ButtonId, { icon: string; label: (codeOpen: boolean) => st
  * gesture in the panel does.
  */
 export function ActionStrip({ node, contextId, focusRoot, selected, surface = "canvas", before, edit = NOT_EDITING }: { node: Pick<Placed, "id" | "kind" | "range" | "role" | "key" | "codeOpen" | "path">; contextId: string; focusRoot: boolean; selected: boolean; surface?: "canvas" | "sidebar"; before?: () => void; edit?: CardEdit }) {
+  const away = useConnection((s) => s.away); // nothing is saved while the browser's server is gone
   const actions = useNodeActions(node.id, contextId, node.key);
   const key = node.key;
   const run: Record<ButtonId, () => void> = {
@@ -42,7 +44,7 @@ export function ActionStrip({ node, contextId, focusRoot, selected, surface = "c
         const { icon, label } = BUTTONS[id];
         const pressed = id === "code" ? node.codeOpen : undefined;
         return (
-          <IconButton key={id} className="nodrag nopan size-[22px] hover:text-foreground" label={label(node.codeOpen)} disabled={disabled} aria-pressed={pressed} variant={pressed ? "secondary" : "ghost"} tabIndex={surface === "sidebar" ? -1 : undefined} onClick={() => (before?.(), run[id]())}>
+          <IconButton key={id} className="nodrag nopan size-[22px] hover:text-foreground" label={label(node.codeOpen)} disabled={disabled || (away && id === "save")} aria-pressed={pressed} variant={pressed ? "secondary" : "ghost"} tabIndex={surface === "sidebar" ? -1 : undefined} onClick={() => (before?.(), run[id]())}>
             <Codicon name={icon} />
           </IconButton>
         );

@@ -40,7 +40,8 @@ test("only Spinner draws a turning glyph", () => {
 test("the page says what reduced motion does: instant transitions and animations, no pulse on a revealed card, no spin", () => {
   const style = text(join(src, "style.css"));
   assert.match(style, /@media \(prefers-reduced-motion: reduce\)\s*\{[^}]*animation-duration: 0\.01ms !important/);
-  assert.match(style, /transition-duration: 0\.01ms !important/);
+  // not a moment: a diagram is measured while a transition of that length runs, and its boxes land far apart
+  assert.match(style, /transition-duration: 0s !important/);
   const card = text(join(src, "node-card/node-card.css"));
   assert.match(card, /@media \(prefers-reduced-motion: reduce\) \{ \.node-card\.revealed \{ animation: none; \} \}/);
   assert.match(card, /\.codicon-modifier-spin \{ animation: none; \}/);

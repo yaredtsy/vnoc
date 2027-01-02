@@ -177,7 +177,7 @@ impl Core {
             |d| json!({ "driverPath": d, "root": root }),
         );
         let init = core
-            .request("initialize", json!({ "processId": null, "rootUri": null, "capabilities": {}, "initializationOptions": options }))
+            .request("initialize", json!({ "processId": null, "rootUri": null, "capabilities": { "workspace": { "applyEdit": true } }, "initializationOptions": options }))
             .expect("initialize answers");
         assert_eq!(init["serverInfo"]["name"], "vnoc");
         core.notify("initialized", json!({}));
@@ -15447,4 +15447,85 @@ fn a_page_whose_own_title_the_node_has_is_refused_unless_again() {
         b"<title>Flow</title>\n",
     );
     assert_eq!(code(&note), 0, "{}", text(&note.stderr));
+}
+
+// ── what `vnoc ui` of npm needs of this program (docs/38-standalone/03-the-server.md §2) ─────────────────────────────────
+
+/// `vnoc <args>` with no driver given and none in the environment.
+fn vnoc_alone(cwd: &Path, args: &[&str]) -> Command {
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_vnoc"));
+    cmd.current_dir(cwd).stdin(Stdio::null()).args(args);
+    for name in ["VNOC_DRIVER", "VNOC_DRIVERS", "VNOC_LOG"] {
+        cmd.env_remove(name);
+    }
+    cmd
+}
+
+#[test]
+fn root_prints_the_project_folder_and_starts_no_driver() {
+    let top = scratch("root-command");
+    std::fs::create_dir_all(top.join(".git")).unwrap();
+    std::fs::create_dir_all(top.join("src/deep")).unwrap();
+    let answer = |mut cmd: Command| {
+        let out = cmd.output().unwrap();
+        assert_eq!(
+            out.status.code(),
+            Some(0),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert_eq!(out.stderr, b"");
+        String::from_utf8(out.stdout).unwrap()
+    };
+    let line = |folder: &Path| format!("{}\n", folder.display());
+    assert_eq!(
+        answer(vnoc_alone(&top.join("src/deep"), &["root"])),
+        line(&top)
+    );
+    // `--root` as for every command, and a driver that is not there is not asked about
+    assert_eq!(
+        answer(vnoc_alone(&top, &["root", "--root", "src"])),
+        line(&top.join("src"))
+    );
+    assert_eq!(
+        answer(vnoc_alone(&top, &["--driver", "nothing", "root"])),
+        line(&top)
+    );
+}
+
+#[test]
+fn ui_says_that_this_copy_has_none_whatever_follows_it() {
+    let top = scratch("ui-command");
+    for args in [
+        &["ui"][..],
+        &["ui", "stop"],
+        &["ui", "status"],
+        &["ui", "some/folder", "--no-open"],
+        &["ui", "--help"],
+        &["--json", "ui"],
+    ] {
+        let out = vnoc_alone(&top, args).output().unwrap();
+        assert_eq!(out.status.code(), Some(2), "{args:?}");
+        assert_eq!(out.stdout, b"", "{args:?}");
+        assert_eq!(
+            String::from_utf8_lossy(&out.stderr),
+            "error: This copy of vnoc has no UI. Run `npx @v-noc/ide`, or install it: `npm i -g @v-noc/ide`\n",
+            "{args:?}"
+        );
+    }
+}
+
+#[test]
+fn neither_of_the_two_is_in_the_help() {
+    let top = scratch("hidden-commands");
+    for args in [&["-h"][..], &["--help"]] {
+        let help = String::from_utf8(vnoc_alone(&top, args).output().unwrap().stdout).unwrap();
+        for name in ["root", "ui"] {
+            assert!(
+                !help.lines().any(|l| l.starts_with(&format!("  {name} "))),
+                "{name} in {help}"
+            );
+        }
+        assert!(help.contains("\n  status "), "{help}");
+    }
 }

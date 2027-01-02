@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { dropsId, idValues } from "./idLine.ts";
+import { dropsId, idValues, idsGone } from "./idLine.ts";
 
 // docs/17-edit-in-canvas.md §7: does saving this text take the function's ID away. The reader is the core's (`ids::read`), ported: the cases below are its own.
 
@@ -90,4 +90,14 @@ test("TypeScript: the `*/` that closes a one-line JSDoc is not part of the value
   assert.equal(dropsId(ts(ID_A), ts(ID_B)), true, "the ID changed");
   assert.equal(dropsId(ts(ID_A), `/**\n * ID: ${ID_A}\n */\nfunction f() {}`), false, "the one-line block opened up: the ID is still there");
   assert.equal(dropsId(ts(ID_A), "function f() {}"), true, "the block deleted");
+});
+
+test("a whole file: every ID that goes is counted once, Bend's `FileID:` too; one that only moved is not gone", () => {
+  const file = `# FileID: ${ID_A}\n\n# ID: ${ID_B}\ndef f() -> U32:\n  1\n`;
+  assert.equal(idsGone(file, file), 0);
+  assert.equal(idsGone(file, ""), 2);
+  assert.equal(idsGone(file, `# ID: ${ID_B}\n# FileID: ${ID_A}\n`), 0);
+  assert.equal(idsGone(file, file.replace(`# ID: ${ID_B}\n`, "")), 1);
+  assert.equal(idsGone(`# ID: ${ID_A}\n# ID: ${ID_A}\n`, ""), 1);
+  assert.equal(dropsId(`# FileID: ${ID_A}\n`, ""), false, "a function's text is not asked about the file's marker");
 });

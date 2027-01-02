@@ -1,0 +1,14 @@
+export function still(): Promise<void>;
+export function kind(): string;
+export function styled(): boolean;
+export function back(): string;
+export function mark(): void;
+export function marked(): boolean;
+export function nameAndButton(row: unknown, text: string): { cut: boolean; end: number; button: number };
+export function post(): void;
+export function wrongColours(values: { theme: "dark" | "light"; own: string[]; other: string[] }): string[];
+export function backgroundOf(element: unknown): string;
+export function fillOf(element: unknown): string;
+export function bordersOf(elements: unknown[]): string[];
+export function sizeOf(svg: unknown): { width: number; height: number };
+export function codePage(): { crumbs: string; sentence: string | null; numbers: string[]; lines: string[]; found: number; words: number; brackets: number; selected: number };

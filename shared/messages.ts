@@ -247,8 +247,15 @@ export interface CallTreeResult {
   warnings?: string[];
 }
 
-/** The two pages that hold drafts: the canvas, and the docs tab beside an editor (docs/17-edit-in-canvas.md §8, 9.6). Both are the one bundle; `data-mode` says which. */
-export type Page = "canvas" | "docs";
+/**
+ * The pages that hold drafts: the canvas, the docs tab beside an editor (docs/17-edit-in-canvas.md §8, 9.6) and, in the browser, the code editor
+ * (docs/38-standalone/04-the-shell.md §5). The canvas and the docs tab are one bundle; `data-mode` says which.
+ */
+export type Page = "canvas" | "docs" | "code";
+/** The two pages that both sides open and close as panels, and that a doc can be edited on. The code editor is the browser's alone. */
+export type PanelPage = Exclude<Page, "code">;
+/** For each page, the nodes it has a draft of: `key` the node, `card` where it was typed. A doc's draft is not among them: a doc is edited by its file (`busy`). */
+export type DraftNodes = Record<Page, { key: string; card: string }[]>;
 
 /** A draft's state (docs/17-edit-in-canvas.md §4): `editing`, `saving` (a Save is asking the host), `conflict` (the function changed in the editor), `gone` (it is not in the file any more). */
 export type DraftState = "editing" | "saving" | "conflict" | "gone";
@@ -261,9 +268,11 @@ export type DraftState = "editing" | "saving" | "conflict" | "gone";
  *
  * `kind: "doc"` (§8, 9.6): the draft of a doc's file (a note or a page), not of a function. Its `key` and `path` are the file's absolute path, its `range` is the whole file, its `prefix` is `""`, and
  * its `card` is the node the panel showed it for (what the page shows again to bring the draft back). Everything else is the same draft.
+ *
+ * `kind: "file"` (docs/38-standalone/04-the-shell.md §5): the draft of a whole file in the code editor. `path` is below the opened folder, as a function's is; `range` is the whole file.
  */
 export interface Draft {
-  kind?: "doc";
+  kind?: "doc" | "file";
   key: string;
   card: string;
   path: string;
@@ -278,31 +287,36 @@ export interface Draft {
 }
 
 /**
- * What a card's code is, as the host reads it (docs/17-edit-in-canvas.md §4, §5): the text of the range, the document's `version`, the `prefix` (the first line's text before
- * `range.start`: the `def`'s own indentation, as written), `eol` (the document's line ending, which `reindent` joins the written lines with) and whether the file has unsaved
+ * What a card's code is, as the host reads it (docs/17-edit-in-canvas.md §4, §5): the text of the range, the `range` it was read from (the one that was asked for, with the comments
+ * at the definition's end; all of a whole file), the document's `version`, the `prefix` (the definition's indent:
+ * the spaces and tabs its line starts with, as written), `eol` (the document's line ending, which `reindent` joins the written lines with) and whether the file has unsaved
  * changes in a tab (`dirty`). The card keeps it as its **baseline**: the first keystroke that makes the text differ from it starts a draft from it.
  */
 export interface CodeResult {
   text: string;
+  range?: Range;
   version: number;
   prefix: string;
   eol: "\n" | "\r\n";
   dirty: boolean;
+  /** why the file can be read and not edited, in words for the person (the browser: not valid UTF-8, or no permission to write) */
+  readOnly?: string;
 }
 
 /**
  * What the doc panel's pencil answers (§8): the same baseline for a whole doc, with the whole file as the range as the host reads it now. Or that the doc's file has unsaved changes in
  * a tab (`dirty`), or that the other page has a draft of it (`busy`): one draft per doc, across the canvas and the docs tab.
  */
-export type EditStartResult = { dirty: true } | { busy: true } | { text: string; version: number; prefix: string; eol: "\n" | "\r\n"; range: Range };
+export type EditStartResult = { dirty: true } | { busy: true } | { readOnly: string } | { text: string; version: number; prefix: string; eol: "\n" | "\r\n"; range: Range };
 
 /** What the pencil sends: the doc file's absolute path (`DocInfo.path`, which the host checks lies in `<git root>/.vnoc/nodes/`), and the page that asks, so the host can say the other page has it. */
-export type EditStartParams = { kind: "doc"; path: string; saveFirst?: boolean; page: Page };
+export type EditStartParams = { kind: "doc"; path: string; saveFirst?: boolean; page: PanelPage };
 
 /** What a draft sends to be written: where it was, what it started from (`version`, `base`), how to put the indent and the line endings back, and the text. */
 export interface EditSaveParams {
   /** `"doc"`: `path` is a doc's absolute path and `range` is the whole file; Save runs the same rows with a `locate` that answers the whole document, and never asks about an ID (§8) */
-  kind?: "doc";
+  /** `"file"`: a whole file of the code editor, by its path below the opened folder; the core is not asked where it is */
+  kind?: "doc" | "file";
   /** the draft's key: the structure node, which the core looks for when the document moved on */
   key: string;
   path: string;
@@ -313,11 +327,15 @@ export interface EditSaveParams {
   eol: "\n" | "\r\n";
   text: string;
 }
-export type EditSaveResult = { saved: true } | { written: true } | { conflict: true } | { gone: true } | { cancelled: true };
+/**
+ * `saved` says what was written, so that a page that types on can take it for the start of its next draft: `version` is the document's with that text in it
+ * (before anything else that saving runs, as a formatter), and `range` is where the written text is.
+ */
+export type EditSaveResult = { saved: true; version: number; range: Range } | { written: true } | { conflict: true } | { gone: true } | { cancelled: true };
 
 /** What "Show Diff" needs: the draft, and what it started from, so the host can put the draft where the function is now. */
 export interface EditDiffParams {
-  kind?: "doc";
+  kind?: "doc" | "file";
   key: string;
   path: string;
   range: Range;
@@ -340,8 +358,10 @@ export interface Requests {
   /**
    * A card's code and its baseline (see `CodeResult`), from VS Code's document (so unsaved edits show). `saveFirst` saves a document with unsaved changes first (the card's **Save** in
    * "Save `<file>` to edit here"): the range is the one the card sent, which is stale until the index has read the save, so the card waits for it before it trusts the answer.
+   *
+   * `range: null` is the whole file, for the code editor of the browser: it is refused when the file is gone, is not text, or has more than 5 MB.
    */
-  code: { params: { path: string; range: Range; saveFirst?: boolean }; result: CodeResult };
+  code: { params: { path: string; range: Range | null; saveFirst?: boolean }; result: CodeResult };
   /**
    * The doc panel's pencil (§8): the host opens the doc. Dirty (and no `saveFirst`): `{ dirty: true }`, nothing else; the other page has a draft of it: `{ busy: true }`. Otherwise
    * the baseline of the whole file. `saveFirst` saves a dirty document first ("Save and Edit"); there is no range to wait for, so it answers at once. A function's code has no such
@@ -374,14 +394,19 @@ export interface Requests {
    */
   showDocLink: { params: { path: string }; result: void };
   openLink: { params: { href: string; from: string }; result: void };
-  goToCode: { params: { key: string }; result: void };
+  /** `keep`: a double click on the row; the code editor of the browser keeps the node's tab */
+  goToCode: { params: { key: string; keep?: true }; result: void };
+  /** the browser: the code editor opens at the tab of this draft of its own, which the canvas counts with its own */
+  codeTab: { params: { key: string }; result: void };
   /** the files under the opened folder that have unsaved changes, as they are now; a canvas asks once when it starts, and after that it listens for the `dirtyFiles` event */
   dirtyFiles: { params: void; result: { paths: string[] } };
   /**
    * the host's copy of the drafts (§7, 9.5c), as the last `drafts` note left it; a canvas asks once when it starts, and takes them only when its own saved state has none (a
    * webview reload keeps its own). Reading them does not clear them: only the page's empty list, Discard and a Save All that handled them do
    */
-  drafts: { params: { page: Page }; result: { drafts: Draft[] } };
+  drafts: { params: { page: Page }; result: { drafts: Draft[]; by?: string } };
+  /** which nodes each page has a draft of, as the host's copy has them; a page asks once when it starts, then listens for the `draftNodes` event */
+  draftNodes: { params: void; result: DraftNodes };
   /** the call trees the host holds, by the key of their entry: a canvas that opens later asks once, then listens for the `callTree` event */
   callTrees: { params: void; result: Record<string, CallTreeResult> };
   /** the languages that load their project before they answer a call tree (`shared/languages.ts`): a canvas asks once when it starts, then listens for the `loadingLanguages` event */
@@ -484,10 +509,28 @@ export interface Events {
   callTreeDropped: { key: string };
   /** the core was restarted: every call tree the host held is gone, and so must be the page's (revisions before and after cannot be compared) */
   callTreesReset: Record<string, never>;
+  /**
+   * The code editor of the browser shows this file at this place (docs/38-standalone/04-the-shell.md §5), whatever is selected: it does not change the selection. `path`: below the
+   * opened folder; `range`: a place in the file, `null` for none (a whole file)
+   */
+  showCode: { path: string; range: Range | null; keep?: boolean };
+  /** the code editor of the browser: the tab of this key comes to the front (a draft it holds) */
+  showTab: { key: string };
+  /**
+   * This file, which the code editor may show, was written to on disk: it reads it again. The index says nothing of a change that moves no function, so this is the
+   * only word of one
+   */
+  codeChanged: { path: string };
+  /** the browser: the line to the server is gone (a page's drafts stay, and nothing is saved until it is back: the page is made anew then) */
+  connection: { connected: boolean };
+  /** the browser: what the dialog of *Show Diff* draws: `left` is the file with the draft in its place, `right` the file as it is. `path`: the file, for the colours */
+  showDiff: { title: string; path: string; left: string; right: string };
   /** the docs tab beside an editor is already open: show this node and stay on it (pinned); `path`: and show this doc of it (a search pick) */
   showNode: { id: string; path?: string };
   /** the set of files with unsaved changes changed: `paths` are all of them, relative to the opened folder, sorted (the whole set, as the session is: nothing to get out of step). A card marks its code while its file is in it */
   dirtyFiles: { paths: string[] };
+  /** the nodes with a draft changed (all of them, as `dirtyFiles` is): a node that has one on another page takes no typing here */
+  draftNodes: DraftNodes;
   /** the list of tours, again (the core said a tour changed, and a page asked for the list before): the whole list, in the core's order */
   tours: { tours: TourRow[] };
   /** the host is asking the core again because it said to (the first build is still running): the core's own words, drawn as a quiet line; `null` when that ended. Sent at each ask */
@@ -510,10 +553,13 @@ export type Notes =
   | { type: "rendered"; context: string; visible: number; hidden: number; callCards: number; chevrons: number } // the extension's test suite uses it; `context`: the context the canvas drew; `callCards`: call cards drawn; `chevrons`: function and class cards that show a chevron for their calls
   | { type: "cardsDrawn"; keys: string[]; onScreen: string[] } // `keys`: the function and class cards on the canvas's screen that show nothing of their calls yet, the one to look at first first: the host probes those. `onScreen`: every function and class card on screen, with or without structure children: the host's prefetch of the selected one is for those
   | { type: "chipsDrawn"; chips: { id: string; label: string; active: boolean; dot?: "pulsing" | "still" }[] } // the bar's context chips changed (none: one context); a tour's chip has a writing dot while it is being written (`pulsing`, or `still` with no news): the extension's test suite uses it
-  | { type: "drafts"; page: Page; drafts: Draft[] } // a page's drafts (`page`: the canvas, or the docs tab: the host merges both into one copy), the whole list: the host keeps a copy so a closed canvas does not lose them (§7, 9.5c). At once when a draft starts, changes state or goes; 500 ms after the last keystroke for typing; at once when the page is hidden
+  | { type: "drafts"; page: Page; drafts: Draft[]; by?: string } // a page's drafts (`page`: the canvas, or the docs tab: the host merges both into one copy), the whole list: the host keeps a copy so a closed canvas does not lose them (§7, 9.5c). At once when a draft starts, changes state or goes; 500 ms after the last keystroke for typing; at once when the page is hidden
   | { type: "draftsDrawn"; count: number; label: string } // the bar's "N unsaved drafts" chip changed (`count` 0, `label` "": no chip): the extension's test suite uses it
   | { type: "warned"; level: "none" | "warning" | "error"; text: string } // the bar's ⚠ changed: the extension's test suite uses it
   | { type: "sidebarRendered"; context: string; rows: number; selected: string | null; inView: boolean; drawn: boolean; height: number } // one panel of the STRUCTURE view drew (`context`: whose panel): how many rows, which one is selected (the active context's, or null), whether the list is scrolled to it (`inView`: read from the element), whether its row is in the page (`drawn`: the virtualizer put it there; a different fact), and how high the list is in px (0: the view is hidden or not laid out, and nothing can be in view). The extension's test suite uses it
+  /** the browser: the page of *Show Diff* is there and listens */
+  | { type: "diffReady" }
+  | { type: "codeDrawn"; node: string | null; path: string; firstLine: number; line: number } // the code editor of the browser shows this (`node`: the node's id, null for a file that has no node; `path`: below the opened folder; `firstLine`: the file line its first line is, from 1; `line`: the file line of the cursor): *Open in …* starts at it
   | { type: "codeShown"; key: string; dirty: boolean; text: string } // a card drew the code it read (`key`: the card's id; `text`: as Monaco shows it, the first line's indent taken off the others; `dirty`: whether the card showed its "unsaved in editor" mark when it drew): the extension's test suite uses it
   | { type: "editState"; key: string; state: "closed" | "reading" | "editing" | "saving" | "conflict" | "gone"; elsewhere: boolean; mark: string | null } // a card's code is in this state (`key`: the card's id; posted when it shows its code and whenever the state or `elsewhere` changes; `elsewhere`: the card says "Being edited in another card", or the doc panel "Already being edited in the canvas"; `mark`: which line is above the code, `saveFirst`, `saving`, `elsewhere`, `state`, `notice`, `refusal`, `busy`, or null): the extension's test suite uses it
   | { type: "htmlDocState"; key: string; state: "ready" } // an HTML doc's page (`key`: the doc's path) loaded in its frame and the viewer's runtime inside it said so (`ready`), each time it loads, a new text included: the extension's test suite uses it

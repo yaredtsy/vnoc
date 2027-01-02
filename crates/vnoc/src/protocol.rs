@@ -328,7 +328,7 @@ impl Request for ProjectInfo {
 ///
 /// For a function, class or file the editor sends the document as it is now (`version` and `text`, unsaved changes included): the ID
 /// is planned on that text. The core asks the editor to apply the edit (`workspace/applyEdit`, refused if the document changed
-/// meanwhile), then writes `.vnoc/`. A folder has no document: its ID goes into a `.vnoc-id` file, which the core writes itself.
+/// meanwhile; a client without `workspace.applyEdit` has the core write the file, refused the same way), then writes `.vnoc/`. A folder has no document: its ID goes into a `.vnoc-id` file, which the core writes itself.
 pub enum Attach {}
 
 #[derive(Debug, Serialize, Deserialize)]

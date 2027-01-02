@@ -1,7 +1,8 @@
 //! Who applies the edits that put an ID into a file (`docs/21-agent-cli/04-write-commands.md` §2).
 //!
 //! The driver **plans** the `ID:` line as text edits; somebody has to apply them. In VS Code that is the editor (`workspace/applyEdit`, so
-//! the change is one undo step in the buffer the user has open). In a terminal nobody is on the other end: the file on disk is the document.
+//! the change is one undo step in the buffer the user has open). In a terminal nobody is on the other end, and a client that does not say it
+//! applies edits (`vnoc ui`'s server) has no buffer either: the file on disk is the document.
 //! The flows in `attach.rs`, `relink.rs` and `write_id.rs` do not know which: an `Err` from here is what they already handle when the
 //! editor refuses (the doc is attached by name, with a notice).
 

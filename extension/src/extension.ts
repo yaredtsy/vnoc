@@ -1,36 +1,34 @@
 import * as vscode from "vscode";
 
-import { languageExtensions, loadingLanguages } from "@vnoc/shared/languages.ts";
-import type { Draft, EditSaveParams, EditStartParams, Events, LanguageInfo, Notes, Page, Range } from "@vnoc/shared/messages";
+import type { Draft, EditSaveParams, EditStartParams, Events, Notes, Page, Range } from "@vnoc/shared/messages";
 import type { ContextState, Intent } from "@vnoc/shared/session.ts";
 import { AttentionView } from "./attentionView";
-import { CallTrees } from "./callTree";
-import { type AskToDropId, Commands, type Locate } from "./commands";
+import { Commands } from "./commands";
+import type { AskToDropId, Locate } from "@vnoc/host/commands/edit.ts";
 import { CliSetup } from "./cliSetup";
-import { Core, watchFiles } from "./core";
-import { DraftCopy, type Notify, showNotification } from "./draftCopy";
+import { LanguageClientLink } from "./coreLink";
+import { watchFiles } from "./watch";
+import type { Notify } from "@vnoc/host/draftCopy.ts";
 import { DirtyFiles } from "./dirtyWatch";
 import { DRAFT_SCHEME, DraftDocs } from "./draftDocs";
-import { Docs } from "./docs";
 import { coreStopped, facts, helpAndFeedback, reportIssue } from "./help";
 import { LogTee } from "./report";
 import { CANVAS, DOCS, Surfaces } from "./surfaces";
-import { callLookup } from "@vnoc/shared/calls.ts";
 import { slowdown } from "@vnoc/shared/slowdown.ts";
-import { createHandlers } from "./relay";
-import { SessionStore } from "./session";
-import { Tours, tourContext, vnocIsAbove } from "./tours";
-import { stoppable } from "@vnoc/shared/tourWriting.ts";
-import { type Level, TourActions } from "./tourActions";
+import type { Dialogs, Editor, Files, Show, Store } from "@vnoc/host/editor.ts";
+import type { Level } from "@vnoc/host/tourActions.ts";
+import { type VnocWindow, type WindowActions, createWindow } from "@vnoc/host/window.ts";
 import * as path from "path";
-import { readingStarts, readingTheCode } from "./progress";
+import { readingStarts, structureLine } from "./progress";
 import { registerSidebar } from "./sidebarView";
-import { moveAllToTrash, moveToTrash, restoreEntry } from "./trash";
+import { docOf, vsRange } from "./files";
+import { input, pick } from "./dialogs";
 
 /** How long after the extension starts it checks for drafts a closed canvas left: the tabs of the window are read by then, and a canvas tab VS Code restores is not mistaken for a missing one. */
 const START_CHECK_MS = 1500;
 
-// Wires the pieces together: the core, the session, the webview tabs and the STRUCTURE view, NEEDS ATTENTION, the commands. Nothing here decides anything.
+// VS Code's side of a V-NOC window: what the window needs from an editor (`host/editor.ts`), the webview tabs and the STRUCTURE view, NEEDS ATTENTION, the
+// commands, and the test api. The pieces and their wiring are `host/window.ts`'s. Nothing here decides anything.
 
 /** What the webview last said it drew (for the test suite). */
 type Rendered = { context: string; visible: number; hidden: number; callCards: number; chevrons: number };
@@ -123,7 +121,8 @@ const warnedWaiters: (() => void)[] = [];
 /** What the bar's "unsaved drafts" chip last said (for the test suite): the canvas page's last post, and `count` 0 (no chip) while no canvas page is open. */
 let draftsChip = { count: 0, label: "" };
 
-let core: Core | undefined;
+/** The window of this activation, for `deactivate`. */
+let running: VnocWindow | undefined;
 /** Pages that crashed while drawing (for the test suite). */
 const webviewErrors: string[] = [];
 
@@ -131,89 +130,22 @@ export function activate(ctx: vscode.ExtensionContext) {
   // the channel is wrapped so the last lines of the log can be copied into a bug report (the API cannot read a channel back)
   const output = new LogTee(vscode.window.createOutputChannel("V-NOC"));
   let panels: Surfaces;
-  const attention = new AttentionView();
   let commands: Commands;
+  let cli: CliSetup;
 
-  /** The core has a new index: every open page (the tabs and the STRUCTURE view) asks for the new structure. */
-  const indexChanged = (revision: number) => {
-    callTrees.indexChanged(revision); // stale trees are fetched again 800 ms after the last change
-    panels.emit("indexChanged", { revision });
-    tours.indexChanged(); // `▶ N` is by the structure's keys
-  };
-  /** What the session has open or selected, or a tree that arrived, changes which call trees are wanted. */
-  const wantCalls = (byPerson = false) => {
-    if (c.tree) callTrees.update(store.get(), c.tree, byPerson);
-  };
-  const c = new Core(ctx, output, indexChanged, (reason, canRestart) => void coreStopped(reason, canRestart ? () => c.restart() : undefined));
-  const help = { ctx, log: output, coreVersion: () => c.version() };
-  core = c;
-  // the call trees first: the session's lookup of what a call id points at reads them
-  const callTrees = new CallTrees(c, {
-    tree: (key, result) => {
-      panels.emit("callTree", { key, result });
-      store.dispatch({ type: "callsChanged", owner: key }); // what no longer resolves in the new tree is dropped from the session
-      wantCalls(); // a cut call node may now want its callee's tree
-    },
-    probe: (key, count, revision, epoch) => panels.emit("callProbe", { key, count, revision, epoch }),
-    probeDropped: (key) => panels.emit("callProbeDropped", { key }),
-    state: (key, state, message) => panels.emit("callTreeState", { key, state, message }),
-    dropped: (key) => panels.emit("callTreeDropped", { key }),
-    reset: () => panels.emit("callTreesReset", {}),
-    untrusted: (message) => {
-      const manage = "Manage Workspace Trust";
-      void vscode.window.showWarningMessage(message, manage).then((pick) => (pick === manage ? vscode.commands.executeCommand("workbench.trust.manage") : undefined));
-    },
-  });
+  const link = new LanguageClientLink(ctx, output);
   const draftDocs = new DraftDocs();
-  // the host's copy of the canvas's drafts: fed by the page, acted on only when the canvas is closed or at start (docs/17 E6, §7)
+  // the files with unsaved changes: the cards that show their code mark it (docs/17-edit-in-canvas.md step 9.1)
+  const dirty = new DirtyFiles((paths) => vnoc.dirtyChanged(paths));
   const tabOf = (viewType: string) => vscode.window.tabGroups.all.flatMap((g) => g.tabs).some((t) => t.input instanceof vscode.TabInputWebview && t.input.viewType.endsWith(viewType));
-  const draftCopy = new DraftCopy(ctx.workspaceState, {
-    save: (params) => commands.editSaveOf(params),
-    reopen: (page) => void (page === "canvas" ? panels.showCanvas() : panels.showDocs()),
-    pageOpen: (page) => (page === "canvas" ? panels.canvas !== undefined || tabOf(CANVAS) : panels.docs !== undefined || tabOf(DOCS)),
-  });
-  // the doc panel's pencil (§8): a doc the other page has a draft of is `busy`, and the host is the only one that can say so
-  const editStart = (p: EditStartParams) => (draftCopy.busy(p.path, p.page) ? Promise.resolve({ busy: true as const }) : commands.editStartDocOf(p.path, p.saveFirst === true));
-  const store = new SessionStore(ctx.workspaceState, () => c.tree, (call) => callLookup(callTrees.all())(call));
-  // the tours: the host asks the core, holds the open tour with its place, and sets the tour context's selection from it (`tours.ts`)
   // the status bar item (design 04 §6): `▶ Tour 3/10` while a tour is open, and a click shows the canvas with the tour active
   const tourItem = vscode.window.createStatusBarItem("vnoc.tour", vscode.StatusBarAlignment.Left, 50);
   tourItem.name = "V-NOC Tour";
   tourItem.command = "vnoc.tourStatus";
   tourItem.tooltip = "The tour: show it, stop writing it, or stop playing it";
-  // the one notification (W11): a tour started being written and the canvas is not showing a tour. Nothing opens by itself. The suite cannot click a button of a notification
+  // the tours the window announced (W11): the suite cannot click a button of a notification, so it opens them from here
   const noticed: { id: string; open: () => Promise<void> }[] = [];
   let statusText: string | null = null;
-  const tours = new Tours({
-    request: (method, params) => c.request(method, params as object | undefined),
-    statusBar: (text) => {
-      statusText = text;
-      if (text === null) tourItem.hide();
-      else {
-        tourItem.text = text;
-        tourItem.show();
-      }
-    },
-    announce: (row) => {
-      const open = () => commands.openTourById(row.id, row.title);
-      noticed.push({ id: row.id, open });
-      void vscode.window.showInformationMessage(`A tour is being written: “${row.title ?? row.id}”.`, "Open Tour").then((pick) => (pick === "Open Tour" ? open() : undefined));
-    },
-    canvasVisible: () => panels.canvas?.visible === true,
-    // W11: the canvas is visible and no tour is open: the tour opens at its cover. The suite sees it in the session
-    open: (row) => void commands.openTourById(row.id, row.title),
-    session: () => store.get(),
-    dispatch: (intent, context) => store.dispatch(intent, context),
-    emit: (name, data) => panels.emit(name, data),
-    vnocAbove: () => vnocIsAbove(vscode.workspace.workspaceFolders?.[0]?.uri.fsPath, c.gitRoot),
-    sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
-    every: (ms, run) => {
-      const timer = setInterval(run, ms);
-      return { stop: () => clearInterval(timer) };
-    },
-    log: (text) => output.appendLine(text),
-    trail: (tour, what) => trail(tour, what),
-  });
   // what the user does to a tour from a menu or a button: the messages say what the core answered (`tourActions.ts`). The suite cannot click a message's button or a QuickPick: it queues
   // the answers (`answerTourMessages`, `answerTourPicks`), and reads what was said
   const messagesSaid: { level: Level; text: string; buttons: string[] }[] = [];
@@ -221,19 +153,19 @@ export function activate(ctx: vscode.ExtensionContext) {
   let pickAnswers: string[] | null = null;
   let inputAnswers: (string | undefined)[] | null = null;
   let fileAnswers: (string | undefined)[] | null = null;
-  const tourActions = new TourActions({
-    request: (method, params) => c.request(method, params as object | undefined),
-    view: (id) => tours.get(id),
-    dirtyFiles: () => dirty.paths,
-    save: async (paths) => {
-      const folder = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? "";
-      for (const p of paths) {
-        const doc = vscode.workspace.textDocuments.find((d) => d.uri.fsPath === path.join(folder, p));
-        // a save that did not happen (the file changed on disk meanwhile) stops it: the IDs are written into the file on disk, and the buffer would then disagree with it
-        if (doc && !(await doc.save())) throw new Error(`${p} could not be saved, so no ID was written. Save it (or revert it), then write the IDs.`);
-      }
+  // **Open Tour…**'s list, which the suite records and answers by the label of the line to pick
+  const openTourList = { answers: null as string[] | null, shown: [] as string[][], described: [] as string[][] };
+  const openTourDialogs: Pick<Dialogs, "pick"> = {
+    pick: async (items, options) => {
+      openTourList.shown.push(items.map((i) => (i.heading ? `— ${i.label}` : i.label)));
+      // what each line says beside its label (a tour on the node says why: the core's `on.words`)
+      openTourList.described.push(items.map((i) => i.description ?? ""));
+      const want = openTourList.answers?.shift();
+      return openTourList.answers !== null ? items.find((i) => !i.heading && i.label === want) : pick(items, options);
     },
-    say: async (level, text, buttons) => {
+  };
+  const tourDialogs: Pick<Dialogs, "say" | "pick" | "input"> = {
+    say: async (level, text, buttons = []) => {
       messagesSaid.push({ level, text, buttons });
       if (messageAnswers !== null) return messageAnswers.shift();
       const show = level === "info" ? vscode.window.showInformationMessage : level === "warn" ? vscode.window.showWarningMessage : vscode.window.showErrorMessage;
@@ -244,22 +176,17 @@ export function activate(ctx: vscode.ExtensionContext) {
         const want = pickAnswers.shift();
         return items.find((i) => i.label === want);
       }
-      return vscode.window.showQuickPick(items, { title: options.title, placeHolder: options.placeHolder, ignoreFocusOut: true });
+      return pick(items, options);
     },
-    // the dialog is the canvas page's: the host tells it, and the canvas comes up if it was not open
-    openDialog: (id, title) => {
-      tours.askDialog(id, title);
-      void panels.showCanvas();
+    input: async (options) => {
+      if (inputAnswers === null) return input(options);
+      const value = inputAnswers.shift();
+      return value === undefined ? undefined : { value, choice: 0 };
     },
+  };
+  // the tour actions' JSON files and the source control view: what of them only VS Code has
+  const tourFiles: WindowActions["tourFiles"] = {
     showChanges: () => void vscode.commands.executeCommand("workbench.view.scm"),
-    input: async (options) => (inputAnswers !== null ? inputAnswers.shift() : vscode.window.showInputBox({ title: options.title, prompt: options.prompt, value: options.value, ignoreFocusOut: true })),
-    // a tour that went to the trash cannot stay open: its context closes
-    closeIfOpen: (id) => {
-      const open = tourContext(store.get());
-      if (open && open.tour === id) store.dispatch({ type: "closeContext", id: open.id }, open.id);
-    },
-    deleted: (ids, tokens, words) => panels.emit("tourDeleted", { ids, tokens, words }),
-    refreshList: () => void tours.list().catch((e) => output.appendLine(`vnoc/tours: ${String((e as Error).message ?? e)}`)),
     // the files of **Export as JSON…** and **Import a Tour from JSON…**: the suite cannot answer a native dialog, it queues the path (`answerTourFiles`: undefined is a dismissed dialog)
     saveJson: async (suggested, text) => {
       const folder = vscode.workspace.workspaceFolders?.[0]?.uri;
@@ -296,9 +223,7 @@ export function activate(ctx: vscode.ExtensionContext) {
       );
     },
     clearRefusals: (target) => refusalMarks.delete(vscode.Uri.parse(target)),
-    checkAll: async () => (await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: "Checking tours…" }, () => tours.checkAll())).words,
-    copy: (text) => Promise.resolve(vscode.env.clipboard.writeText(text)),
-  });
+  };
   /** the untitled tabs **Open as JSON** made: each is the document of one tour, which **Import into This Tour** (on the tab's title bar) imports back into it */
   const jsonTabs = new Map<string, { id: string; doc: vscode.TextDocument }>();
   const refusalMarks = vscode.languages.createDiagnosticCollection("V-NOC tour");
@@ -315,72 +240,134 @@ export function activate(ctx: vscode.ExtensionContext) {
     vscode.workspace.onDidChangeTextDocument((e) => e.contentChanges.length > 0 && refusalMarks.delete(e.document.uri)),
   );
   /** The tour a row's menu was opened on (`tour` of what the row said), or a stop's tour */
-  const tourOfArg = (arg: unknown): string => {
-    const id = (arg as { tour?: unknown } | null)?.tour;
-    if (typeof id !== "string") throw new Error("Pick a tour first.");
-    return id;
-  };
-  const docs = new Docs(() => c.gitRoot, (name, data) => panels.emit(name, data));
-  // the files with unsaved changes: the cards that show their code mark it (docs/17-edit-in-canvas.md step 9.1)
-  const dirty = new DirtyFiles((paths) => panels.emit("dirtyFiles", { paths }));
-  // **Ask for a Tour…** is a dialog of the canvas page: the host tells it where it was chosen, and the canvas comes up if it was not open
-  const openAsk = (from: { key?: string; tour?: string }) => {
-    tours.askForm(from);
-    void panels.showCanvas();
-  };
-  // what a webview may ask of the extension (`shared/messages.ts` lists it, `relay.ts` serves it)
-  const handlers = createHandlers({
-    openAsk,
-    // the first read has the progress line on the STRUCTURE view; a read after rows are drawn (the index changed) is quiet
-    structure: () => {
-      const read = async () => ({ ...(await c.loadStructure()), epoch: c.epoch });
-      return c.tree === undefined ? readingTheCode(read) : read();
+  // what the window needs from VS Code
+  const editor: Editor = {
+    get folder() {
+      return vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
     },
-    core: (method, params) => c.request(method, params),
-    addDoc: (key) => commands.addDocTo(key),
-    docs,
-    code: (path, range, saveFirst) => commands.codeOf(path, range, saveFirst),
-    editStart,
-    editSave: (params) => commands.editSaveOf(params),
-    editDiff: (params) => commands.editDiffOf(params),
-    copyText: async (text) => void (await vscode.env.clipboard.writeText(text)),
-    goToCode: (key) => commands.goToCodeOf(key),
-    dirtyFiles: () => dirty.paths,
-    drafts: (page) => draftCopy.drafts(page),
-    callTrees: () => callTrees.all(),
-    loadingLanguages: () => loadingLanguages(c.languages),
-    openAt: (path, range) => commands.openAt(path, range),
-    session: () => store.get(),
+    store: { get: (key) => ctx.workspaceState.get(key), set: (key, value) => void ctx.workspaceState.update(key, value) },
+    files: {
+      text: async (file) => (await vscode.workspace.openTextDocument(vscode.Uri.file(file))).getText(),
+      dirty: () => dirty.paths,
+      open: async (file) => docOf(await vscode.workspace.openTextDocument(vscode.Uri.file(file))),
+      exists: async (file) => vscode.workspace.fs.stat(vscode.Uri.file(file)).then(() => true, () => false),
+      // asked of the disk: VS Code keeps the document of a file that was deleted, and a save of it would make the file again
+      missing: async (file) =>
+        vscode.workspace.fs.stat(vscode.Uri.file(file)).then(
+          () => false,
+          (e) => e instanceof vscode.FileSystemError && (e.code === "FileNotFound" || e.code === "FileNotADirectory"),
+        ),
+      kind: async (file) =>
+        vscode.workspace.fs.stat(vscode.Uri.file(file)).then(
+          (stat) => (stat.type & vscode.FileType.Directory ? ("folder" as const) : stat.type & vscode.FileType.File ? ("file" as const) : undefined),
+          () => undefined,
+        ),
+      // one workspace edit, so that a doc of a node that moves, open in a tab, follows it. A rename writes over nothing
+      move: async (moves) => {
+        const edit = new vscode.WorkspaceEdit();
+        for (const { from, to } of moves) edit.renameFile(vscode.Uri.file(from), vscode.Uri.file(to));
+        if (!(await vscode.workspace.applyEdit(edit))) throw new Error("VS Code did not move the docs. Nothing was removed.");
+      },
+    },
+    dialogs: {
+      say: async (level, text, buttons = []) => (level === "info" ? vscode.window.showInformationMessage : level === "warn" ? vscode.window.showWarningMessage : vscode.window.showErrorMessage)(text, ...buttons),
+      progress: (title, run) =>
+        title === null
+          ? structureLine(run, core.tree === undefined) // the suite counts the line of the first read, not the call trees'
+          : Promise.resolve(vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title }, run)),
+      confirm: async (text, buttons, detail, warn) => (warn ? vscode.window.showWarningMessage : vscode.window.showInformationMessage)(text, { modal: true, detail }, ...buttons),
+      pick,
+      input,
+    },
+    show: {
+      file: async (file, how) => {
+        if (how?.beside) await vscode.window.showTextDocument(vscode.Uri.file(file), { viewColumn: vscode.ViewColumn.Beside });
+        else await vscode.commands.executeCommand("vscode.open", vscode.Uri.file(file));
+      },
+      url: async (url) => void (await vscode.env.openExternal(vscode.Uri.parse(url))),
+      code: async (file, range, how) => {
+        const canvas = panels.canvas;
+        // `follow`: a code editor already visible in another column than the canvas's; none is opened in the canvas's column
+        const code = how?.follow ? vscode.window.visibleTextEditors.find((e) => e.viewColumn !== undefined && e.viewColumn !== canvas?.viewColumn) : undefined;
+        if (how?.follow && !code) return;
+        // Go to Code and a call site: with the canvas in front, the column beside it, so that it is not covered
+        const viewColumn = code ? code.viewColumn : !how?.glance && !how?.here && canvas?.active ? vscode.ViewColumn.Beside : undefined;
+        await vscode.window.showTextDocument(vscode.Uri.file(file), {
+          ...(range ? { selection: vsRange(range) } : {}),
+          ...(viewColumn === undefined ? {} : { viewColumn }),
+          ...(how?.glance ? { preview: true, preserveFocus: true } : how?.keepFocus ? { preserveFocus: true } : {}),
+        });
+      },
+      folder: async (folder) => void (await vscode.commands.executeCommand("revealInExplorer", vscode.Uri.file(folder))),
+      // the left side is a document in memory (`vnoc-draft:`), in VS Code's diff editor
+      diff: async (left, file) => {
+        const uri = vscode.Uri.file(file);
+        await vscode.commands.executeCommand("vscode.diff", draftDocs.add(uri, left.text), uri, left.title);
+      },
+      newDoc: async (_node, file, line) => {
+        const doc = await vscode.window.showTextDocument(vscode.Uri.file(file));
+        const start = new vscode.Position(Math.min(line, doc.document.lineCount - 1), 0);
+        doc.selection = new vscode.Selection(start, start);
+      },
+    },
+    pages: {
+      emit: (name, data) => panels.emit(name, data),
+      open: (page, how) => void (page === "canvas" ? panels.showCanvas({ preserveFocus: how?.keepFocus, beside: how?.beside }) : panels.showDocs()),
+      openDocs: (node, doc) => void panels.showDocs(node, doc),
+      showSidebar: async () => void (await vscode.commands.executeCommand("workbench.view.extension.vnoc")),
+      openSidebar: async () => {
+        await vscode.commands.executeCommand("vnoc.structure.focus");
+        await panels.whenSidebarDrew(5000); // an event sent to a page that has not started is lost
+      },
+      isOpen: (page) => (page === "canvas" ? panels.canvas !== undefined || tabOf(CANVAS) : panels.docs !== undefined || tabOf(DOCS)),
+      isRunning: (page) => (page === "canvas" ? panels.canvas : panels.docs) !== undefined,
+      isVisible: (page) => (page === "canvas" ? panels.canvas : panels.docs)?.visible === true,
+    },
+    setKey: (key, value) => void vscode.commands.executeCommand("setContext", key, value),
+    log: (line) => output.appendLine(line),
+    treeClick: () => vscode.workspace.getConfiguration("vnoc").get<"auto" | "code" | "canvas">("sidebar.click", "auto"),
+    copy: async (text) => void (await vscode.env.clipboard.writeText(text)),
+    tourStatus: (text) => {
+      statusText = text;
+      if (text === null) tourItem.hide();
+      else {
+        tourItem.text = text;
+        tourItem.show();
+      }
+    },
+    untrusted: (message) => {
+      const manage = "Manage Workspace Trust";
+      void vscode.window.showWarningMessage(message, manage).then((pick) => (pick === manage ? vscode.commands.executeCommand("workbench.trust.manage") : undefined));
+    },
+    coreStopped: (reason, restart) => void coreStopped(reason, restart),
+  };
+  // what the window cannot answer itself: the commands, the tour actions, and what only VS Code has
+  const actions: WindowActions = {
+    docAdded: () => void cli.offerAfterFirstAttach(),
     stageTicket: () => sentSeq,
-    pickCallSite: (sites) => commands.pickCallSite(sites),
     focusAttention: async () => void (await vscode.commands.executeCommand("vnoc.attention.focus")),
     showLog: async () => output.show(),
     reportIssue: async () => void (await vscode.commands.executeCommand("vnoc.reportIssue")),
-    retryCalls: async (key) => callTrees.retry(key),
-    rowClick: (context, id, pick) => commands.rowClick(context, id, pick),
-    showTours: (key, context) => commands.showToursOf(key, context),
-    tourActions,
-    openTour: async () => void (await vscode.commands.executeCommand("vnoc.openTour")),
+    tourFiles,
     openChange: async (file) => {
-      const root = c.gitRoot ?? (await c.loadStructure()).git_root;
+      const root = core.gitRoot ?? (await core.loadStructure()).git_root;
       const uri = vscode.Uri.file(path.join(root, file));
       // the diff against HEAD, as the source control view's own click opens it; where the git extension is not there, the file itself
       if ((await vscode.commands.getCommands()).includes("git.openChange")) await vscode.commands.executeCommand("git.openChange", uri);
       else await vscode.commands.executeCommand("vscode.open", uri);
     },
-    showDoc: (params) => commands.showDoc(params),
-    showDocLink: (params) => commands.showDocLink(params),
     command: async (name) => void (await (name === "openFolder" ? vscode.commands.executeCommand("workbench.action.files.openFolder") : vscode.commands.executeCommand("vnoc.refreshStructure"))),
-    tours,
-  });
+  };
+  const vnoc = createWindow({ editor, link, actions, trail, suiteDialogs: { openTour: openTourDialogs, tourActions: tourDialogs } });
+  running = vnoc;
+  // the names the rest of this function uses
+  const { core, session: store, callTrees, drafts: draftCopy, docs, tours, handlers, tourActions } = vnoc;
+  vnoc.onTourAnnounced((tour) => noticed.push(tour));
+  const help = { ctx, log: output, coreVersion: () => core.version() };
   panels = new Surfaces(
     ctx,
     handlers,
-    (note) =>
-      onNote(note, store, output, (keys, onScreen) => {
-        callTrees.setDrawn(keys, onScreen); // what is on screen is probed, and the selected one is prefetched
-        wantCalls();
-      }, (page, drafts) => draftCopy.replace(page, drafts), () => void panels.showCanvas()),
+    (note) => onNote(note, vnoc),
     (page) => {
       if (page === "canvas") {
         draftsChip = { count: 0, label: "" }; // the chip it drew is gone with the page, which posts nothing on its way out
@@ -389,71 +376,31 @@ export function activate(ctx: vscode.ExtensionContext) {
         stageListening = null;
         cancelWaitingActions(null, "the canvas closed before the stage listened", true);
       }
-      void draftCopy.onPageClosed(page);
+      vnoc.pageClosed(page);
     },
-    () => {
-      // the box's page is gone and cannot say its box is empty: the canvas undims and nothing is pointed at
-      store.dispatch({ type: "search", query: null });
-      store.dispatch({ type: "highlight", id: null });
-    },
+    () => vnoc.sidebarClosed(),
   );
-  const cli = new CliSetup(ctx, c, output);
-  commands = new Commands(c, store, panels, async () => void (await vscode.commands.executeCommand("vnoc.structure.focus")), callTrees, draftDocs, docs, cli);
+  cli = new CliSetup(ctx, core, link, output);
+  commands = new Commands(core, store, panels, cli, () => output.show(), vnoc.commands, vnoc.menu, editor.dialogs);
 
   // drafts a canvas left in a window that was reloaded or closed (§7): asked once, a moment after the start
   const startCheck = setTimeout(() => void draftCopy.atStart(), START_CHECK_MS);
 
-  const attentionTree = vscode.window.createTreeView("vnoc.attention", { treeDataProvider: attention });
+  const attentionTree = vscode.window.createTreeView("vnoc.attention", { treeDataProvider: new AttentionView(vnoc.attention) });
 
   // Registered synchronously, before anything is awaited: on restart VS Code waits for these serializers (S1).
   ctx.subscriptions.push(
     tourItem,
-    // a click on the status bar item: the canvas, with the tour that is open active
-    // a click on the status bar item (TR23a): what can be done to the open tour; **Show Tour** is the click it was
-    vscode.commands.registerCommand("vnoc.tourStatus", async () => {
-      const open = tourContext(store.get());
-      if (!open) return;
-      const held = tours.heldTour();
-      const writing = held !== null && "stops" in held && stoppable(held);
-      const chosen = await tourActions.statusPick(writing);
-      if (chosen === "show") await vscode.commands.executeCommand("vnoc.showTour");
-      else if (chosen === "stopWriting" && open.tour) await tours.halt(open.tour).catch((e) => output.appendLine(`vnoc/tourHalt: ${String((e as Error).message ?? e)}`));
-      else if (chosen === "stopPlaying") store.dispatch({ type: "closeContext", id: open.id }, open.id);
-    }),
-    vscode.commands.registerCommand("vnoc.showTour", async () => {
-      const open = tourContext(store.get());
-      if (open) store.dispatch({ type: "activate", id: open.id }, open.id);
-      await panels.showCanvas();
-    }),
+    // a click on the status bar item (TR23a): what can be done to the open tour; **Show Tour** is the click it was. Both are the window's
+    vscode.commands.registerCommand("vnoc.tourStatus", () => vnoc.tourStatusClick()),
+    vscode.commands.registerCommand("vnoc.showTour", () => vnoc.showTour()),
     vscode.window.registerWebviewPanelSerializer(CANVAS, { deserializeWebviewPanel: async (panel) => panels.restore("canvas", panel) }),
     vscode.window.registerWebviewPanelSerializer(DOCS, { deserializeWebviewPanel: async (panel) => panels.restore("docs", panel) }),
     // the STRUCTURE view: a webview view (registered here, synchronously, so a restored side bar finds its provider)
     registerSidebar(panels),
     attentionTree,
     ...commands.register(),
-    // the tour row's menu (`tourRow`): the arg is what the row said, `{ tour }`; a refusal is shown in the core's words by the action itself
-    // the row's first three entries (05 §3): the click, the cover again, and MAIN on the tour's root
-    vscode.commands.registerCommand("vnoc.tourOpen", (arg) => commands.openTourById(tourOfArg(arg), (arg as { title?: string | null }).title ?? undefined)),
-    vscode.commands.registerCommand("vnoc.tourStartAgain", async (arg) => {
-      const id = tourOfArg(arg);
-      await tours.go(id, "cover");
-      await commands.openTourById(id, (arg as { title?: string | null }).title ?? undefined);
-    }),
-    vscode.commands.registerCommand("vnoc.tourRevealRoot", async (arg) => {
-      const view = await tours.get(tourOfArg(arg));
-      await commands.revealTourRoot("stops" in view ? (view.stops[0]?.key ?? null) : null);
-    }),
-    vscode.commands.registerCommand("vnoc.tourPin", (arg) => tourActions.pin(tourOfArg(arg))),
-    vscode.commands.registerCommand("vnoc.tourCommitAndPin", (arg) => tourActions.commitAndPin(tourOfArg(arg))),
-    vscode.commands.registerCommand("vnoc.tourWriteIds", (arg) => tourActions.writeIds(tourOfArg(arg))),
-    vscode.commands.registerCommand("vnoc.tourRename", (arg) => tourActions.rename(tourOfArg(arg))),
-    vscode.commands.registerCommand("vnoc.tourShare", (arg) => tourActions.share(tourOfArg(arg), true)),
-    vscode.commands.registerCommand("vnoc.tourMakePrivate", (arg) => tourActions.share(tourOfArg(arg), false)),
-    vscode.commands.registerCommand("vnoc.tourDelete", (arg) => tourActions.delete(tourOfArg(arg))),
     vscode.commands.registerCommand("vnoc.tourSettings", () => tourActions.settings()),
-    vscode.commands.registerCommand("vnoc.tourExportJson", (arg) => tourActions.exportJson(tourOfArg(arg))),
-    vscode.commands.registerCommand("vnoc.tourOpenJson", (arg) => tourActions.openJson(tourOfArg(arg))),
-    vscode.commands.registerCommand("vnoc.tourCopyId", (arg) => tourActions.copyId(tourOfArg(arg))),
     vscode.commands.registerCommand("vnoc.tourImportInto", () => {
       const doc = vscode.window.activeTextEditor?.document;
       const tab = doc && jsonTabs.get(doc.uri.toString());
@@ -462,83 +409,30 @@ export function activate(ctx: vscode.ExtensionContext) {
     }),
     vscode.commands.registerCommand("vnoc.tourImportFile", () => tourActions.importFile()),
     vscode.commands.registerCommand("vnoc.tourCheckAll", () => tourActions.checkAll()),
-    // **Ask for a Tour…**: the node it was chosen on (a menu names it; the palette and the buttons mean the selected one), else none; a row's **Ask for a New Tour** names the tour
-    vscode.commands.registerCommand("vnoc.tourAsk", async (arg, selected) => openAsk({ key: await commands.askKeyOf(arg, selected) })),
-    vscode.commands.registerCommand("vnoc.tourAskAgain", (arg) => openAsk({ tour: tourOfArg(arg) })),
-    // **Show Docs** in a stop's menu: the docs panel, as the bar's `ⓘ` opens it
-    // the card's menu names its stop's node (`nodeKey`): the docs are that stop's, not the current one's, so the node is selected in the tour's context first
-    vscode.commands.registerCommand("vnoc.tourShowDocs", async (arg) => {
-      const key = (arg as { nodeKey?: unknown } | null)?.nodeKey;
-      const context = tourContext(store.get());
-      if (typeof key === "string" && context) {
-        store.dispatch({ type: "select", id: key }, context.id);
-        store.dispatch({ type: "activate", id: context.id }, context.id);
-      }
-      await panels.showCanvas();
-      panels.emit("viewCommand", { name: "showDocPanel" });
-    }),
     vscode.commands.registerCommand("vnoc.reportIssue", () => reportIssue(help)),
     vscode.commands.registerCommand("vnoc.help", () => helpAndFeedback(help)),
-    watchFiles(c, (fsPath) => docs.changed(fsPath)),
-    docs.watchEditors(),
+    watchFiles(
+      core,
+      (fsPath) => docs.changed(fsPath),
+      (paths) => vnoc.commands.written(paths),
+    ),
+    // typing in an editor tab updates the doc panel (a change on disk comes through the file watcher, which calls `changed` too)
+    vscode.workspace.onDidChangeTextDocument((e) => docs.changed(e.document.uri.fsPath)),
     dirty.watch(),
     vscode.workspace.registerTextDocumentContentProvider(DRAFT_SCHEME, draftDocs),
-    // every change of the session goes to the open webviews, whole: the canvas, the docs tab and the STRUCTURE view each draw what they need of it
-    store.onChange(({ next, intent }) => {
-      panels.emit("session", next);
-      wantCalls(OPENS.has(intent.type));
-      tours.sync(); // a tour became this window's tour context, or its context closed
-      cancelWaitingActions(tours.openId(), "the tour's context closed before its stage listened");
-    }),
-    // a tour's file changed, or another process moved a place: the open tour and the list are asked for again, or the place is taken
-    c.onToursChanged(({ ids }) => tours.toursChanged(ids)),
-    c.onTourPlaceChanged(({ id, place }) => tours.placeChanged(id, place)),
-    // what the session points at may be gone (a focused node you deleted: you are one step back, not looking at nothing)
-    c.onStructure((structure) => {
-      if (attention.update(structure)) {
-        void vscode.commands.executeCommand("setContext", "vnoc.hasAttention", attention.hasAttention);
-        void vscode.commands.executeCommand("setContext", "vnoc.hasMissing", attention.hasMissing);
-      }
-      store.dispatch({ type: "treeChanged" });
-      wantCalls();
-      commands.syncCursor();
-      tours.recheck(); // the git root is known now: is `.vnoc/` above the opened folder?
-    }),
+    // VS Code's side listens after the window: the stage actions of the test api that wait, and the cursor
+    store.onChange(() => cancelWaitingActions(tours.openId(), "the tour's context closed before its stage listened")),
+    core.onStructure(() => commands.syncCursor()),
     // the core was told at `initialize` that the folder is not trusted: it starts again to hear that it is
-    vscode.workspace.onDidGrantWorkspaceTrust(() => void c.trustGranted().catch((e) => output.appendLine(`the core was not started again: ${String(e)}`))),
-    // every call tree came from the old core, and its revisions mean nothing against the new one: drop them all, fetch what is open again
-    c.onRestarted(() => {
-      callTrees.restarted();
-      tours.restarted(); // the new core does not know a window shows a tour
-    }),
-    { dispose: () => tours.dispose() }, // the core is told the tour is not shown any more, before it is stopped
-    { dispose: () => void c.stop() },
+    vscode.workspace.onDidGrantWorkspaceTrust(() => void link.trustGranted().catch((e) => output.appendLine(`the core was not started again: ${String(e)}`))),
+    { dispose: () => vnoc.dispose() }, // the core is told the tour is not shown any more, before it is stopped
+    { dispose: () => void vnoc.stop() },
     { dispose: () => clearTimeout(startCheck) },
   );
-  tours.sync(); // a tour context the session was restored with
-  tours.start(); // the list, so that a tour that appears later is known as new
+  vnoc.start();
 
   // the command in PATH follows this version, and `vnoc.cliInstalled` and `vnoc.agentsSetUp` are set (they wait for the core: they never hold up the start)
   void cli.activate();
-
-  // The files whose menus carry the V-NOC submenu, and those whose drivers have call trees (Show Calls is offered only there): both come from the core,
-  // which says them once it has read its drivers' handshakes, and again after a restart. No file is a V-NOC file until then.
-  let contexts = { extensions: [] as string[], callTreeExtensions: [] as string[] };
-  const setExtensions = (languages: LanguageInfo[]) => {
-    const { all, callTree } = languageExtensions(languages);
-    contexts = { extensions: all, callTreeExtensions: callTree };
-    void vscode.commands.executeCommand("setContext", "vnoc.extensions", all);
-    void vscode.commands.executeCommand("setContext", "vnoc.callTreeExtensions", callTree);
-  };
-  setExtensions([]);
-  ctx.subscriptions.push(c.onLanguages(setExtensions));
-  // the pages draw the cards of a language that loads first differently, and what is prefetched depends on it
-  ctx.subscriptions.push(
-    c.onLanguages((languages) => {
-      panels.emit("loadingLanguages", loadingLanguages(languages));
-      wantCalls();
-    }),
-  );
 
   // A stage action of the test api: numbered, sent, and its promise kept (with the number) when the page says `handled`. The limit is the suite's (`util.ts`: 10 s times its slowdown).
   // With a tour open it is sent when that tour's stage listens (`stageListens`): an event sent to a page before it listens is lost. Until then it waits, in order, inside the limit;
@@ -603,7 +497,7 @@ export function activate(ctx: vscode.ExtensionContext) {
     /** what the next window restart would read back */
     saved: () => ctx.workspaceState.get<{ contexts: Record<string, ContextState> }>("vnoc.session.v1"),
     /** the rows of NEEDS ATTENTION: the Missing IDs and the Problems */
-    attention: () => attention.snapshot(),
+    attention: () => vnoc.attention.snapshot(),
     /** the call trees the host holds, by entry key */
     callTrees: () => callTrees.all(),
     /** the probes held (how many call cards opening each function would show), by key */
@@ -617,17 +511,17 @@ export function activate(ctx: vscode.ExtensionContext) {
     logTail: () => output.tail(),
     /** the command line's setup: the core binary the extension runs, the context keys it set, and the one-time offer (the suite asks without showing it) */
     cli: {
-      binaryPath: () => c.binaryPath,
-      driverPaths: () => c.driverPaths,
+      binaryPath: () => link.binaryPath,
+      driverPaths: () => link.driverPaths,
       context: (key: string) => cli.context(key),
       decideOffer: () => cli.decideOffer(),
       resetOffer: () => cli.resetOffer(),
       offerAfterFirstAttach: () => cli.offerAfterFirstAttach(),
     },
     /** the extensions the menus' context keys `vnoc.extensions` and `vnoc.callTreeExtensions` hold now */
-    languageContexts: () => contexts,
+    languageContexts: () => vnoc.languageContexts(),
     /** the run of the core: one more after each restart */
-    coreEpoch: () => c.epoch,
+    coreEpoch: () => core.epoch,
     /** what the tour holder holds: the open tour's view as the pages were last sent it (null: none open), and the plain list */
     tours: { open: () => tours.heldTour(), list: () => tours.list() },
     /** the status bar item's text (null: hidden), the tours the notification was shown for, and a click on its **Open Tour** */
@@ -672,9 +566,9 @@ export function activate(ctx: vscode.ExtensionContext) {
     /** the files of the two JSON dialogs, by their path (`undefined`: a dismissed dialog); `null`: VS Code's own */
     answerTourFiles: (paths: (string | undefined)[] | null) => void (fileAnswers = paths),
     /** **Open Tour…**'s QuickPick: the label to pick (`null`: VS Code's own), and every list it showed (a line that starts with `— ` is a separator) */
-    answerOpenTour: (labels: string[] | null) => void (commands.tourPick.pickAnswers = labels),
-    openTourPicks: () => commands.tourPick.picksShown,
-    openTourPickWords: () => commands.tourPick.picksDescribed,
+    answerOpenTour: (labels: string[] | null) => void (openTourList.answers = labels),
+    openTourPicks: () => openTourList.shown,
+    openTourPickWords: () => openTourList.described,
     /** every state of the canvas's doc panel (the bar's `ⓘ`), in order */
     docPanel: () => docPanelPosts,
     /** every drawing of the sidebar's TOURS section, in order */
@@ -682,21 +576,21 @@ export function activate(ctx: vscode.ExtensionContext) {
     /** every report of the nodes that show `▶ N` (the cards of the canvas, the rows of the structure that are drawn): the node's id, its count and the chip's tooltip */
     tourChips: () => tourChipPosts,
     /** a click on a node's `▶ N`, as the page's request makes it (the same function as the node menu's **Show Tours**) */
-    showTours: (key: string, context: string) => commands.showToursOf(key, context),
+    showTours: (key: string, context: string) => vnoc.commands.showToursOf(key, context),
     /** a click in the TOURS section (`fold`, `view:all`, `view:on`, `viewkey:<Arrow>`, `showAll`, `unfold`, `row:<tour>`, `stop:<id>`, `step:<id>`, `back`, `close`, `key:<Key>`), as the page handles it */
     toursClick: (what: string) => panels.emit("viewCommand", { name: "toursClick", key: what }),
     /** an intent, as a click on a card would send it */
     dispatch: (intent: Intent, context?: string) => store.dispatch(intent, context),
     /** a request to the core (the suite attaches docs through it, without the input boxes) */
-    request: <T>(method: string, params?: object) => c.request<T>(method, params),
+    request: <T>(method: string, params?: object) => core.request<T>(method, params),
     /** Remove and Restore without the questions (the commands add those) */
-    moveToTrash: (id: string) => moveToTrash(c, id),
-    moveAllToTrash: (ids: string[]) => moveAllToTrash(c, ids),
-    restoreEntry: (entry: string) => restoreEntry(c, entry),
-    ping: () => c.request<{ pong: boolean; pid: number; version: string }>("vnoc/ping"),
-    structure: () => c.request<any>("vnoc/structure"),
+    moveToTrash: (id: string) => vnoc.commands.moveToTrash(id),
+    moveAllToTrash: (ids: string[]) => vnoc.commands.moveAllToTrash(ids),
+    restoreEntry: (entry: string) => vnoc.commands.restoreEntry(entry),
+    ping: () => core.request<{ pong: boolean; pid: number; version: string }>("vnoc/ping"),
+    structure: () => core.request<any>("vnoc/structure"),
     /** a click on a sidebar row, as the page sends it (the click rule of 07 §4) */
-    rowClick: (context: string, id: string, pick?: boolean) => commands.rowClick(context, id, pick),
+    rowClick: (context: string, id: string, pick?: boolean) => vnoc.commands.rowClick(context, id, pick),
     /** every drawing the STRUCTURE view reported, in order; empty until the view was shown */
     sidebarPosts: () => sidebarPosts,
     /** how many times the view's progress line was started: once, for the first read of the code */
@@ -718,9 +612,9 @@ export function activate(ctx: vscode.ExtensionContext) {
     /** what a page's `drafts` note does: that page's list in the copy is replaced */
     feedDrafts: (page: Page, drafts: Draft[]) => draftCopy.replace(page, drafts),
     /** the request the doc panel's pencil makes, with the busy rule */
-    editStartRequest: (params: EditStartParams) => editStart(params),
+    editStartRequest: (params: EditStartParams) => handlers.editStart(params),
     /** how the copy shows its notifications; a test answers them. No argument: VS Code's own */
-    setDraftNotify: (notify?: Notify) => void (draftCopy.notify = notify ?? showNotification),
+    setDraftNotify: (notify?: Notify) => draftCopy.setNotify(notify),
     /** the check made when the extension starts, run now */
     draftsAtStart: () => draftCopy.atStart(),
     /** the files with unsaved changes the host holds now (what the `dirtyFiles` event carries) */
@@ -728,9 +622,9 @@ export function activate(ctx: vscode.ExtensionContext) {
     /** a card's edit state each time it changed, in order: which card, the state, whether it says it is being edited elsewhere, and which line is above its code */
     editStates: () => editStatePosts,
     /** a doc row of the search was picked (`Requests.showDoc`): the docs tab pinned to the node with that doc chosen */
-    showDoc: (params: Parameters<typeof commands.showDoc>[0]) => commands.showDoc(params),
+    showDoc: (params: Parameters<typeof vnoc.commands.showDoc>[0]) => vnoc.commands.showDoc(params),
     /** a click on a doc link of a tour's step (`Requests.showDocLink`) */
-    showDocLink: (params: Parameters<typeof commands.showDocLink>[0]) => commands.showDocLink(params),
+    showDocLink: (params: Parameters<typeof vnoc.commands.showDocLink>[0]) => vnoc.commands.showDocLink(params),
     /** an HTML doc's page loaded in its frame, each time, in order: the doc's path and the state (`ready`) */
     htmlDocStates: () => htmlDocStatePosts,
     /** a command for the canvas page that only the test suite sends: set a draft's text, press Save on a card (the suite cannot type or press keys in a webview) */
@@ -739,9 +633,9 @@ export function activate(ctx: vscode.ExtensionContext) {
     checkKeys: () => panels.emit("viewCommand", { name: "checkKeys" }),
     keysChecked: () => keysCheckedPosts,
     /** the host's answer to a card's code (the request a card makes): the text and the baseline of a range */
-    codeOf: (path: string, range: Range, saveFirst = false) => commands.codeOf(path, range, saveFirst),
+    codeOf: (path: string, range: Range, saveFirst = false) => vnoc.commands.codeOf(path, range, saveFirst),
     /** the host's answer to Save on a draft; `locate` stands in for the core's `vnoc/locate`, so a test can edit the document before it answers, and `ask` for the modal about a draft that takes the ID away */
-    editSave: (params: EditSaveParams, locate?: Locate, ask?: AskToDropId) => commands.editSaveOf(params, locate, ask),
+    editSave: (params: EditSaveParams, locate?: Locate, ask?: AskToDropId) => vnoc.commands.editSaveOf(params, locate, ask),
     /** every answer the STRUCTURE view drew for its search box, in order: the text it answers, the rows' ids, how many matched, and the time from the change of the box (`ms`) and from the request (`trip`) to the draw */
     searchDrawn: () => searchDrawnPosts,
     /** puts text in the STRUCTURE view's search box as typing would (the view command reaches the sidebar through `panels.emit`, like every other page) */
@@ -757,15 +651,15 @@ export function activate(ctx: vscode.ExtensionContext) {
     /** every time a card drew the code it read, in order: which card, whether it showed the unsaved mark, and the text */
     codeShown: () => codeShownPosts,
     /** how many checks the running core has made since it started (`vnoc/debugCounts`, a request that is not part of the protocol: only this test API asks it) */
-    coreChecks: async () => (await c.request<{ checks: number; codeReads: number }>("vnoc/debugCounts")).checks,
+    coreChecks: async () => (await core.request<{ checks: number; codeReads: number }>("vnoc/debugCounts")).checks,
     /** removes the tours' state files and makes the core forget what it remembers of them (`vnoc/debugResetTours`: not part of the protocol, and refused unless the core is a debug build with VNOC_TEST_RESET=1); resolves with how many files went */
-    resetTours: async () => (await c.request<{ removed: number }>("vnoc/debugResetTours")).removed,
+    resetTours: async () => (await core.request<{ removed: number }>("vnoc/debugResetTours")).removed,
     /** stops the core process, as a crash would: the next request to it fails. `restartCore` brings it back. */
-    breakCore: () => c.stop(),
+    breakCore: () => core.stop(),
     /** starts it again, so the suites after the one that broke it still have a core; resolves only when the new core has answered `vnoc/ping` (the client's restart alone waits for the handshake) */
     restartCore: async () => {
-      await c.restart();
-      await c.request("vnoc/ping");
+      await core.restart();
+      await core.request("vnoc/ping");
     },
     /** tells the open pages the index changed, so each reads the structure again (what a save does) */
     emitIndexChanged: () => panels.emit("indexChanged", { revision: 0 }),
@@ -789,24 +683,13 @@ export function activate(ctx: vscode.ExtensionContext) {
   };
 }
 
-/** The intents by which a person opens something: the call trees they make wanted were asked for by that person (`TrustNotice`). The host sends none of these by itself. */
-const OPENS: ReadonlySet<Intent["type"]> = new Set<Intent["type"]>(["toggle", "expand", "focus", "reveal", "explore"]);
-
-/** What a webview says that needs no answer. */
-function onNote(note: Notes, store: SessionStore, output: vscode.OutputChannel, cardsDrawn: (keys: string[], onScreen: string[]) => void, drafts: (page: Page, drafts: Draft[]) => void, showCanvas: () => void) {
+/** What a webview says that needs no answer: what the test api keeps of it is recorded here, what it means to V-NOC is the window's (`note`). */
+function onNote(note: Notes, vnoc: VnocWindow) {
   switch (note.type) {
-    case "intent":
-      store.dispatch(note.intent, note.context);
-      if (note.intent.type === "tourOpen") showCanvas(); // a click on a tour's row is the request to read it: the canvas comes up beside the editor
-      break;
     case "rendered":
       rendered = { context: note.context, visible: note.visible, hidden: note.hidden, callCards: note.callCards, chevrons: note.chevrons };
       renderedPosts.push(rendered);
-      output.appendLine(`webview drew ${note.visible} nodes (${note.hidden} hidden, ${note.callCards} call cards)`);
       renderWaiters.splice(0).forEach((w) => w(rendered!));
-      break;
-    case "cardsDrawn":
-      cardsDrawn(note.keys, note.onScreen);
       break;
     case "mapDrawn":
       mapPosts.push(note);
@@ -875,9 +758,6 @@ function onNote(note: Notes, store: SessionStore, output: vscode.OutputChannel, 
     case "chipsDrawn":
       chips = note.chips;
       break;
-    case "drafts":
-      drafts(note.page, note.drafts);
-      break;
     case "draftsDrawn":
       draftsChip = { count: note.count, label: note.label };
       break;
@@ -887,13 +767,11 @@ function onNote(note: Notes, store: SessionStore, output: vscode.OutputChannel, 
       break;
     case "error":
       webviewErrors.push(note.message);
-      output.appendLine(`a V-NOC page crashed while drawing: ${note.message}`);
       break;
-    case "close":
-      break; // the panel closes itself (panels.ts)
   }
+  vnoc.note(note);
 }
 
 export async function deactivate() {
-  await core?.stop();
+  await running?.stop();
 }

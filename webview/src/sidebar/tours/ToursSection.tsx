@@ -21,7 +21,7 @@ import { DEFAULT_TOURS_SHARE, dragTours, toursShare } from "./split.ts";
 import { useData } from "../../state/data.ts";
 import { type Entry, addTomb, afterOf, removeTomb, useDeleted, withTombs } from "./deleted.ts";
 import { listItem } from "./list.ts";
-import { ASK_FOR_ONE, copyRequest, emptyOn, lineTwo, opensAt, selectionOf, showAll, stateWordOf, viewButtons, viewKey, viewOf, type ListView } from "./onView.ts";
+import { ASK_FOR_ONE, copyRequest, emptyOn, lineTwo, opensAt, rowsSignature, selectionOf, showAll, stateWordOf, viewButtons, viewKey, viewOf, type ListView } from "./onView.ts";
 import { headerPlace, rowKey, routeRows } from "./route.ts";
 import { tourKey } from "./keys.ts";
 import { useTourList } from "./store.ts";
@@ -94,10 +94,10 @@ export function ToursSection() {
   useEffect(() => {
     if (mode === "list" && !folded) void request("tours", undefined).then((r) => useTourList.setState({ rows: r }), () => {});
   }, [mode, folded]);
-  // asked only when the selection or what the list holds really changed (the ids and words of the rows, not the array: the list is drawn again for many reasons). In **All** the ask is plain
+  // asked only when the selection or what the list holds really changed (`rowsSignature`). In **All** the ask is plain
   // (the button's count); in the second view the rows are asked with `check` too, as the host asks the list
-  const rowsSignature = rows === null ? null : rows.map((r) => `${r.id}/${r.folder}/${r.words}`).join("|");
-  const asking = selection !== null && mode === "list" && !folded && rowsSignature !== null;
+  const signature = rows === null ? null : rowsSignature(rows);
+  const asking = selection !== null && mode === "list" && !folded && signature !== null;
   const checking = listView === "on";
   useEffect(() => {
     if (!asking) return;
@@ -115,7 +115,7 @@ export function ToursSection() {
     return () => {
       wanted = false;
     };
-  }, [asking, selection, rowsSignature, checking]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [asking, selection, signature, checking]); // eslint-disable-line react-hooks/exhaustive-deps
   const onShown = selection !== null && onRows?.key === selection ? onRows.rows : null;
   const shown = listView === "on" ? onShown : rows;
   // what the list draws: the core's rows, and a deleted tour's row (its words and Undo) in its place for six seconds
@@ -300,17 +300,17 @@ export function ToursSection() {
           onReset={() => setToursShare(DEFAULT_TOURS_SHARE)}
         />
       )}
-      <div className="flex h-[22px] flex-none items-center gap-1 bg-[color:var(--section-header-bg)] pr-1 pl-1 text-[11px] font-bold tracking-wide text-[color:var(--section-header-fg)] uppercase">
-        <button type="button" className="flex min-w-0 flex-1 items-center gap-0.5 text-left uppercase" aria-expanded={!folded} onClick={() => setToursFolded(!folded)}>
-          <Codicon name={folded ? "chevron-right" : "chevron-down"} className="text-[16px]" />
+      <div className="flex h-[var(--section-h)] flex-none items-center gap-1 bg-[color:var(--section-header-bg)] pr-[var(--section-pad-end)] pl-[var(--section-pad-start)] text-[length:var(--section-font)] [font-weight:var(--section-weight)] [letter-spacing:var(--section-tracking)] text-[color:var(--section-header-fg)] [text-transform:var(--section-case)]">
+        <button type="button" className="flex min-w-0 flex-1 items-center gap-0.5 text-left [text-transform:var(--section-case)]" aria-expanded={!folded} onClick={() => setToursFolded(!folded)}>
+          <Codicon name={folded ? "chevron-right" : "chevron-down"} className="text-[16px] text-muted-foreground" />
           <span>Tours</span>
-          {rows !== null && <span className="ml-1.5 rounded-full bg-[color:var(--card-badge-bg)] px-1.5 text-[10px] font-normal text-[color:var(--card-badge-fg)] normal-case">{rows.length}</span>}
+          {rows !== null && rows.length > 0 && <span className="ml-1.5 rounded-full bg-[color:var(--count-bg)] px-[var(--count-pad)] text-[length:var(--count-font)] font-normal text-[color:var(--count-fg)] normal-case">{rows.length}</span>}
         </button>
         {/* `＋` Ask for a Tour… (design 07 §7): it copies a sentence for the agent, with the selected node's address */}
-        <BarButton icon="add" label="Ask for a Tour…" data-part="ask" className="size-[18px] normal-case" onClick={ask} />
+        <BarButton icon="add" label="Ask for a Tour…" data-part="ask" className="size-[var(--section-button)] normal-case" onClick={ask} />
         {/* the section's menu (05 §3) */}
         <DropdownMenu>
-          <DropdownMenuTrigger render={<BarButton icon="ellipsis" label="More Tour Actions" data-part="more" className="size-[18px] normal-case" />} />
+          <DropdownMenuTrigger render={<BarButton icon="ellipsis" label="More Tour Actions" data-part="more" className="size-[var(--section-button)] normal-case" />} />
           <DropdownMenuContent>
             <DropdownMenuItem onClick={() => void request("tourSettingsPick").catch(() => {})}>Tour Settings…</DropdownMenuItem>
             <DropdownMenuItem onClick={() => void request("tourImportFile").catch(() => {})}>Import a Tour from JSON…</DropdownMenuItem>
@@ -457,7 +457,7 @@ export function ToursSection() {
               <>
                 {route.map((r, i) => <RouteRowView key={rowKey(r)} row={r} domId={`tours-route-${i}`} focused={cursor === i} onClick={() => jump(r.id, r.current)} onGoToCode={() => goToCode(r.id)} />)}
                 {more && (
-                  <div className="flex h-[22px] flex-none items-center gap-1.5 pl-2 text-[13px] text-muted-foreground" data-part="route-more" aria-label="The agent may add more stops">
+                  <div className="mx-[var(--row-margin)] flex h-[var(--row-h)] flex-none items-center gap-1.5 pl-2 text-[13px] text-muted-foreground" data-part="route-more" aria-label="The agent may add more stops">
                     <span className="w-3 flex-none text-center text-[11px]">◌</span>
                     <span className="w-5 flex-none" />
                     <span>…</span>
