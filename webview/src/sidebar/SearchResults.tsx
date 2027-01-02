@@ -76,7 +76,7 @@ export function SearchResults({ rows, docs, total, docsTotal, notes, noMatches, 
                 <span className="flex size-4 flex-none items-center justify-center" style={{ color: KINDS[r.kind].color }}>
                   <Codicon name={kindIcon(r.kind, r.in_class)} className="text-[16px]" />
                 </span>
-                <span className="flex-none truncate">
+                <span className="min-w-0 truncate">
                   <Marked pieces={splitMatch(r.name, r.match)} />
                 </span>
                 <span className={cn("min-w-0 flex-1 truncate text-[0.92em]", dim(i))}>{placeOf(r)}</span>

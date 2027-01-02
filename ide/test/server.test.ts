@@ -192,7 +192,7 @@ test("the shell, a page in its frame, and a file", async (t) => {
   assert.match(page.body, /data-mode="docs" data-node="a&quot;&lt;b>&amp;\.py::f" data-doc="\/x\.md"/);
   assert.match(page.body, /default-src 'none'; script-src 'nonce-/);
   assert.ok(page.body.indexOf("/shell/bridge.js") < page.body.indexOf("/assets/index.js"), "the bridge comes first");
-  assert.match((await get(`${home}frame/sidebar`)).body, /data-mode="sidebar" data-folder="true" data-hover-delay="500".*sidebar\.js/s);
+  assert.match((await get(`${home}frame/sidebar`)).body, /sidebar\.css.*look\.css.*data-mode="sidebar" data-folder="true" data-hover-delay="500" data-row-height="24".*sidebar\.js/s);
   assert.match((await get(`${home}frame/code`)).body, /data-mode="code".*\/assets\/code\.js/s);
   assert.equal((await get(`${home}frame/nothing`)).status, 404);
 

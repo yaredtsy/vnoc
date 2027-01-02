@@ -31,11 +31,14 @@ const PAGE =
   '<!doctype html><html><head><title>Page of uses</title></head><body style="background:var(--vnoc-bg);color:var(--vnoc-fg)"><h1>Page of uses</h1><p style="color:var(--vnoc-muted)">Muted.</p></body></html>\n';
 const DIAGRAM = "First this.\n\n```mermaid\ngraph TD\n  a[uses] --> b[helper]\n```\n";
 
-/** The values of one theme in the shell's `theme.css`. */
+const shellFile = (name: string) => fs.readFileSync(fileURLToPath(new URL(`../../shell/${name}`, import.meta.url)), "utf8");
+
+/** The values of one theme in the shell's `theme.css`, and the colours its `look.css` has for it. */
 function valuesOf(theme: Colours): string[] {
-  const css = fs.readFileSync(fileURLToPath(new URL("../../shell/theme.css", import.meta.url)), "utf8");
+  const css = shellFile("theme.css");
   const rule = css.slice(css.indexOf(`:root[data-theme="${theme}"] {`));
-  return [...rule.slice(0, rule.indexOf("}")).matchAll(/--vscode-[\w-]+: ([^;]+);/g)].map((m) => m[1]).filter((v) => v !== "initial");
+  const own = [...shellFile("look.css").matchAll(new RegExp(`:root\\[data-theme="${theme}"\\][^{]*\\{([^}]*)\\}`, "g"))].flatMap(([, body]) => [...body.matchAll(/(#[0-9a-f]{6});/g)].map((m) => m[1]));
+  return [...rule.slice(0, rule.indexOf("}")).matchAll(/--vscode-[\w-]+: ([^;]+);/g)].map((m) => m[1]).filter((v) => v !== "initial").concat(own);
 }
 const VALUES: Record<Colours, string[]> = { dark: valuesOf("dark"), light: valuesOf("light") };
 

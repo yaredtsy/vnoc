@@ -30,6 +30,22 @@ test("each name that is used has a colour in both themes, or is written down as 
   }
 });
 
+test("look.css, the browser's own, has the same names for both themes, and follows the computer too", () => {
+  const look = fs.readFileSync(new URL("../shell/look.css", import.meta.url), "utf8");
+  const of = (theme: string, part = "") =>
+    [...look.matchAll(new RegExp(`:root\\[data-theme="${theme}"\\]${part.replace(/[[\]().]/g, "\\$&")} \\{([^}]*)\\}`, "g"))].map(([, body]) => body.replace(/\s+/g, " ").replace(/ \/\*.*?\*\//g, "").trim());
+  for (const part of ["", ' [data-mode="sidebar"]', ' :is([data-mode="sidebar"], .side, .list)']) {
+    const dark = of("dark", part);
+    const light = of("light", part);
+    // what follows the computer is what the two themes say
+    assert.deepEqual(of("system", part), [...dark, ...light], part);
+    assert.equal(light.length, 1, part);
+  }
+  const names = (body: string) => [...body.matchAll(/(--[\w-]+):/g)].map(([, name]) => name);
+  assert.deepEqual(names(of("dark")[0]), names(of("light")[0]));
+  assert.ok(names(of("dark")[0]).includes("--brand") && !look.includes("--vscode-"));
+});
+
 test("*Same as the Computer* is the dark theme on a dark one and the light theme else; no font is there", () => {
   const [dark] = rules("dark");
   const [light] = rules("light");

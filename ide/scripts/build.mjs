@@ -1,6 +1,6 @@
 // `ide/dist/`: the three bundles and the pages (docs/38-standalone/02-the-parts.md).
 //   vnoc.js            the launcher and the server, for Node
-//   shell/shell.js     the page around the pages (and shell.css, and the icon of its tab)
+//   shell/shell.js     the page around the pages (and shell.css, theme.css, look.css and the icon of its tab)
 //   shell/bridge.js    the script in front of each page
 //   pages/             what `vnoc-webview` built, copied: build it first
 import { cpSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -50,3 +50,5 @@ writeFileSync(join(dist, "shell", "codicons.css"), codiconsCss(readFileSync(join
 cpSync(join(ide, "..", "extension", "media", "icon.png"), join(dist, "shell", "icon.png"));
 // the shell's bundle has it inside; the pages in their frames link it
 cpSync(join(ide, "shell", "theme.css"), join(dist, "shell", "theme.css"));
+// the browser's own look: the shell and each page link it, after the others
+cpSync(join(ide, "shell", "look.css"), join(dist, "shell", "look.css"));

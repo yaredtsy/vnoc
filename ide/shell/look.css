@@ -1,0 +1,94 @@
+/* The one place where the browser differs from VS Code's look on purpose (docs/38-standalone/07-the-look.md §3). The shell and each page link it after
+   theme.css and their own style sheet; its selectors name `data-theme` too, so they are over those of tokens.css wherever they stand. */
+
+:root[data-theme="dark"] {
+  --brand: #2fd27a; /* the mark */
+  --brand-line: #2fd27a; /* a lit line of the list of projects */
+  --kind-folder: #4e94ce;
+  --kind-file: #8a8f96;
+}
+
+:root[data-theme="light"] {
+  --brand: #1fae60;
+  --brand-line: #237a4a;
+  --kind-folder: #2f6fa8;
+  --kind-file: #6f757c;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="system"] {
+    --brand: #2fd27a;
+    --brand-line: #2fd27a;
+    --kind-folder: #4e94ce;
+    --kind-file: #8a8f96;
+  }
+}
+
+@media not (prefers-color-scheme: dark) {
+  :root[data-theme="system"] {
+    --brand: #1fae60;
+    --brand-line: #237a4a;
+    --kind-folder: #2f6fa8;
+    --kind-file: #6f757c;
+  }
+}
+
+/* the sidebar's sizes: the names are tokens.css's */
+:root[data-theme] [data-mode="sidebar"] {
+  --row-margin: 6px;
+  --row-radius: 4px;
+  --row-indent-first: 4px;
+  --row-pad-end: 4px;
+  --row-actions-end: 4px;
+  --guide-rest: 0.3;
+  --guide-hover: 0.3;
+  --section-h: 32px;
+  --section-pad-start: 8px;
+  --section-pad-end: 8px;
+  --section-font: 13px;
+  --section-weight: 600;
+  --section-case: none;
+  --section-tracking: normal;
+  --section-button: 22px;
+  --count-bg: transparent;
+  --count-fg: var(--muted-foreground);
+  --count-pad: 0px;
+  --count-font: 13px;
+  --search-margin: 4px 8px 6px;
+  --search-h: 28px;
+  --search-radius: 5px;
+  --search-bg: transparent;
+  --search-icon-x: 8px;
+  --search-text-x: 30px;
+  --focus-h: 28px;
+  --focus-margin: 0 8px 4px 6px;
+  --focus-pad-start: 8px;
+  --focus-pad-end: 2px;
+  --focus-radius: 5px;
+  --focus-line: 0px;
+  --focus-bg: var(--list-hover-bg);
+}
+
+/* in Light Modern the colour under the pointer and that of the selection can hardly be told from the sidebar's own grey */
+:root[data-theme="light"] [data-mode="sidebar"] {
+  --list-hover-bg: #ebebeb;
+  --card-selected-bg: #dcebf9;
+}
+
+@media not (prefers-color-scheme: dark) {
+  :root[data-theme="system"] [data-mode="sidebar"] {
+    --list-hover-bg: #ebebeb;
+    --card-selected-bg: #dcebf9;
+  }
+}
+
+/* In Light Modern the dim text has the colour of the text. No colour of its own here: the text's, thinner. */
+:root[data-theme="light"] :is([data-mode="sidebar"], .side, .list) {
+  --muted-foreground: color-mix(in srgb, var(--foreground) 78%, transparent);
+}
+
+@media not (prefers-color-scheme: dark) {
+  :root[data-theme="system"] :is([data-mode="sidebar"], .side, .list) {
+    --muted-foreground: color-mix(in srgb, var(--foreground) 78%, transparent);
+  }
+}

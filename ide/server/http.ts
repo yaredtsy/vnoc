@@ -28,6 +28,9 @@ const TYPES: Record<string, string> = {
   ".png": "image/png",
 };
 
+/** How high a row of the sidebar is here (docs/38-standalone/07-the-look.md §2): the list counts with it, so it is not in `shell/look.css`. */
+const ROW_HEIGHT = 24;
+
 /** What VS Code gives a webview and a browser does not, beside the colours: those are `shell/theme.css`. */
 const LOOK = `html{--vscode-font-family:-apple-system,BlinkMacSystemFont,"Segoe WPC","Segoe UI",system-ui,Ubuntu,"Droid Sans",sans-serif;--vscode-editor-font-family:Menlo,Monaco,Consolas,"Droid Sans Mono","Courier New",monospace}`;
 
@@ -51,7 +54,7 @@ function pageHtml(page: string, query: URLSearchParams, nonce: string, theme: Th
   let attributes: string;
   if (page === "sidebar") {
     bundle = "sidebar";
-    attributes = `data-mode="sidebar" data-folder="true" data-hover-delay="500"`;
+    attributes = `data-mode="sidebar" data-folder="true" data-hover-delay="500" data-row-height="${ROW_HEIGHT}"`;
   } else if (page === "code" || page === "diff") {
     // one bundle: the code editor, and the diff, which the canvas need not carry
     bundle = "code";
@@ -67,7 +70,8 @@ function pageHtml(page: string, query: URLSearchParams, nonce: string, theme: Th
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-${nonce}'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:;">
 <style>${LOOK}</style>
 <link rel="stylesheet" href="/shell/theme.css">
-<link rel="stylesheet" href="/assets/${bundle}.css">${behind}
+<link rel="stylesheet" href="/assets/${bundle}.css">
+<link rel="stylesheet" href="/shell/look.css">${behind}
 </head>${bodyOf(theme, nonce)}<div id="root" ${attributes}></div>
 <script nonce="${nonce}" src="/shell/bridge.js"></script>
 <script nonce="${nonce}" type="module" src="/assets/${bundle}.js"></script></body></html>`;
@@ -80,6 +84,7 @@ function shellHtml(nonce: string, theme: Theme): string {
 <link rel="icon" href="/shell/icon.png">
 <link rel="stylesheet" href="/shell/shell.css">
 <link rel="stylesheet" href="/shell/codicons.css">
+<link rel="stylesheet" href="/shell/look.css">
 </head>${bodyOf(theme, nonce)}<div id="root"></div>
 <script nonce="${nonce}" type="module" src="/shell/shell.js"></script></body></html>`;
 }
