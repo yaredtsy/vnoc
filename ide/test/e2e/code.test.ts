@@ -592,3 +592,82 @@ test("a node that was clicked is the one shown after the tab, or the server, com
   for (let i = errors.length - 1; i >= 0; i--) if (errors[i].includes("ERR_CONNECTION_REFUSED")) errors.splice(i, 1);
   await picture("29-the-server-again-after-a-change-above");
 });
+
+test("a function that comes back is where it was left, also when its file was read by the old lines", async () => {
+  // the code editor's "the index changed" can be held back: its file is then read again by a tree that is older than the file, as on a slow computer
+  let held: (() => void)[] | null = null;
+  await page.routeWebSocket(/.*/, (ws) => {
+    const server = ws.connectToServer();
+    server.onMessage((message) => {
+      const sent = JSON.parse(String(message)) as { to?: string; message?: { name?: string } };
+      if (held && sent.to === "code" && sent.message?.name === "indexChanged") held.push(() => ws.send(message));
+      else ws.send(message);
+    });
+  });
+  write(at("long.py"), LONG);
+  await page.reload();
+  await open("file", "long.py");
+  await row("function", "long").click();
+  await shows("long.py › long", 1, "def long():");
+
+  /** the function's first line that is on the screen */
+  const top = async () => Number((await read()).numbers[0]);
+  const scroll = async (by: number, enough: (line: number) => boolean) => {
+    const box = (await page.locator("iframe.code").boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await until("it to scroll", async () => {
+      await page.mouse.wheel(0, by);
+      await page.waitForTimeout(100);
+      return enough(await top());
+    });
+    await page.waitForTimeout(300);
+  };
+  const back = async (left: number) => {
+    await until("the function again", async () => {
+      const now = await read();
+      return now.crumbs === "long.py › long" && now.sentence === null && now.lines.length > 5;
+    });
+    await until(`line ${left} again`, async () => (await top()) === left).catch(async (e) => assert.fail(`${String(e)}: ${JSON.stringify(await read())}`));
+  };
+  /** the function is taken out of its file; the code editor reads the new file by the old lines, and only then hears of the index */
+  const takeOut = async () => {
+    held = [];
+    write(at("long.py"), "import os\n");
+    await until("the new file by the old lines", async () => (await read()).lines[0]?.trim() === "import os");
+    await until("the index to have something to say", () => held!.length > 0);
+    const let_go = held;
+    held = null;
+    let_go.forEach((send) => send());
+    await says("long is not in the code any more.");
+  };
+
+  await scroll(120, (line) => line > 20);
+  await codeLine("v45 = 45").click();
+  const left = await top();
+  assert.ok(left > 20, `scrolled: ${left}`);
+
+  // written back while the sentence is there
+  await takeOut();
+  write(at("long.py"), LONG);
+  await back(left);
+
+  // *Show the File* first, and then its row
+  await takeOut();
+  await code().getByRole("button", { name: "Show the File" }).click();
+  await shows("long.py", 1, "import os");
+  write(at("long.py"), LONG);
+  await row("function", "long").waitFor();
+  await row("function", "long").click();
+  await back(left);
+
+  // a place that the reader has left is not gone back to: changed, scrolled, changed back
+  write(at("long.py"), LONG.replace("    v2 = 2\n", "    v2 = 2\n    added = True\n"));
+  await until("the change", async () => (await top()) === left + 1);
+  await scroll(-120, (line) => line < left - 5);
+  const moved = await top();
+  write(at("long.py"), LONG);
+  await until("the change back", async () => (await top()) === moved - 1);
+  await page.waitForTimeout(500);
+  assert.equal(await top(), moved - 1);
+  await picture("34-where-it-was-left");
+});

@@ -5,6 +5,10 @@
 // is never measured against another text than the one it was typed into. **A draft in the store wins over what was read**: a text from the disk is not put into
 // a model whose node has one, also when the key came between the read and the drawing. Nor is a text put in that was drawn before a draft began or ended
 // (`textToPut`).
+//
+// **A text that comes back is shown where it was read.** A file is read again by the lines the tree has, and the tree can be older than the file: a function that
+// was taken out is then read as whatever stands at its lines now, until the tree says that it is gone. So where the reader was in a text that the disk replaced is
+// remembered, and they are put there when that text is back. Once they move, none of it counts.
 
 import { useEffect, useRef, useState } from "react";
 import type * as Monaco from "monaco-editor/editor/editor.api.js";
@@ -23,6 +27,8 @@ import { modelOf } from "./tabs.ts";
 import { closed } from "./tabStore.ts";
 
 const KEPT = 20;
+/** how many replaced texts of one model are remembered: a file can be read several times before the tree says what became of it */
+const PLACES = 4;
 
 /** What is on the screen. */
 export interface Text {
@@ -52,6 +58,8 @@ interface Held {
   key: string;
   model: Monaco.editor.ITextModel;
   view: Monaco.editor.ICodeEditorViewState | null;
+  /** by a text that the disk replaced, where the reader was in it; the oldest first */
+  places: Map<string, Monaco.editor.ICodeEditorViewState>;
 }
 
 /** The text that changed goes in as edits, and the line at the top stays the line at the top. */
@@ -69,6 +77,25 @@ function update(editor: Monaco.editor.IStandaloneCodeEditor, text: string): void
   const moved = mark.length > 0 ? model.getDecorationRange(mark[0])?.startLineNumber : undefined;
   model.deltaDecorations(mark, []);
   if (moved !== undefined) editor.setScrollTop(editor.getTopForLineNumber(moved) + above);
+}
+
+/**
+ * `update` with what was read (`set`: as a new value, which forgets the undo): the place in the text that goes is remembered, and one that was remembered for the
+ * text that comes is gone back to.
+ */
+function reread(editor: Monaco.editor.IStandaloneCodeEditor, { places }: Held, text: string, set: boolean): void {
+  const was = editor.getValue();
+  if (was === text && !set) return;
+  const view = editor.saveViewState();
+  if (set) editor.getModel()!.setValue(text);
+  else update(editor, text);
+  const back = places.get(text);
+  places.delete(text);
+  if (back) editor.restoreViewState(back);
+  if (!view) return;
+  places.delete(was);
+  places.set(was, view);
+  if (places.size > PLACES) places.delete(places.keys().next().value!);
 }
 
 /** A place that is not empty is selected and in the middle; an empty one takes the cursor, but where the text begins: the second of one click changes nothing. */
@@ -151,7 +178,16 @@ export function CodeView({ shown, writable, onEditor }: { shown: Drawn | null; w
         find: { addExtraSpaceOnTop: false },
         scrollbar: { verticalScrollbarSize: 12, horizontalScrollbarSize: 12 },
       });
-      editor.onDidChangeCursorPosition(() => say(editor!));
+      // the reader has moved, by the keys, the mouse or *Go to Line*: where they were in a text that was replaced counts no more
+      const moved = () => {
+        if (drawn.current !== null && !ours.current) models.current.get(drawn.current)?.places.clear();
+      };
+      editor.onDidChangeCursorPosition(() => {
+        moved();
+        say(editor!);
+      });
+      // scrolled with the wheel or the scroll bar, which moves no cursor
+      for (const event of ["wheel", "pointerdown"]) host.current!.addEventListener(event, moved, { capture: true, passive: true });
       // a key, a paste, an undo. The model's own key: the page may be on its way to another node
       editor.onDidChangeModelContent(() => {
         const key = drawn.current === null ? undefined : models.current.get(drawn.current)?.key;
@@ -190,7 +226,7 @@ export function CodeView({ shown, writable, onEditor }: { shown: Drawn | null; w
       const before = drawn.current === null ? undefined : kept.get(drawn.current);
       if (before) before.view = editor.saveViewState();
       if (!held) {
-        held = { key: shown.key, model: monaco.editor.createModel(text!, shown.language), view: null };
+        held = { key: shown.key, model: monaco.editor.createModel(text!, shown.language), view: null, places: new Map() };
         held.model.setEOL(monaco.editor.EndOfLineSequence.LF);
       }
       // the one used last is last
@@ -214,14 +250,14 @@ export function CodeView({ shown, writable, onEditor }: { shown: Drawn | null; w
     } else if (text !== null) {
       const undo = forgetUndo.get(shown.key);
       forgetUndo.delete(shown.key);
-      if (undo !== undefined && undo !== text) held!.model.setValue(text);
-      else update(editor, text);
+      reread(editor, held!, text, undo !== undefined && undo !== text);
       setBaseline(shown.key, shown.base);
     }
     ours.current = false;
     takes(writable);
     if (shown.place && shown.place.n !== gone.current) {
       gone.current = shown.place.n;
+      held!.places.clear(); // asked to look elsewhere
       goTo(editor, shown.shown, shown.place);
     }
     now.current = shown;
