@@ -106,12 +106,12 @@ jobs:
       - name: extension suite in a real VS Code window (downloads VS Code)
         run: ${{ matrix.window }} pnpm --filter vnoc test
       - name: V-NOC's pages in a real browser (the runner's Chrome; needs the programs and the pages built above)
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && runner.arch == 'X64' # GitHub's ARM64 image has no Chrome
         run: |
           node ide/scripts/programs.mjs
           pnpm --filter @vnoc/ide e2e
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always() && runner.os == 'Linux' # the pictures tell most when the test failed
+        if: always() && runner.os == 'Linux' && runner.arch == 'X64' # the pictures tell most when the test failed
         with:
           name: ide-pictures
           path: ide/test/e2e/out/
