@@ -109,7 +109,7 @@ export function Attention({ rows, asked, buttons, run, rowMenu, titleMenu }: Att
       <div className="head">
         <button className="icon fold" aria-expanded={open} onClick={() => setOpen(!open)}>
           <Icon name={open ? "chevron-down" : "chevron-right"} />
-          <span>Needs Attention</span>
+          <span className="title">Needs Attention</span>
           <span className="count">{rows.reduce((n, group) => n + (group.rows?.length ?? 1), 0)}</span>
         </button>
         <button className="icon" title="More Actions…" aria-label="More Actions: Needs Attention" data-more="vnoc.attention" onClick={(e) => titleMenu(e.currentTarget)}>

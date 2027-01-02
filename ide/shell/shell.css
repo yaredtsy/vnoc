@@ -881,6 +881,14 @@ button.icon:hover {
   text-align: left;
 }
 
+/* in a narrow sidebar the title is cut, not the number */
+.attention button.fold .title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .attention .count {
   color: var(--muted-foreground);
   font-weight: 400;
