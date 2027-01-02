@@ -23,7 +23,7 @@ export function nodeCommands({ core, editor, session }: Pieces) {
   const absolute = (relative: string) => (editor.folder ? path.join(editor.folder, relative) : relative);
 
   /** The definition in an editor (the file, for a file). */
-  const showCode = (node: TreeNode, how?: { glance?: boolean; follow?: boolean }) => editor.show.code(absolute(node.path), startOf(node), how);
+  const showCode = (node: TreeNode, how?: { glance?: boolean; follow?: boolean; keep?: boolean }) => editor.show.code(absolute(node.path), startOf(node), how);
 
   /**
    * A click on a sidebar row (docs/16-ui-redesign/07-sidebar-rows.md §4): the canvas is where you are working while it is open, so a click shows the node
@@ -53,13 +53,15 @@ export function nodeCommands({ core, editor, session }: Pieces) {
   }
 
   /** Go to Code: the definition in the editor, always (a folder is shown where the side shows folders), and the keyboard goes to the code. */
-  async function goToCode(node: TreeNode): Promise<void> {
+  async function goToCode(node: TreeNode, keep?: boolean): Promise<void> {
     if (node.kind === "folder") return editor.show.folder(absolute(node.path));
-    await showCode(node);
+    await showCode(node, keep ? { keep } : undefined);
   }
 
   /** `goToCode` for a node key (a card's button). */
-  const goToCodeOf = async (key: string) => goToCode(await nodeOf(key));
+  const goToCodeOf = async (key: string, keep?: boolean) => goToCode(await nodeOf(key), keep);
+
+  const codeTab = async (key: string) => editor.show.tab?.(key);
 
   /** A file below the opened folder, at a range (a call site). `keepFocus`: the list of call sites is moved through, and keeps the keyboard. */
   async function openAt(relative: string, range: Range, how?: { keepFocus?: boolean }): Promise<void> {
@@ -68,5 +70,5 @@ export function nodeCommands({ core, editor, session }: Pieces) {
     await editor.show.code(file, range, how);
   }
 
-  return { rowClick, goToCode, goToCodeOf, openAt };
+  return { rowClick, goToCode, goToCodeOf, codeTab, openAt };
 }

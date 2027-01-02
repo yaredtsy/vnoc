@@ -17,6 +17,8 @@ import { setBaseline, useDrafts } from "../state/drafts.ts";
 import { forgetUndo, renamed, typeCode } from "./edit.ts";
 import { loadCodeMonaco } from "./monaco.ts";
 import { type Shown, editsBetween, inText } from "./place.ts";
+import { modelOf } from "./tabs.ts";
+import { closed } from "./tabStore.ts";
 
 const KEPT = 20;
 
@@ -106,6 +108,22 @@ export function CodeView({ shown, writable, onEditor }: { shown: Text | null; wr
       if (drawn.current === from) drawn.current = to;
     };
     renamed.add(move);
+    // its tab is closed: the model goes, with its undo
+    const drop = (key: string) => {
+      const id = modelOf(key);
+      const held = kept.get(id);
+      if (!held) return;
+      if (drawn.current === id) {
+        ours.current = true;
+        editor?.setModel(null);
+        ours.current = false;
+        drawn.current = null;
+        now.current = null;
+      }
+      held.model.dispose();
+      kept.delete(id);
+    };
+    closed.add(drop);
     void loadCodeMonaco().then((monaco) => {
       if (disposed) return;
       editor = monaco.editor.create(host.current!, {
@@ -140,6 +158,7 @@ export function CodeView({ shown, writable, onEditor }: { shown: Text | null; wr
     return () => {
       disposed = true;
       renamed.delete(move);
+      closed.delete(drop);
       onEditor(null);
       editor?.dispose();
       kept.forEach((held) => held.model.dispose());

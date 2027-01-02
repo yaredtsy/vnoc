@@ -22,17 +22,17 @@ import { copyCode, discardCode, draftStamp, forgetUndo, renamed, saveCode, setMo
 import { holds, takesTyping } from "./editRules.ts";
 import { GoToLine } from "./GoToLine.tsx";
 import { Line } from "./Line.tsx";
+import { TabBar } from "./TabBar.tsx";
+import { modelOf, nameOf } from "./tabs.ts";
+import { closeTab, keepTab, showTab, useTabs } from "./tabStore.ts";
 import { type Resolved, crumbsOf, inText, nodeShown, placeShown, removedFrom, resolve } from "./place.ts";
-import { type Shown, keepShown, setShownPath, shownBefore, useCode } from "./state.ts";
+import { type Shown, keepShown, setShownPath, shownBefore, showKey, useCode } from "./state.ts";
 
 interface Crumbs {
   folders: string[];
   /** the file, the classes, the functions; a file with no node is its name alone */
   nodes: (TreeNode | string)[];
 }
-
-/** The model of a node's or a file's key: a file that has a node and one that has none are the same. */
-const modelOf = (key: string) => (key.includes("::") ? key : `file:${key}`);
 
 const fileName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 
@@ -105,6 +105,22 @@ export function CodeApp() {
         ? { path: found.path, range: null }
         : { path: found.node.path, range: found.node.kind === "file" ? null : fresh ? wrote.range : found.node.range };
   const key = JSON.stringify([resolved?.n, found?.kind, target, wanted, structure?.revision, structure?.epoch, disk, drafted]);
+
+  // what comes on the screen has a tab
+  useEffect(() => {
+    if (!resolved || target === null) return;
+    const { found } = resolved;
+    const node = found.kind === "node" ? found.node : null;
+    const path = found.kind === "node" ? found.node.path : found.path;
+    // a node that is gone has the tab it had, and none is made for it
+    if (found.kind === "gone" && !useTabs.getState().list.some((t) => t.key === target) && !useDrafts.getState().drafts[target]) return;
+    showTab({ key: target, path, name: node?.name ?? nameOf(target) });
+    // `drafted`: a node that is gone gets its tab when its draft is here
+  }, [resolved?.n, target, drafted]);
+  // *Go to Code* keeps it, as a double click on its row does
+  useEffect(() => {
+    if (target !== null && follow.target?.from === "place" && follow.target.keep) keepTab(target);
+  }, [follow.target, target]);
 
   // only the answer to the last ask is drawn
   const asked = useRef(0);
@@ -196,6 +212,7 @@ export function CodeApp() {
 
   // a line about a save is of the node that was saved, and goes when it is left
   const onScreen = screen?.key ?? null;
+  const shown = onScreen;
   useEffect(() => () => void (onScreen !== null && setMore(onScreen, false)), [onScreen]);
   const more = useWrote((s) => onScreen !== null && s.more.has(onScreen));
   const screenKey = useRef<string | null>(null);
@@ -243,6 +260,29 @@ export function CodeApp() {
     useCode.setState(({ follow }) => ({ follow: nodeShown(follow, node.id) }));
   };
 
+  const showTabbed = (key: string) => {
+    if (key === useTabs.getState().front && shown === key) editor.current?.focus();
+    else showKey(key);
+  };
+
+  /** One with a draft is not closed. The one used before the one in front comes; with none left the page has nothing to show. */
+  const close = (key: string) => {
+    const front = useTabs.getState().front;
+    if (!closeTab(key) || key !== front) return;
+    last.current = null; // a folder that is selected next would bring it back
+    asked.current++;
+    const next = useTabs.getState().front;
+    if (next !== null) {
+      // what is drawn stays as it is, with no model, until the next is read
+      setView((v) => (v.kind === "code" ? { ...v, text: { ...v.text, text: null, base: null } } : v));
+      showKey(next);
+    } else {
+      setView({ kind: "nothing" });
+      keepShown(null);
+      useCode.setState(({ follow }) => ({ follow: { ...follow, target: null } }));
+    }
+  };
+
   // the keys work wherever in the page the keyboard is
   useEffect(() => {
     const keys = (e: KeyboardEvent) => {
@@ -283,7 +323,6 @@ export function CodeApp() {
 
   // a draft in a card of these lines, of one inside or around what is shown: the line says so, and a click goes to that card
   const inCards = useHeld((s) => s.canvas);
-  const shown = screen?.key ?? null;
   const by = shown === null ? null : heldBy(structure?.root, shown, inCards.map((d) => d.key));
   const holder = inCards.find((d) => d.key === by);
   const held = holder && { card: holder.card, text: heldText("a card", by === shown ? null : ((structure && findNode(structure.root, holder.key)?.name) ?? holder.key)) };
@@ -301,6 +340,7 @@ export function CodeApp() {
   const state = draft ? stateLine(draft.state, file) : null;
   return (
     <div className="code-page">
+      <TabBar show={showTabbed} close={close} />
       <nav className="crumbs" aria-label="Where this code is">
         {crumbs && crumbs.folders.length > 0 && <span className="folders">{crumbs.folders.join(" › ")}</span>}
         {crumbs?.nodes.map((node, i) => (

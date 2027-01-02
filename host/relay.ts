@@ -33,7 +33,8 @@ export interface Deps {
   editDiff(params: EditDiffParams): Promise<void>;
   /** Copy Draft: puts text on the clipboard */
   copyText(text: string): Promise<void>;
-  goToCode(key: string): Promise<void>;
+  goToCode(key: string, keep?: boolean): Promise<void>;
+  codeTab(key: string): Promise<void>;
   /** the files with unsaved changes, relative to the opened folder */
   dirtyFiles(): string[];
   /** the host's copy of a page's drafts */
@@ -124,7 +125,8 @@ export function createHandlers(d: Deps): Handlers {
     showDoc: (params) => d.showDoc(params),
     showDocLink: (params) => d.showDocLink(params),
     openLink: ({ href, from }) => d.docs.openLink(href, from),
-    goToCode: ({ key }) => d.goToCode(key),
+    goToCode: ({ key, keep }) => d.goToCode(key, keep),
+    codeTab: ({ key }) => d.codeTab(key),
     dirtyFiles: async () => ({ paths: d.dirtyFiles() }),
     drafts: async ({ page }) => {
       const by = d.draftsBy(page);

@@ -3,6 +3,7 @@ import { useEffect, useMemo } from "react";
 import { post } from "@/host.ts";
 import { cn } from "@/lib/utils.ts";
 import { useDrafts } from "@/state/drafts.ts";
+import { useHeld } from "@/state/held.ts";
 import { showNextDraft } from "@/state/showDraft.ts";
 import { CHIP, outlined } from "./chipStyle.ts";
 import { unsavedDrafts } from "./unsavedDrafts.ts";
@@ -13,7 +14,8 @@ import { unsavedDrafts } from "./unsavedDrafts.ts";
  */
 export function UnsavedDrafts() {
   const drafts = useDrafts((s) => s.drafts);
-  const found = useMemo(() => unsavedDrafts(drafts), [drafts]);
+  const code = useHeld((s) => s.code);
+  const found = useMemo(() => unsavedDrafts(drafts, code), [drafts, code]);
   const count = found?.count ?? 0;
   const label = found?.label ?? "";
   // what the bar says, for the extension's test suite

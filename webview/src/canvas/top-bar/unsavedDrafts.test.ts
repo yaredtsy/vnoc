@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import type { Draft } from "../../state/draftRules.ts";
 import { newDraft } from "../../state/draftRules.ts";
-import { nextDraft, unsavedDrafts } from "./unsavedDrafts.ts";
+import { IN_CODE, nextDraft, unsavedDrafts } from "./unsavedDrafts.ts";
 
 const at = (path: string, line: number) => ({ start: { line, character: 0 }, end: { line: line + 2, character: 10 } });
 /** A draft of `key` started on `card` in `path` at `line`; `over` is what typing or a save did to it. */
@@ -47,4 +47,10 @@ test("a click walks the drafts in order and starts again after the last", () => 
   assert.equal(nextDraft(keys, "gone"), "a", "the last one clicked has no unsaved draft any more");
   assert.equal(nextDraft(["only"], "only"), "only");
   assert.equal(nextDraft([], null), null);
+});
+
+test("the code editor's drafts count, and the walk reaches them after the canvas' own", () => {
+  const got = unsavedDrafts(held(typed(draft("b.py::h", "b.py", 1))), [{ key: "b.py::h" }, { key: "a.py" }]);
+  assert.deepEqual([got?.count, got?.label, got?.keys], [3, "3 unsaved drafts", ["b.py::h", `${IN_CODE}a.py`, `${IN_CODE}b.py::h`]]);
+  assert.equal(unsavedDrafts({}, [{ key: "a.py::f" }])?.label, "1 unsaved draft", "with none of the canvas' own");
 });

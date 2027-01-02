@@ -22,8 +22,8 @@ export function createShow(folder: string, pages: BrowserPages, tell: (message: 
     return found;
   }
 
-  function show(file: string, range: Range | null): void {
-    pages.toCode("showCode", { path: file, range });
+  function show(file: string, range: Range | null, keep?: boolean): void {
+    pages.toCode("showCode", { path: file, range, ...(keep ? { keep } : {}) });
   }
 
   const folderWords = (what: string) => void say("info", `${what} is a folder: the browser has no Explorer to show it in.`);
@@ -46,7 +46,11 @@ export function createShow(folder: string, pages: BrowserPages, tell: (message: 
       const found = await relative(file);
       if (found === undefined) return;
       if (!click) pages.openCode(how?.keepFocus);
-      show(found, range);
+      show(found, range, how?.keep);
+    },
+    tab: (key) => {
+      pages.openCode();
+      pages.toCode("showTab", { key });
     },
     folder: async (named) => folderWords(named),
     // a dialog over the window: both texts go to its page, and nothing is written

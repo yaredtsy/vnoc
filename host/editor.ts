@@ -110,7 +110,9 @@ export interface Show {
    * Code, with `range` selected. `glance`: a click in the tree, which takes neither the keyboard nor a tab for good. `follow`: only where code is in view
    * beside the canvas already. `keepFocus`: the keyboard stays where it is. `here`: where the person is, over a canvas too. Without `glance`, `follow` and `here` it opens beside a canvas that is in front.
    */
-  code(path: string, range: Range | null, how?: { glance?: boolean; follow?: boolean; keepFocus?: boolean; here?: boolean }): Promise<void>;
+  code(path: string, range: Range | null, how?: { glance?: boolean; follow?: boolean; keepFocus?: boolean; here?: boolean; keep?: boolean }): Promise<void>;
+  /** the code editor comes to the front at the tab of a draft of its own; only the browser has such an editor, and such drafts */
+  tab?(key: string): void;
   /** a folder, where the side shows folders */
   folder(path: string): Promise<void>;
   /** a file and, beside it, `left.text`, which is in memory alone: nothing is written. `left.title` names the two */

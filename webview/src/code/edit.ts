@@ -12,8 +12,8 @@ import { useConnection } from "../state/connection.ts";
 import { canSave, noticeFor, savedAs } from "../state/draftRules.ts";
 import { dropDraft, setBaseline, setDraftState, setNotice, useDrafts } from "../state/drafts.ts";
 import { afterSaved, notSaved, renamedTo, typedInCode } from "./editRules.ts";
-import { nodeShown } from "./place.ts";
-import { shownId, useCode } from "./state.ts";
+import { shownId, showKey, useCode } from "./state.ts";
+import { renameTab } from "./tabStore.ts";
 
 /** Where the last save of a node wrote, and the structure it was written under: until the index says something newer, that is where the node's lines are. */
 export interface Wrote {
@@ -159,12 +159,13 @@ function followRenames(): void {
     const shown = id === shownId();
     setWrote(id, null);
     if (!next) continue;
+    renameTab(id, next.id, next.name); // first: the tab keeps its place, where a draft of a node with none would be given one at the end
     rename(id, next.id);
     setWrote(next.id, at);
     if (shown) {
       const { context } = useCode.getState();
       post({ type: "intent", context, intent: { type: "select", id: next.id } });
-      useCode.setState(({ follow }) => ({ follow: nodeShown(follow, next.id) }));
+      showKey(next.id);
     }
     if (again.delete(id)) void saveCode(next.id, () => useCode.getState().structure);
   }

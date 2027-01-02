@@ -5,11 +5,13 @@ import { create } from "zustand";
 import { callLookup } from "@vnoc/shared/calls.ts";
 
 import { lost } from "../canvas/top-bar/lostDraft.ts";
-import { nextDraft, unsavedDrafts } from "../canvas/top-bar/unsavedDrafts.ts";
+import { IN_CODE, nextDraft, unsavedDrafts } from "../canvas/top-bar/unsavedDrafts.ts";
+import { request } from "../host.ts";
 import { useCalls } from "./calls.ts";
 import { useData } from "./data.ts";
 import { useDrafts } from "./drafts.ts";
 import { revealCard } from "./edit.ts";
+import { useHeld } from "./held.ts";
 import { setDocsOpen } from "./view.ts";
 
 /** The key of the draft whose box is open, or null. Not saved: a page that starts again has the box closed. */
@@ -34,8 +36,10 @@ let lastCycled: string | null = null;
 
 /** The bar's "N unsaved drafts": shows the next one. */
 export function showNextDraft(): void {
-  const next = nextDraft(unsavedDrafts(useDrafts.getState().drafts)?.keys ?? [], lastCycled);
+  const next = nextDraft(unsavedDrafts(useDrafts.getState().drafts, useHeld.getState().code)?.keys ?? [], lastCycled);
   if (next === null) return;
   lastCycled = next;
-  showDraft(next);
+  // one of the code editor's: it opens at that tab
+  if (next.startsWith(IN_CODE)) void request("codeTab", { key: next.slice(IN_CODE.length) }).catch(() => {});
+  else showDraft(next);
 }

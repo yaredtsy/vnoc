@@ -167,7 +167,7 @@ export function Tree({ context, rows, selected, cursor, highlight, onList, onTab
                 scroller.current?.focus({ preventScroll: true });
                 clickRow(context, row.id);
               }}
-              onDoubleClick={() => (row.node.kind === "folder" ? act(context, { type: "toggle", id: row.id }) : void request("goToCode", { key: row.id }).catch(() => {}))}
+              onDoubleClick={() => (row.node.kind === "folder" ? act(context, { type: "toggle", id: row.id }) : void request("goToCode", { key: row.id, keep: true }).catch(() => {}))}
               onToggle={() => act(context, { type: "toggle", id: row.id })}
               onContextMenu={() => act(context, { type: "select", id: row.id })}
               onHover={(on) => hover(on ? row.id : null)}

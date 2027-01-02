@@ -194,6 +194,7 @@ export function createWindow({ editor: side, link: line, actions, trail, suiteDi
     addDoc: commands.addDocTo,
     rowClick: commands.rowClick,
     goToCode: commands.goToCodeOf,
+    codeTab: commands.codeTab,
     openAt: commands.openAt,
     pickCallSite: commands.pickCallSite,
     openTour: async () => void (await saying(editor.dialogs, commands.openTour)()),

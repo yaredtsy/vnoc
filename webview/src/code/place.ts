@@ -7,7 +7,7 @@ import type { Position, Range, TreeNode } from "@vnoc/shared/messages.ts";
 import { allNodes, findNode, pathTo, repoPathOfId } from "@vnoc/shared/tree.ts";
 
 /** What was asked for last: the node that is selected, or a place in a file (`showCode`, which selects nothing). `n` is new each time, so a place is gone to once. */
-export type Target = { n: number } & ({ from: "selection"; id: string } | { from: "place"; path: string; range: Range | null; whole?: boolean });
+export type Target = { n: number } & ({ from: "selection"; id: string } | { from: "place"; path: string; range: Range | null; whole?: boolean; keep?: boolean });
 
 export interface Follow {
   target: Target | null;
@@ -27,9 +27,9 @@ export function selectionSeen(was: Follow, selected: string | null): Follow {
 }
 
 /** `showCode`, or a click of the page's own: a place, whatever is selected. */
-export const placeShown = (was: Follow, path: string, range: Range | null, whole = false): Follow => ({
+export const placeShown = (was: Follow, path: string, range: Range | null, whole = false, keep = false): Follow => ({
   ...was,
-  target: { from: "place", path, range, ...(whole ? { whole } : {}), n: next(was) },
+  target: { from: "place", path, range, ...(whole ? { whole } : {}), ...(keep ? { keep } : {}), n: next(was) },
 });
 
 /** A node asked for by the page itself (a crumb): it is shown even when it is selected already. */

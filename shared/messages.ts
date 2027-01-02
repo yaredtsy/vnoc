@@ -394,7 +394,10 @@ export interface Requests {
    */
   showDocLink: { params: { path: string }; result: void };
   openLink: { params: { href: string; from: string }; result: void };
-  goToCode: { params: { key: string }; result: void };
+  /** `keep`: a double click on the row; the code editor of the browser keeps the node's tab */
+  goToCode: { params: { key: string; keep?: true }; result: void };
+  /** the browser: the code editor opens at the tab of this draft of its own, which the canvas counts with its own */
+  codeTab: { params: { key: string }; result: void };
   /** the files under the opened folder that have unsaved changes, as they are now; a canvas asks once when it starts, and after that it listens for the `dirtyFiles` event */
   dirtyFiles: { params: void; result: { paths: string[] } };
   /**
@@ -510,7 +513,9 @@ export interface Events {
    * The code editor of the browser shows this file at this place (docs/38-standalone/04-the-shell.md §5), whatever is selected: it does not change the selection. `path`: below the
    * opened folder; `range`: a place in the file, `null` for none (a whole file)
    */
-  showCode: { path: string; range: Range | null };
+  showCode: { path: string; range: Range | null; keep?: boolean };
+  /** the code editor of the browser: the tab of this key comes to the front (a draft it holds) */
+  showTab: { key: string };
   /**
    * This file, which the code editor may show, was written to on disk: it reads it again. The index says nothing of a change that moves no function, so this is the
    * only word of one

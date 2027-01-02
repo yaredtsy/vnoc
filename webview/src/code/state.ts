@@ -11,7 +11,9 @@ import type { Drafts } from "../state/draftRules.ts";
 import { startDraftFeed } from "../state/draftFeed.ts";
 import { useDrafts } from "../state/drafts.ts";
 import { draftIds } from "../state/loads.ts";
-import { type Follow, type Found, type Target, placeShown, selectionSeen } from "./place.ts";
+import { type Follow, type Found, type Target, nodeShown, placeShown, selectionSeen } from "./place.ts";
+import type { Tabs } from "./tabs.ts";
+import { useTabs } from "./tabStore.ts";
 
 /** How long after a write the file is read once more: the index says nothing of a change that moves no function, and a moved one it says first. */
 const INDEX_MS = 500;
@@ -35,6 +37,7 @@ interface Saved {
   /** what was typed and not saved, and the loads of this frame (`state/loads.ts`): `setState` keeps one object for a page, so they are in it */
   drafts?: Drafts;
   draftIds?: string[];
+  tabs?: Tabs;
 }
 
 const saved = vscode.getState<Saved>();
@@ -44,7 +47,7 @@ export const useCode = create<Code>(() => ({ follow: { target: saved?.target ?? 
 /** what was on the screen before the page was loaded again */
 export const shownBefore = saved?.shown;
 let shownNode = shownBefore;
-const save = () => vscode.setState<Saved>({ target: useCode.getState().follow.target ?? undefined, shown: shownNode, drafts: useDrafts.getState().drafts, draftIds });
+const save = () => vscode.setState<Saved>({ target: useCode.getState().follow.target ?? undefined, shown: shownNode, drafts: useDrafts.getState().drafts, draftIds, tabs: useTabs.getState() });
 
 // a page that is loaded again shows what it showed
 useCode.subscribe(({ follow }, was) => {
@@ -54,9 +57,15 @@ useCode.subscribe(({ follow }, was) => {
 /** the node that is on the screen */
 export const shownId = (): string | null => shownNode?.id ?? null;
 
-export function keepShown({ n, id, path, target }: Shown): void {
-  shownNode = { n, id, path, target };
+/** `null`: nothing is on the screen, its last tab was closed. */
+export function keepShown(shown: Shown | null): void {
+  shownNode = shown ? { n: shown.n, id: shown.id, path: shown.path, target: shown.target } : undefined;
   save();
+}
+
+/** A node or a file is asked for by the page itself, or by the canvas' count of drafts: its tab comes to the front, and the selection stays. */
+export function showKey(key: string): void {
+  useCode.setState(({ follow }) => ({ follow: key.includes("::") ? nodeShown(follow, key) : placeShown(follow, key, null) }));
 }
 
 // only the newest ask speaks: two can cross
@@ -82,7 +91,8 @@ export const setShownPath = (path: string | null) => void (shown = path);
 let waiting: ReturnType<typeof setTimeout> | undefined;
 
 on("session", take);
-on("showCode", ({ path, range }) => useCode.setState(({ follow }) => ({ follow: placeShown(follow, path, range) })));
+on("showCode", ({ path, range, keep }) => useCode.setState(({ follow }) => ({ follow: placeShown(follow, path, range, false, keep) })));
+on("showTab", ({ key }) => showKey(key));
 on("indexChanged", readStructure);
 on("codeChanged", ({ path }) => {
   if (path !== shown) return;
@@ -95,6 +105,7 @@ if (document.getElementById("root")?.dataset.mode !== "diff") {
   request("session").then(take, () => {});
   readStructure();
   useDrafts.subscribe((state, before) => state.drafts !== before.drafts && save());
+  useTabs.subscribe(save);
   save(); // this load's id is kept before anything else changes
   startDraftFeed(() => {}); // what is taken from the host's copy is shown where the page looks at its node
 }
