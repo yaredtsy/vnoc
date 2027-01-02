@@ -86,7 +86,42 @@ iframe {
   color: var(--side-bar-fg);
 }
 
-/* the title of a view, with its buttons: above the sidebar the project's name, a way to the list */
+.mark {
+  flex: none;
+  fill: var(--brand);
+}
+
+/* above the sidebar, the way to the list of projects: as high as the canvas' bar, and the line under both is one line */
+.brand {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  box-sizing: border-box;
+  height: 35px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--border);
+  overflow: hidden;
+  color: var(--list-active-fg);
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.brand .mark {
+  width: 17px;
+  height: 17px;
+}
+
+.brand:hover {
+  background: var(--list-hover-bg);
+}
+
+.brand:focus-visible {
+  outline-offset: -1px;
+}
+
+/* the title of a view, with its buttons */
 .head {
   display: flex;
   flex: none;
@@ -96,20 +131,32 @@ iframe {
   border-bottom: 1px solid var(--border);
 }
 
-a.project {
+/* the project's name is the sidebar's title: no line under it */
+.head.title {
+  box-sizing: border-box;
+  height: 34px;
+  padding: 4px 8px 0 12px;
+  border-bottom: 0;
+}
+
+.head.title .project {
   flex: 1;
   min-width: 0;
-  padding: 6px 12px;
   overflow: hidden;
-  color: inherit;
+  color: var(--list-active-fg);
   font-weight: 600;
-  text-decoration: none;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-a.project:hover {
-  background: var(--list-hover-bg);
+.head.title button.icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  color: var(--muted-foreground);
 }
 
 iframe.sidebar {

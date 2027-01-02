@@ -223,6 +223,8 @@ async function search(query: string, row: string, tab = page): Promise<Locator> 
   return found.first();
 }
 
+/** The mark above the sidebar. */
+const toList = (tab = page) => tab.getByRole("link", { name: "V-NOC" });
 const read = async (frame: FrameLocator | Locator, text: string) => frame.getByText(text).waitFor();
 
 test("the tree and the canvas are drawn", async (t) => {
@@ -230,7 +232,7 @@ test("the tree and the canvas are drawn", async (t) => {
   await card("nested.py").waitFor();
   assert.match(page.url(), /\/p\/[0-9a-f]{12}\/$/, "the ticket is not the address any more");
   t.diagnostic(`from the command to the drawn canvas: ${Date.now() - started} ms`);
-  assert.equal((await page.getByRole("link", { name: "project" }).getAttribute("href")), "/");
+  assert.equal(await toList().getAttribute("href"), "/", "the mark leads to the list");
   await sidebar().getByRole("treeitem", { name: /file nested\.py/ }).waitFor();
   await picture("01-tree-and-canvas");
 });
@@ -440,7 +442,7 @@ test("the list: from a project to it and back, a folder that is gone, and *Remov
   await vnocUi(gone);
   fs.rmSync(gone, { recursive: true });
 
-  await page.getByRole("link", { name: "project" }).click();
+  await toList().click();
   const row = (name: string) => page.getByRole("listitem").filter({ hasText: name });
   await row("old-shop").getByText("not found").waitFor();
   await row("other").getByText("opened today").waitFor();
@@ -454,7 +456,7 @@ test("the list: from a project to it and back, a folder that is gone, and *Remov
   await canvas().locator('.react-flow__node[data-id="other.py"]').waitFor();
   assert.equal(await page.title(), "other · V-NOC");
   await picture("24-a-project-from-the-list");
-  await page.getByRole("link", { name: "other" }).click();
+  await toList().click();
   await row("old-shop").waitFor();
 
   await row("old-shop").getByRole("button", { name: "Remove" }).click();

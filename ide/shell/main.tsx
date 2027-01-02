@@ -13,6 +13,7 @@ import { isSearchKey, onMac } from "./keys.ts";
 import { Icon } from "./icon.tsx";
 import { List } from "./list.tsx";
 import { Log } from "./log.tsx";
+import { Mark } from "./mark.tsx";
 import { Menu, type OpenMenu } from "./menu.tsx";
 import { themes } from "./theme.ts";
 import { NO_KEY_SENTENCE, Notice, STOPPED, Sentence } from "./notice.tsx";
@@ -315,10 +316,14 @@ function Shell() {
           <main style={{ "--side-width": `${widths.side}px`, "--docs-width": `${widths.docs}px` } as React.CSSProperties}>
             <div className="side">
               {ui.busy && <div className="busy" role="progressbar" aria-label="Reading" />}
+              <a className="brand" href="/" title="All projects">
+                <Mark />
+                V-NOC
+              </a>
               <div className="head title">
-                <a className="project" href="/" title="All projects">
+                <span className="project" title={name}>
                   {name}
-                </a>
+                </span>
                 {buttons("view/title", { view: "vnoc.structure" }).map((item) => (
                   <button key={item.command} className="icon" title={item.title} aria-label={item.title} data-command={item.command} onClick={() => run(item.command)}>
                     {item.icon === undefined ? item.title : <Icon name={item.icon} />}
