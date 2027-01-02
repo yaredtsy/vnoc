@@ -14,6 +14,8 @@ export interface Panel {
   depth: number;
   /** `MAIN`, or `◇ EXPLORE: reserve_stock · from checkout_order` */
   label: string;
+  /** the names in an EXPLORE's header, which keep their own letters: `reserve_stock · from checkout_order`; null for MAIN */
+  name: string | null;
   /** `checkout_order calls reserve_stock at line 16`; null for MAIN */
   tooltip: string | null;
   active: boolean;
@@ -47,15 +49,17 @@ export function panelsOf(s: Pick<Session, "order" | "contexts" | "active">, root
   const panels = s.order.flatMap((id): Panel[] => {
     const c = s.contexts[id];
     if (!c || c.kind === "tour") return []; // a tour has its own section (docs/26-tours, TR18), not a panel of the structure
-    if (c.kind === "main" || c.call === null) return [{ id, kind: "main", depth: 0, label: "MAIN", tooltip: null, active: s.active === id, preview: false, closable: false }];
+    if (c.kind === "main" || c.call === null) return [{ id, kind: "main", depth: 0, label: "MAIN", name: null, tooltip: null, active: s.active === id, preview: false, closable: false }];
     const caller = callerName(c.call, root);
     const lines = linesOf(c.call);
+    const name = `${c.title} · from ${caller}`;
     return [
       {
         id,
         kind: "explore",
         depth: depthOf(id),
-        label: `◇ EXPLORE: ${c.title} · from ${caller}`,
+        label: `◇ EXPLORE: ${name}`,
+        name,
         tooltip: `${caller} calls ${c.title}${lines && lines.length > 0 ? ` at ${linesText(lines)}` : ""}`,
         active: s.active === id,
         preview: c.preview,

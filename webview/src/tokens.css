@@ -88,6 +88,7 @@
   --section-case: uppercase;
   --section-tracking: 0.025em;
   --section-button: 18px;
+  --panel-close: 16px; /* the ✕ of a panel's header */
   --count-bg: var(--card-badge-bg); /* the number beside it */
   --count-fg: var(--card-badge-fg);
   --count-pad: 6px;

@@ -50,6 +50,7 @@
   --section-case: none;
   --section-tracking: normal;
   --section-button: 22px;
+  --panel-close: 22px;
   --count-bg: transparent;
   --count-fg: var(--muted-foreground);
   --count-pad: 0px;

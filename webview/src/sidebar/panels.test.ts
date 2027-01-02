@@ -32,6 +32,7 @@ test("two or more contexts: headers; MAIN, then the EXPLORE under its parent, wi
   assert.deepEqual(panels.map((p) => p.id), [MAIN, exploreId(C1)]);
   const e = panels[1];
   assert.equal(e.label, "◇ EXPLORE: checkout_order · from checkout");
+  assert.deepEqual([panels[0].name, e.name], [null, "checkout_order · from checkout"]);
   assert.equal(e.tooltip, "checkout calls checkout_order at line 16");
   assert.deepEqual([e.kind, e.depth, e.active, e.preview, e.closable], ["explore", 1, false, true, true]);
   assert.deepEqual([panels[0].active, panels[0].preview, panels[0].closable, panels[0].tooltip], [true, false, false, null]);
