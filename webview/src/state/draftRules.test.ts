@@ -149,7 +149,7 @@ test("`written, not saved` goes when the file is saved, and the error does not g
 
 // 9.4b: conflict and gone
 test("a conflict says so and offers Reload and Show Diff; a gone function says so and offers Open in Editor and Copy Draft; editing and saving say nothing", () => {
-  assert.deepEqual(stateLine("conflict", "a.py"), { text: "Changed in the editor since you started", actions: ["reload", "showDiff"] });
+  assert.deepEqual(stateLine("conflict", "a.py"), { text: "Changed since you started", actions: ["reload", "showDiff"] });
   assert.deepEqual(stateLine("gone", "a.py"), { text: "Not found in a.py any more", actions: ["openInEditor", "copyDraft"] });
   assert.equal(stateLine("editing", "a.py"), null);
   assert.equal(stateLine("saving", "a.py"), null);
@@ -297,7 +297,7 @@ const marks: { name: string; facts: CodeFacts; mark: unknown; writable: boolean 
   { name: "code shown, a saved file, no draft: nothing to say, and it takes typing", facts: facts(), mark: null, writable: true },
   { name: "a draft that is editing: nothing to say, writable", facts: facts({ hasDraft: true, state: "editing" }), mark: null, writable: true },
   { name: "a draft that is saving: read-only while the host writes", facts: facts({ hasDraft: true, state: "saving" }), mark: null, writable: false },
-  { name: "a conflict: the line and its buttons, read-only", facts: facts({ hasDraft: true, state: "conflict" }), mark: { kind: "state", text: "Changed in the editor since you started", actions: ["reload", "showDiff"] }, writable: false },
+  { name: "a conflict: the line and its buttons, read-only", facts: facts({ hasDraft: true, state: "conflict" }), mark: { kind: "state", text: "Changed since you started", actions: ["reload", "showDiff"] }, writable: false },
   { name: "gone: the file's name, Open in Editor and Copy Draft, read-only", facts: facts({ hasDraft: true, state: "gone" }), mark: { kind: "state", text: "Not found in m.py any more", actions: ["openInEditor", "copyDraft"] }, writable: false },
   { name: "the file has unsaved changes in a tab, no draft (E5, up front): Save to edit here, read-only", facts: facts({ dirty: true }), mark: { kind: "saveFirst", text: "Save m.py to edit here" }, writable: false },
   { name: "the same, and the last Save wrote into the buffer: the line says what happened and what to do", facts: facts({ dirty: true, notice: written }), mark: { kind: "saveFirst", text: "Written into m.py, not saved. Save to edit here" }, writable: false },
@@ -308,7 +308,7 @@ const marks: { name: string; facts: CodeFacts; mark: unknown; writable: boolean 
   { name: "another card holds it and the file is dirty: the holder is what matters", facts: facts({ held: { in: "card", key: "a.py::m", name: null }, dirty: true }), mark: { kind: "elsewhere", in: "card", key: "a.py::m", text: "Being edited in another card" }, writable: false },
   { name: "what the last Save did, written, in a file that is saved now", facts: facts({ notice: written }), mark: { kind: "notice", notice: written }, writable: true },
   { name: "a failed save keeps the draft editing, with the reason", facts: facts({ hasDraft: true, state: "editing", notice: failed }), mark: { kind: "notice", notice: failed }, writable: true },
-  { name: "a conflict wins over a notice", facts: facts({ hasDraft: true, state: "conflict", notice: failed }), mark: { kind: "state", text: "Changed in the editor since you started", actions: ["reload", "showDiff"] }, writable: false },
+  { name: "a conflict wins over a notice", facts: facts({ hasDraft: true, state: "conflict", notice: failed }), mark: { kind: "state", text: "Changed since you started", actions: ["reload", "showDiff"] }, writable: false },
 ];
 for (const r of marks) {
   test(`a card's code: ${r.name}`, () => {

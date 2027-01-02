@@ -39,13 +39,13 @@ const lines: { name: string; input: Parameters<typeof docLine>[0]; expect: unkno
   { name: "the file has unsaved changes: Save <file> first", input: { refused: true, busy: false, asking: "docs", state: null, file }, expect: { kind: "refusal" } },
   { name: "the canvas has it, said on the docs tab", input: { refused: false, busy: true, asking: "docs", state: null, file }, expect: { kind: "busy", text: "Already being edited in the canvas" } },
   { name: "the docs tab has it, said on the canvas", input: { refused: false, busy: true, asking: "canvas", state: null, file }, expect: { kind: "busy", text: "Already being edited in the docs tab" } },
-  { name: "a conflict: the card's line and buttons", input: { refused: false, busy: false, asking: "docs", state: "conflict", file }, expect: { kind: "state", text: "Changed in the editor since you started", actions: ["reload", "showDiff"] } },
+  { name: "a conflict: the card's line and buttons", input: { refused: false, busy: false, asking: "docs", state: "conflict", file }, expect: { kind: "state", text: "Changed since you started", actions: ["reload", "showDiff"] } },
   { name: "gone: the file's name, Open in Editor and Copy Draft", input: { refused: false, busy: false, asking: "docs", state: "gone", file }, expect: { kind: "state", text: "Not found in overview.md any more", actions: ["openInEditor", "copyDraft"] } },
   { name: "written, not saved", input: { refused: false, busy: false, asking: "docs", state: null, file, notice: noticeFor("written", file) }, expect: { kind: "notice", notice: { kind: "written", text: "Written into overview.md, not saved." } } },
   { name: "a failed save", input: { refused: false, busy: false, asking: "docs", state: "editing", file, notice: noticeFor("error", file, "the host is gone") }, expect: { kind: "notice", notice: { kind: "error", text: "Could not save: the host is gone" } } },
   { name: "the refusal wins over the other page's draft, which wins over a conflict, which wins over a notice", input: { refused: true, busy: true, asking: "docs", state: "conflict", file, notice: noticeFor("written", file) }, expect: { kind: "refusal" } },
   { name: "the other page's draft wins over a conflict and a notice", input: { refused: false, busy: true, asking: "docs", state: "conflict", file, notice: noticeFor("written", file) }, expect: { kind: "busy", text: "Already being edited in the canvas" } },
-  { name: "a conflict wins over a notice", input: { refused: false, busy: false, asking: "docs", state: "conflict", file, notice: noticeFor("written", file) }, expect: { kind: "state", text: "Changed in the editor since you started", actions: ["reload", "showDiff"] } },
+  { name: "a conflict wins over a notice", input: { refused: false, busy: false, asking: "docs", state: "conflict", file, notice: noticeFor("written", file) }, expect: { kind: "state", text: "Changed since you started", actions: ["reload", "showDiff"] } },
 ];
 for (const r of lines) test(`the line above the editor: ${r.name}`, () => assert.deepEqual(docLine(r.input), r.expect));
 

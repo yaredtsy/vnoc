@@ -219,7 +219,7 @@ export type DraftAction = "reload" | "showDiff" | "openInEditor" | "copyDraft";
 export function stateLine(state: DraftState, file: string): { text: string; actions: DraftAction[] } | null {
   switch (state) {
     case "conflict":
-      return { text: "Changed in the editor since you started", actions: ["reload", "showDiff"] };
+      return { text: "Changed since you started", actions: ["reload", "showDiff"] };
     case "gone":
       return { text: `Not found in ${file} any more`, actions: ["openInEditor", "copyDraft"] };
     default:

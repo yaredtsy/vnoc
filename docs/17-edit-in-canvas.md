@@ -74,7 +74,7 @@ reading ──first keystroke that makes the text differ──► editing ──
 | reading | Monaco **writable**: the code, with no draft. When the file has unsaved changes in a tab it is read-only, with "Save `<file>` to edit here" and a **Save** button in one line above the code (the code area, not the header); the line replaces "unsaved in editor". Another card holding the node's draft: read-only, "Being edited in another card", a click reveals that card |
 | editing | Monaco writable, a dirty dot when the text differs from the start, **Save** and **Discard** in the card's header (below) |
 | saving | the same, read-only, with the buttons disabled, for the time one request takes |
-| conflict | "Changed in the editor since you started": **Reload** (keep nothing: the draft goes and the card shows the file as it is), **Show Diff** (the draft against the file) |
+| conflict | "Changed since you started": **Reload** (keep nothing: the draft goes and the card shows the file as it is), **Show Diff** (the draft against the file) |
 | gone | "Not found in `<file>` any more": **Open in Editor**, **Copy Draft** |
 
 A card that leaves the screen (its parent collapsed, scrolled away, its code hidden) keeps its draft: the store keeps it, so there is no question (decided 2026-11-16, 9.5). What can be lost is the canvas itself closing: §7.
