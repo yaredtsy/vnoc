@@ -865,15 +865,29 @@ button.icon:hover {
   border-top: 1px solid var(--border);
 }
 
+/* its words, its number and its button stand under those of the Tours header above it: the same gaps and the same sizes */
 .attention .head {
+  gap: 4px;
+  padding-right: 8px;
   border: 0;
+}
+
+.attention .head button[data-more] {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 5px;
+  color: var(--muted-foreground);
 }
 
 .attention button.fold {
   display: flex;
   flex: 1;
   align-items: center;
-  gap: 4px;
+  gap: 2px;
   min-width: 0;
   height: 32px;
   padding: 0 8px;
@@ -890,6 +904,7 @@ button.icon:hover {
 }
 
 .attention .count {
+  margin-left: 6px;
   color: var(--muted-foreground);
   font-weight: 400;
 }
