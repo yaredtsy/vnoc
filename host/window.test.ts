@@ -215,7 +215,7 @@ test("the code of a card: the range's text, its version, the indent of its first
 test("the code of a whole file: all of it; one that is gone or not text says so in a sentence", async (t) => {
   const w = open(t);
   w.documents.set(APP, { content: SOURCE, version: 7, dirty: false });
-  assert.deepEqual(await w.vnoc.handlers.code({ path: "app.py", range: null }), { text: SOURCE, version: 7, prefix: "", eol: "\r\n", dirty: false });
+  assert.deepEqual(await w.vnoc.handlers.code({ path: "app.py", range: null }), { text: SOURCE, range: { start: { line: 0, character: 0 }, end: { line: 3, character: 0 } }, version: 7, prefix: "", eol: "\r\n", dirty: false });
   w.documents.set(APP, { content: "a\0b", version: 1, dirty: false });
   await assert.rejects(w.vnoc.handlers.code({ path: "app.py", range: null }), { message: "app.py is not a text file." });
   await assert.rejects(w.vnoc.handlers.code({ path: "../outside", range: null }), /outside the opened folder/);

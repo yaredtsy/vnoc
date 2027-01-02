@@ -42,6 +42,16 @@ const setTheme = themes();
 /** the one button of each notice */
 const BUTTON: Record<NoticeKind, string> = { untrusted: "Trust This Folder", coreStopped: "Try Again" };
 
+/** What a reload of the tab comes back to. The pages' drafts share the room: with none left it is not kept, and the shell goes on. */
+function keep(key: string, value: string | null): void {
+  try {
+    if (value === null) sessionStorage.removeItem(key);
+    else sessionStorage.setItem(key, value);
+  } catch (e) {
+    console.warn("V-NOC: what is open could not be kept", e);
+  }
+}
+
 /** What has the keyboard: the shell's element, and what is focused in it when it is a page's frame. */
 function held(): HTMLElement[] {
   const outer = document.activeElement as HTMLElement | null;
@@ -252,15 +262,13 @@ function Shell() {
 
   useEffect(() => {
     docsOpen.current = docs !== null;
-    if (docs === null) sessionStorage.removeItem(DOCS_KEY);
-    else sessionStorage.setItem(DOCS_KEY, "open");
+    keep(DOCS_KEY, docs === null ? null : "open");
   }, [docs]);
 
   useEffect(() => {
     codeOpen.current = code;
-    if (code) sessionStorage.setItem(CODE_KEY, "open");
-    else sessionStorage.removeItem(CODE_KEY);
-    sessionStorage.setItem(FRONT_KEY, asked);
+    keep(CODE_KEY, code ? "open" : null);
+    keep(FRONT_KEY, asked);
   }, [code, asked]);
 
   useEffect(() => {

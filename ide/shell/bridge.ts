@@ -25,6 +25,8 @@ let acquired = false;
         else sessionStorage.setItem(KEY, JSON.stringify(state));
       } catch (e) {
         console.warn("V-NOC: the page's state could not be kept", e); // no room left
+        // what was kept before is older than what the page holds: after a reload it would pass for the newest, over the server's copy of the drafts
+        sessionStorage.removeItem(KEY);
       }
       return state;
     },

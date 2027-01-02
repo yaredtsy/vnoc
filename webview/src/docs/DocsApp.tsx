@@ -15,7 +15,7 @@ import type { StructureResult } from "@vnoc/shared/messages.ts";
 import { MISSING_PIN, docTarget, findNode, missingAsNode, pathTo } from "@vnoc/shared/tree.ts";
 import { on, post, request } from "../host.ts";
 import { useCalls } from "../state/calls.ts"; // a selected call card is its callee: the tab needs the trees the host holds, as the canvas does
-import "../state/draftFeed.ts"; // the docs tab tells the host its drafts, and takes the host's copy when it starts with none (docs/17-edit-in-canvas.md §8, 9.6)
+import "../state/pageDrafts.ts"; // the docs tab tells the host its drafts, and takes the host's copy when it starts with none (docs/17-edit-in-canvas.md §8, 9.6)
 import { useDrafts } from "../state/drafts.ts";
 import { useSession } from "../state/session.ts";
 import { pin, useView } from "../state/view.ts";

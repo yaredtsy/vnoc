@@ -98,7 +98,7 @@ export function settleTyping(drafts: Drafts, key: string, text: string): Drafts 
  * `text` creates the draft from it, with no request. `card` is the card that shows it (a doc's is the node), `key` the node (a doc's is its path).
  */
 export interface Baseline {
-  kind?: "doc";
+  kind?: "doc" | "file";
   card: string;
   key: string;
   path: string;

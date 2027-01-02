@@ -4,7 +4,7 @@ import type { CodeResult, Range } from "@vnoc/shared/messages";
 
 import { indentOf, linesOf, withComments } from "../definition.ts";
 import type { Doc } from "../editor.ts";
-import { WHOLE_EDIT_BYTES, isVnocFile, tooLargeToEditText, vnocFileText } from "../saveDraft.ts";
+import { WHOLE_EDIT_BYTES, isVnocFile, tooLargeToEditText, vnocFileText, wholeRange } from "../saveDraft.ts";
 import { fileIn } from "./inFolder.ts";
 import type { Pieces } from "./index.ts";
 
@@ -36,7 +36,7 @@ export function codeCommands({ editor }: Pieces) {
       const text = doc.text();
       if (text.includes("\0")) throw new Error(`${relative} is not a text file.`);
       const readOnly = isVnocFile(relative) ? vnocFileText(relative) : (doc.readOnly ?? (Buffer.byteLength(text) > WHOLE_EDIT_BYTES ? tooLargeToEditText(relative) : undefined));
-      return { text, version: doc.version, prefix: "", eol: doc.eol, dirty: doc.dirty, ...(readOnly === undefined ? {} : { readOnly }) };
+      return { text, range: wholeRange(text), version: doc.version, prefix: "", eol: doc.eol, dirty: doc.dirty, ...(readOnly === undefined ? {} : { readOnly }) };
     } catch (e) {
       const why = REFUSED[(e as NodeJS.ErrnoException).code ?? ""];
       throw why ? new Error(`${relative} ${why}`) : e;

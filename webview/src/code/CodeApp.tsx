@@ -13,9 +13,15 @@ import { findNode } from "@vnoc/shared/tree.ts";
 import { post, request } from "../host.ts";
 import { languageOf } from "../node-card/languages.ts";
 import { useCalls } from "../state/calls.ts";
+import { useConnection } from "../state/connection.ts";
+import { ACTION_TEXT, AWAY, type DraftAction, canSave, stateLine } from "../state/draftRules.ts";
+import { useDrafts } from "../state/drafts.ts";
 import { useHeld } from "../state/held.ts";
 import { CodeView, type Text } from "./CodeView.tsx";
+import { copyCode, discardCode, draftStamp, forgetUndo, renamed, saveCode, setMore, setWrote, showDiffCode, useWrote } from "./edit.ts";
+import { holds, takesTyping } from "./editRules.ts";
 import { GoToLine } from "./GoToLine.tsx";
+import { Line } from "./Line.tsx";
 import { type Resolved, crumbsOf, inText, nodeShown, placeShown, removedFrom, resolve } from "./place.ts";
 import { type Shown, keepShown, setShownPath, shownBefore, useCode } from "./state.ts";
 
@@ -25,10 +31,18 @@ interface Crumbs {
   nodes: (TreeNode | string)[];
 }
 
+/** The model of a node's or a file's key: a file that has a node and one that has none are the same. */
+const modelOf = (key: string) => (key.includes("::") ? key : `file:${key}`);
+
+const fileName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
+
+const structureNow = () => useCode.getState().structure;
+
 /** What the page draws: code, or one sentence. What came before stays until the next is there. */
 type View =
   | { kind: "nothing" }
-  | { kind: "code"; crumbs: Crumbs; text: Text }
+  /** `stamp`: how often the node's draft had started or ended when this was read. `readOnly`: why it takes no typing */
+  | { kind: "code"; crumbs: Crumbs; text: Text; stamp: number; readOnly?: string }
   /** `file`: a button that shows it */
   | { kind: "sentence"; words: string; crumbs: Crumbs; file?: string; path: string };
 
@@ -78,35 +92,72 @@ export function CodeApp() {
 
   // what is to be read: the same words for the same text, so that nothing is asked twice
   const found = resolved?.found;
-  const wanted = !found || found.kind === "gone" ? null : found.kind === "file" ? { path: found.path, range: null } : { path: found.node.path, range: found.node.kind === "file" ? null : found.node.range };
-  const key = JSON.stringify([resolved?.n, found?.kind, found?.kind === "node" ? found.node.id : found?.kind === "gone" ? found.id : null, wanted, structure?.revision, structure?.epoch, disk]);
+  /** what a draft of the target is held by */
+  const target = !found ? null : found.kind === "gone" ? found.id : found.kind === "file" ? found.path : found.node.kind === "file" ? found.node.path : found.node.id;
+  const drafted = useDrafts((s) => target !== null && target in s.drafts);
+  // after a save, and until the index says something newer, the node's lines are where the save's answer said
+  const wrote = useWrote((s) => (target === null ? undefined : s.at[target]));
+  const fresh = wrote !== undefined && wrote.revision === structure?.revision && wrote.epoch === structure?.epoch;
+  const wanted =
+    !found || found.kind === "gone"
+      ? null
+      : found.kind === "file"
+        ? { path: found.path, range: null }
+        : { path: found.node.path, range: found.node.kind === "file" ? null : fresh ? wrote.range : found.node.range };
+  const key = JSON.stringify([resolved?.n, found?.kind, target, wanted, structure?.revision, structure?.epoch, disk, drafted]);
 
   // only the answer to the last ask is drawn
   const asked = useRef(0);
   useEffect(() => {
     const ask = ++asked.current;
-    if (!structure || !resolved) return;
+    if (!structure || !resolved || target === null) return;
     const { found, place } = resolved;
+    const node = found.kind === "node" ? found.node : null;
+    const draft = useDrafts.getState().drafts[target];
+    // what has a draft is not read: the editor shows the draft, and this is only which node that is
+    if (draft) {
+      const text: Text = { model: modelOf(target), key: target, language: languageOf(draft.path), text: null, base: null, firstLine: draft.range.start.line + 1, shown: { start: draft.range.start, removed: [] }, node: node?.id ?? null, path: draft.path, place };
+      setView({ kind: "code", crumbs: crumbsFor(structure.root, node, draft.path), text, stamp: draftStamp(target) });
+      return;
+    }
     if (found.kind === "gone") {
       const name = found.id.includes("::") ? found.id.slice(found.id.indexOf("::") + 2) : found.id;
       setView({ kind: "sentence", words: `${name} is not in the code any more.`, crumbs: crumbsFor(structure.root, null, found.path), file: found.path, path: found.path });
       return;
     }
-    const node = found.kind === "node" ? found.node : null;
     const { path, range } = wanted!;
     const crumbs = crumbsFor(structure.root, node, path);
+    const stamp = draftStamp(target);
     request("code", { path, range }).then(
       (code: CodeResult) => {
-        if (ask !== asked.current) return;
+        // a key came first: what was read is older than what the model holds
+        if (ask !== asked.current || stamp !== draftStamp(target)) return;
         const raw = code.text.replace(/\r\n?/g, "\n");
-        const start = range?.start ?? { line: 0, character: 0 };
+        const read = code.range ?? range;
+        const start = read?.start ?? { line: 0, character: 0 };
+        // the index has caught up with a save: a node that no longer holds all of what was written is shorter than what was typed
+        if (wrote && !fresh) {
+          if (range !== null && read && !holds(read, wrote.range)) {
+            setMore(target, true);
+            forgetUndo.set(target, null); // undo would bring the other lines back into the node, and Save would write them twice
+          }
+          setWrote(target, null);
+        }
+        const base =
+          code.readOnly !== undefined || code.dirty || !read
+            ? null
+            : { ...(range === null ? { kind: "file" as const } : {}), card: target, key: target, path, range: read, version: code.version, text: code.text, prefix: code.prefix, eol: code.eol };
         setView({
           kind: "code",
           crumbs,
+          stamp,
+          readOnly: code.readOnly,
           text: {
-            model: node && node.kind !== "file" ? node.id : `file:${path}`,
+            model: modelOf(target),
+            key: target,
             language: languageOf(path),
             text: dedent(raw, code.prefix),
+            base,
             firstLine: start.line + 1,
             shown: { start, removed: removedFrom(raw, code.prefix) },
             node: node?.id ?? null,
@@ -119,6 +170,37 @@ export function CodeApp() {
     );
   }, [key]);
 
+  // what is on the screen, which can be another node than the target while that one is read
+  const screen = view.kind === "code" ? view.text : null;
+  const draft = useDrafts((s) => (screen ? s.drafts[screen.key] : undefined));
+  const baseline = useDrafts((s) => screen !== null && s.baselines[screen.key] !== undefined);
+  const notice = useDrafts((s) => (screen ? s.notices[screen.key] : undefined));
+  const away = useConnection((s) => s.away);
+  const stale = view.kind === "code" && screen !== null && view.stamp !== draftStamp(screen.key);
+  const text = useMemo((): Text | null => {
+    if (!screen) return null;
+    if (draft) {
+      const lines = draft.text.split("\n");
+      return { ...screen, text: draft.text, base: null, firstLine: draft.range.start.line + 1, shown: { start: draft.range.start, removed: lines.map((_, i) => (i === 0 ? 0 : draft.prefix.length)) } };
+    }
+    return stale ? { ...screen, text: null, base: null } : screen;
+  }, [screen, draft, stale]);
+
+  // the node on the screen has a new name (its own save): what is drawn is the same, under the new key
+  useEffect(() => {
+    const moved = (from: string, to: string) =>
+      setView((v) => (v.kind === "code" && v.text.key === from ? { ...v, stamp: draftStamp(to), text: { ...v.text, key: to, model: to, node: to, text: null, base: null } } : v));
+    renamed.add(moved);
+    return () => void renamed.delete(moved);
+  }, []);
+
+  // a line about a save is of the node that was saved, and goes when it is left
+  const onScreen = screen?.key ?? null;
+  useEffect(() => () => void (onScreen !== null && setMore(onScreen, false)), [onScreen]);
+  const more = useWrote((s) => onScreen !== null && s.more.has(onScreen));
+  const screenKey = useRef<string | null>(null);
+  screenKey.current = onScreen;
+
   const path = view.kind === "code" ? view.text.path : view.kind === "sentence" ? view.path : null;
   useEffect(() => setShownPath(path), [path]);
   // *Open in …* starts at what is shown, a sentence too
@@ -127,7 +209,6 @@ export function CodeApp() {
     if (sentence) post({ type: "codeDrawn", node: null, path: sentence.path, firstLine: 1, line: 1 });
   }, [sentence]);
 
-  const text = view.kind === "code" ? view.text : null;
   const lines = text ? text.shown.removed.length : 0;
 
   /** A line of the file: in the text it is gone to, outside it the file is shown there; `words` when there is no such line. */
@@ -165,7 +246,12 @@ export function CodeApp() {
   // the keys work wherever in the page the keyboard is
   useEffect(() => {
     const keys = (e: KeyboardEvent) => {
-      if (e.code === "KeyG" && e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
+      // Save, never the browser's box: by the letter, and by the place of the key on a layout that has no Latin letters
+      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && (e.key.toLowerCase() === "s" || (e.code === "KeyS" && !/^[a-z]$/i.test(e.key)))) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (screenKey.current !== null) void saveCode(screenKey.current, structureNow);
+      } else if (e.code === "KeyG" && e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
         e.preventDefault();
         e.stopPropagation();
         setLine(true);
@@ -197,12 +283,22 @@ export function CodeApp() {
 
   // a draft in a card of these lines, of one inside or around what is shown: the line says so, and a click goes to that card
   const inCards = useHeld((s) => s.canvas);
-  const shown = text ? (text.node ?? text.path) : null;
+  const shown = screen?.key ?? null;
   const by = shown === null ? null : heldBy(structure?.root, shown, inCards.map((d) => d.key));
   const holder = inCards.find((d) => d.key === by);
   const held = holder && { card: holder.card, text: heldText("a card", by === shown ? null : ((structure && findNode(structure.root, holder.key)?.name) ?? holder.key)) };
 
   const crumbs = view.kind === "nothing" ? null : view.crumbs;
+  const writable = text !== null && takesTyping(draft, baseline, held !== undefined);
+  const file = fileName(screen?.path ?? "");
+  const showFile = () => screen && useCode.setState(({ follow }) => ({ follow: placeShown(follow, screen.path, null) }));
+  const act: Record<DraftAction, () => void> = {
+    reload: () => screen && discardCode(screen.key),
+    showDiff: () => screen && showDiffCode(screen.key),
+    openInEditor: showFile,
+    copyDraft: () => screen && copyCode(screen.key),
+  };
+  const state = draft ? stateLine(draft.state, file) : null;
   return (
     <div className="code-page">
       <nav className="crumbs" aria-label="Where this code is">
@@ -213,14 +309,32 @@ export function CodeApp() {
             {typeof node === "string" ? <span>{node}</span> : <button onClick={() => showNode(node)}>{node.name}</button>}
           </span>
         ))}
+        {screen && draft && (
+          // a press of one keeps the keyboard in the code
+          <span className="actions" onMouseDown={(e) => e.preventDefault()}>
+            <button className="primary" disabled={!canSave(draft) || away} onClick={() => void saveCode(screen.key, structureNow)}>
+              Save
+            </button>
+            <button disabled={draft.state === "saving"} onClick={() => discardCode(screen.key)}>
+              Discard
+            </button>
+          </span>
+        )}
       </nav>
-      {held && (
+      {held && !draft && (
         <button className="held" title={`${held.text}: one draft for the same lines. Click to show it.`} onClick={() => post({ type: "intent", context, intent: { type: "reveal", id: held.card, canvas: true } })}>
           {held.text}
         </button>
       )}
+      {state && <Line text={state.text} actions={state.actions.map((a) => ({ label: a === "openInEditor" ? "Show the File" : ACTION_TEXT[a].label, tip: ACTION_TEXT[a].tip, run: act[a] }))} />}
+      {draft && away && <Line text={AWAY.text} />}
+      {notice && !away && <Line text={notice.text} error={notice.kind === "error"} />}
+      {view.kind === "code" && !draft && view.readOnly !== undefined && <Line text={view.readOnly} />}
+      {more && !draft && screen?.node && (
+        <Line text={`${file} got more than ${(structure && findNode(structure.root, screen.node)?.name) ?? "this"}: it is in the file.`} actions={[{ label: "Show the File", tip: "Show the whole file", run: showFile }]} />
+      )}
       <div className="place">
-        <CodeView shown={text} onEditor={onEditor} />
+        <CodeView shown={text} writable={writable} onEditor={onEditor} />
         {view.kind === "nothing" && <div className="sentence">Select a function, a class or a file to see its code.</div>}
         {view.kind === "sentence" && (
           <div className="sentence" role="status">

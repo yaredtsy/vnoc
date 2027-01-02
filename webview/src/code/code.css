@@ -174,3 +174,57 @@ body {
   position: absolute;
   inset: 0;
 }
+
+/* a line above the code: what happened to the draft, or why the code takes no typing */
+.note {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  padding: 3px 12px;
+  color: var(--muted-foreground);
+  overflow-wrap: anywhere;
+}
+
+.note.error {
+  color: var(--destructive);
+}
+
+.note button,
+.crumbs .actions button {
+  flex: none;
+  padding: 1px 10px;
+  border: 1px solid var(--card-border);
+  border-radius: 2px;
+  background: var(--card);
+  color: var(--foreground);
+  font: inherit;
+  cursor: pointer;
+}
+
+/* Save and Discard, at the right of the path: the path is cut before they are */
+.crumbs .actions {
+  display: flex;
+  flex: none;
+  gap: 6px;
+  margin-left: auto;
+  padding-left: 8px;
+}
+
+.crumbs .actions button {
+  color: var(--foreground);
+  line-height: 16px;
+}
+
+.crumbs .actions button.primary {
+  border-color: transparent;
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+
+.note button:disabled,
+.crumbs .actions button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}

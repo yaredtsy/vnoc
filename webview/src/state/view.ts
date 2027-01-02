@@ -8,6 +8,7 @@ import { vscode } from "../host.ts";
 import { DEFAULT_TOURS_SHARE } from "../sidebar/tours/split.ts";
 import { type Drafts } from "./draftRules.ts";
 import { useDrafts } from "./drafts.ts";
+import { draftIds } from "./loads.ts";
 
 interface Saved {
   codeOpen?: string[];
@@ -81,11 +82,6 @@ interface View {
 }
 
 const saved = vscode.getState<Saved>() ?? {};
-
-/** This load of the page, and the earlier ones of its frame: by these a page knows that it wrote the host's copy of its drafts last. */
-export const pageLoad = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
-export const earlierLoads: readonly string[] = saved.draftIds ?? [];
-const draftIds = [...earlierLoads, pageLoad].slice(-20);
 
 export const useView = create<View>(() => ({
   codeOpen: new Set(saved.codeOpen),
