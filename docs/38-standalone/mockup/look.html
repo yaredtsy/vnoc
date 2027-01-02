@@ -1,0 +1,129 @@
+<!doctype html>
+<!-- The look of the homepage and of the sidebar (docs/38-standalone/07-the-look.md). A drawing, not code to copy.
+     Open it with ?view=home|empty|one|many|window and &theme=dark|light. -->
+<html lang="en">
+<meta charset="utf-8" />
+<title>The look</title>
+<link rel="stylesheet" href="../../../webview/node_modules/@vscode/codicons/dist/codicon.css" />
+<style>
+  :root {
+    --bg: #1f1f1f; --side: #181818; --fg: #cccccc; --bright: #ffffff; --muted: #9d9d9d; --line: #2b2b2b; --hover: #2a2d2e; --sel: #04395e; --sel-fg: #fff;
+    --input: #313131; --input-line: #3c3c3c; --card: #252526; --card-line: #454545; --focus: #0078d4; --dot: #cccccc38; --edge: #cccccc59;
+    --brand: #2fd27a; --brand-line: #2fd27a; --folder: #4e94ce; --file: #8a8f96; --class: #ee9d28; --function: #b180d7; --guide: #ffffff14;
+  }
+  :root[data-theme="light"] {
+    --bg: #ffffff; --side: #f8f8f8; --fg: #3b3b3b; --bright: #1f1f1f; --muted: #616161; --line: #e5e5e5; --hover: #ebebeb; --sel: #dcebf9; --sel-fg: #000;
+    --input: #ffffff; --input-line: #cecece; --card: #f8f8f8; --card-line: #c8c8c8; --focus: #005fb8; --dot: #3b3b3b30; --edge: #3b3b3b55;
+    --brand: #1fae60; --brand-line: #237a4a; --folder: #2f6fa8; --file: #6f757c; --class: #b8730a; --function: #8a4fbf; --guide: #00000014;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { background: var(--bg); color: var(--fg); font: 13px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; }
+  .dots { background-image: radial-gradient(var(--dot) 1px, transparent 1px); background-size: 24px 24px; }
+  button { font: inherit; color: inherit; }
+  a { color: inherit; text-decoration: none; }
+
+  /* the homepage */
+  .home { min-height: 100%; padding: 96px 32px 64px; }
+  .tree { position: relative; width: min(820px, 100%); margin: 0 auto; padding-left: 208px; }
+  .root { position: absolute; top: 0; left: 0; display: flex; align-items: center; gap: 12px; height: 58px; color: var(--bright); font-size: 22px; font-weight: 650; letter-spacing: -0.01em; }
+  .root svg { width: 38px; height: 38px; }
+  .edges { position: absolute; top: 0; left: 132px; width: 76px; height: 100%; overflow: visible; fill: none; stroke: var(--edge); stroke-width: 1.25; }
+  .edges .on { stroke: var(--brand-line); stroke-width: 2; }
+  .edges .add { stroke-dasharray: 3 4; }
+  .tree ul { margin: 0; padding: 0; list-style: none; }
+  .tree li { height: 58px; margin-bottom: 12px; }
+  .node { display: flex; align-items: center; gap: 16px; height: 58px; padding: 0 16px 0 17px; border: 1px solid var(--card-line); border-left: 3px solid var(--card-line); border-radius: 4px; background: var(--card); }
+  a.node.on { border-color: var(--brand-line); }
+  .node .text { flex: 1; min-width: 0; line-height: 1.4; }
+  .node .name, .node .path { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .node .name { color: var(--bright); font-size: 14px; font-weight: 600; }
+  .node .path, .node .when { color: var(--muted); }
+  .node.gone { background: var(--bg); }
+  .node.gone .name { color: var(--muted); }
+  .node.add { border-style: dashed; background: var(--bg); }
+  .node.add .name { font-weight: 500; }
+  .node code { color: var(--bright); font: 12px ui-monospace, Menlo, monospace; }
+  .plain { flex: none; height: 26px; padding: 0 10px; border: 1px solid var(--card-line); border-radius: 4px; background: none; }
+
+  /* the window */
+  .window { display: flex; height: 100%; }
+  .side { display: flex; flex-direction: column; flex: none; width: 300px; border-right: 1px solid var(--line); background: var(--side); }
+  .brand { display: flex; align-items: center; gap: 8px; height: 35px; padding: 0 12px; border-bottom: 1px solid var(--line); color: var(--bright); font-weight: 600; }
+  .brand svg { width: 17px; height: 17px; }
+  .project { display: flex; align-items: center; height: 34px; padding: 4px 8px 0 12px; }
+  .project b { flex: 1; min-width: 0; overflow: hidden; color: var(--bright); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+  .icon { display: flex; align-items: center; justify-content: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--muted); }
+  .search { display: flex; align-items: center; gap: 7px; height: 28px; margin: 4px 8px 6px; padding: 0 8px; border: 1px solid var(--input-line); border-radius: 5px; color: var(--muted); }
+  .search i, .focus > i { font-size: 15px; }
+  .focus { display: flex; align-items: center; gap: 6px; height: 28px; margin: 0 8px 4px; padding: 0 2px 0 8px; border-radius: 5px; background: var(--hover); }
+  .focus span { flex: 1; min-width: 0; overflow: hidden; color: var(--muted); text-overflow: ellipsis; white-space: nowrap; }
+  .focus span b { color: var(--bright); font-weight: 600; }
+  .focus > i { color: var(--muted); }
+  .rows { flex: 1; overflow: hidden; padding-top: 2px; }
+  .row { position: relative; display: flex; align-items: center; height: 24px; margin: 0 6px; padding-right: 4px; border-radius: 4px; }
+  .row .guide { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--guide); }
+  .row .chev { flex: none; width: 16px; color: var(--muted); font-size: 14px; text-align: center; }
+  .row .kind { flex: none; width: 16px; margin: 0 6px 0 3px; font-size: 16px; }
+  .row .label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row .icon { flex: none; }
+  .row.hover { background: var(--hover); }
+  .row.sel { background: var(--sel); color: var(--sel-fg); }
+  .row.sel .icon { color: inherit; }
+  .tours { display: flex; align-items: center; gap: 4px; height: 32px; padding: 0 8px 0 10px; border-top: 1px solid var(--line); font-weight: 600; }
+  .tours .chev { color: var(--muted); font-size: 14px; }
+  .tours .count { color: var(--muted); font-weight: 400; }
+  .tours .space { flex: 1; }
+  .canvas { position: relative; flex: 1; }
+  .bar { display: flex; align-items: center; gap: 10px; height: 35px; padding: 0 12px; border-bottom: 1px solid var(--line); background: var(--bg); color: var(--bright); font-weight: 600; }
+</style>
+<body></body>
+<script>
+  const q = new URLSearchParams(location.search);
+  document.documentElement.dataset.theme = q.get("theme") ?? "dark";
+  const view = q.get("view") ?? "home";
+  const MARK = '<svg viewBox="20 12 200 232" fill="var(--brand)" aria-hidden="true"><path d="M212,200a36,36,0,1,1-69.85-12.25l-53-34.05a36,36,0,1,1,0-51.4l53-34a36.09,36.09,0,1,1,8.67,13.45l-53,34.05a36,36,0,0,1,0,24.5l53,34.05A36,36,0,0,1,212,200Z"/></svg>';
+  const ci = (name, more = "") => `<i class="codicon codicon-${name} ${more}"></i>`;
+  const P = [["minicart", "~/code/minicart", "Opened today"], ["chess-notes", "~/code/chess-notes", "Opened Dec 29"], ["orders-api", "~/work/shop/services/orders-api", "Opened Dec 18"], ["old-shop", "~/code/old-shop", null], ["letterpress", "~/code/letterpress", "Opened Nov 30, 2026"]];
+  const MANY = [...P, ...["ledger", "parcel-tracker", "weather-station", "recipes", "tide-tables"].map((n) => [n, `~/code/${n}`, "Opened Oct 12, 2026"])];
+
+  function home(list) {
+    const STEP = 70, MID = 29;
+    const edge = (i, more) => { const y = MID + i * STEP; return `<path class="${more}" d="M0,${MID} C${i ? "44," + MID + " 24," + y : "30," + MID + " 46," + y} 76,${y}"/>`; };
+    const hovered = list.length > 2 ? 1 : -1;
+    const nodes = list.map(([name, path, when], i) => when === null
+      ? `<li><div class="node gone"><span class="text"><span class="name">${name}</span><span class="path">${path}</span></span><span class="when">Not found</span><button class="plain">Remove</button></div></li>`
+      : `<li><a class="node ${i === hovered ? "on" : ""}" href="#"><span class="text"><span class="name">${name}</span><span class="path">${path}</span></span><span class="when">${when}</span></a></li>`);
+    const order = list.map((_, i) => i).sort((a, b) => (a === hovered) - (b === hovered));
+    document.body.className = "dots";
+    document.body.innerHTML = `<div class="home"><div class="tree"><div class="root">${MARK}V-NOC</div>
+      <svg class="edges" aria-hidden="true">${edge(list.length, "add")}${order.map((i) => edge(i, i === hovered ? "on" : "")).join("")}</svg>
+      <ul>${nodes.join("")}<li><div class="node add"><span class="text"><span class="name">${list.length ? "Add a project" : "Open your first project"}</span><span class="path">Run <code>vnoc ui</code> in its folder</span></span><button class="plain">Copy Command</button></div></li></ul></div></div>`;
+  }
+
+  function window_() {
+    const row = (d, kind, name, o = {}) => {
+      const look = { folder: ["folder", "--folder"], file: ["file-code", "--file"], class: ["symbol-class", "--class"], fn: ["symbol-method", "--function"] }[kind];
+      const guides = Array.from({ length: d }, (_, i) => `<span class="guide" style="left:${4 + i * 16 + 7}px"></span>`).join("");
+      const end = o.hover || o.sel ? ["target", "link-external", "add"].map((n) => `<button class="icon">${ci(n)}</button>`).join("") : "";
+      return `<div class="row ${o.hover ? "hover" : ""} ${o.sel ? "sel" : ""}" style="padding-left:${4 + d * 16}px">${guides}${o.open === undefined ? '<span class="chev"></span>' : ci(o.open ? "chevron-down" : "chevron-right", "chev")}<i class="codicon codicon-${look[0]} kind" style="color:var(${look[1]})"></i><span class="label">${name}</span>${end}</div>`;
+    };
+    document.body.innerHTML = `<div class="window"><div class="side">
+      <a class="brand" href="#" title="All projects">${MARK}V-NOC</a>
+      <div class="project"><b>orders-api</b><button class="icon">${ci("collapse-all")}</button><button class="icon">${ci("ellipsis")}</button></div>
+      <div class="search">${ci("search")}Search nodes…</div>
+      <div class="focus">${ci("target")}<span>orders-api › <b>shop</b></span><button class="icon">${ci("arrow-left")}</button><button class="icon">${ci("close")}</button></div>
+      <div class="rows">
+        ${row(0, "folder", "shop", { open: true })}${row(1, "folder", "billing", { open: false })}${row(1, "folder", "stock", { open: true })}
+        ${row(2, "file", "reserve.py", { open: true })}${row(3, "class", "StockLedger", { open: true })}${row(4, "fn", "hold")}${row(4, "fn", "release")}
+        ${row(3, "fn", "reserve_stock", { sel: true })}${row(3, "fn", "release_every_hold_of_an_order", { hover: true })}${row(3, "fn", "the_lines_before_and_after_stay")}
+        ${row(2, "file", "counts.py", { open: false })}${row(1, "file", "orders.py", { open: true })}${row(2, "fn", "checkout_order")}${row(2, "fn", "cancel_order")}
+      </div>
+      <div class="tours">${ci("chevron-right", "chev")}Tours${q.get("tours") ? `<span class="count">&nbsp;${q.get("tours")}</span>` : ""}<span class="space"></span><button class="icon">${ci("add")}</button><button class="icon">${ci("ellipsis")}</button></div>
+    </div><div class="canvas dots"><div class="bar">${ci("arrow-left")}orders-api</div></div></div>`;
+  }
+
+  if (view === "window") window_();
+  else home(view === "empty" ? [] : view === "one" ? P.slice(0, 1) : view === "many" ? MANY : P);
+</script>
+</html>

@@ -1,6 +1,6 @@
 # 38. V-NOC without VS Code
 
-Status: S1 to S6 and S7a are built, on the branch `ide`. Next: S7b.
+Status: S1 to S7b are built, on the branch `ide`. Next: S7c, the look.
 
 ## The promise
 
@@ -25,6 +25,7 @@ the promise
 │   └── ide/        a browser around host/  new
 ├── the server ····························· 03-the-server.md     one port, many projects, who may connect
 ├── the shell ······························ 04-the-shell.md      what VS Code drew for us: menus, dialogs, tabs, colours
+├── the look ······························· 07-the-look.md      the list of projects and the sidebar, drawn in mockup/
 ├── npm ···································· 05-npm.md            packages, and how a release gets there
 └── in what order ·························· 06-steps.md          S1 to S10, each with its "done when"
     └── the prompts for the coding session ·· prompts/

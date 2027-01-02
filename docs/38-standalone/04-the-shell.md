@@ -71,7 +71,8 @@ VS Code's theme files do not have them all: the rest are in its code. So:
 
 - **`tools/theme/read.mjs`** opens VS Code once with each of *Dark Modern* and *Light Modern*, reads every `--vscode-*` value our pages use from a
   webview, and writes `ide/shell/theme.css`. Run by hand when VS Code's look changes;
-- a test compares the names in `webview/src/**` with the names in `theme.css`, in both themes. A new token with no colour fails it.
+- a test compares the names in `webview/src/**` with the names in `theme.css`, in both themes. A new token with no colour fails it;
+- **`ide/shell/look.css`** is the one place where the browser differs from VS Code's look on purpose (07 §3). It comes after `theme.css`, in the shell and in each page.
 
 **The theme follows the computer.** The button at the foot asks *Same as the Computer*, *Dark* or *Light*, and `settings.json` keeps it, for every project. The server writes the choice into the HTML of the shell
 and of each page; the shell tells its frames when it changes. `tokens.css` reads the values on `<html>`, so they are set there, and `<body>` gets the class of VS Code that the pages read.

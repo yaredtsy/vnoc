@@ -112,6 +112,8 @@ line above its code, which covers the code today.
 - undo works after a visit to another node, and after a save;
 - each key of the table in 04 §5 has a test that presses it, as a Mac and in a browser that says it is on Linux. The real Linux and Windows are in S8.
 
+**S7c, the look.** 07: the list of projects, the mark above the sidebar, the sidebar's rows. **Done when** the pictures of the built pages and the drawing agree in both themes, and the window suite is green.
+
 *Here the user tries it on a project of their own, with its work committed, before it is packed.*
 
 ## S8. Packages, tested on five systems

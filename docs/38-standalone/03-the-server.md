@@ -5,7 +5,7 @@ vnoc ui ──► server.json says where ──► the server, 127.0.0.1:4870
                                           ├── guard        who may connect
                                           ├── /            the list of projects
                                           ├── /p/a1b2…/    minicart          core · watcher · window
-                                          └── /p/9f3c…/    static-analysers  (not open: nothing runs)
+                                          └── /p/9f3c…/    chess-notes       (not open: nothing runs)
 ```
 
 ## 1. The home folder

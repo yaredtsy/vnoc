@@ -37,7 +37,7 @@ with no words. With words it is the command line, as ever.
 └───────────────────────────────────────────────────────────────────────────────┘
 ```
 
-- **Left:** the sidebar page, as in VS Code. Above it the project's name, which opens the list of projects. Below it Needs Attention, when it has rows.
+- **Left:** the sidebar page, as in VS Code. Above it V-NOC's mark and name, which open the list of projects, and the project's name with the buttons of the view. Below it Needs Attention, when it has rows.
 - **Middle:** the canvas page.
 - **Right:** the docs page, or the code editor. The editor is like VS Code's, but holds only the selected function or class. You can type in it, with VS Code's keys (04 §5). Closed until something opens it.
 - **Foot:** the tour's item, the theme, help.
@@ -46,18 +46,13 @@ The two dividers move, and the window remembers them.
 
 ## The list of projects: `/`
 
-```
-V-NOC
-  minicart          ~/code/minicart               opened today
-  static-analysers  ~/ide/static-analysers        opened Dec 29
-  old-shop          ~/code/old-shop               not found      [Remove]
+![the list of projects](pictures/look-home-dark.png)
 
-  To add a project, run `vnoc ui` in its folder.
-```
-
+- V-NOC's mark is the root, and each project is a node on a line from it, the one opened last first. Pointing at one, or going to it with `Tab`, lights its line.
+- A click on a node opens the project in this tab.
 - *Not found* is for a folder that was moved or deleted. It stays until the user removes it: the drive may just not be connected.
-- *Remove* is only on a row that is *not found*. It takes the row off the list with what its window remembered.
-- A click on a row opens the project in this tab.
+- *Remove* is only on a project that is *not found*. It takes it off the list with what its window remembered.
+- The last node says how to add a project: run `vnoc ui` in its folder. *Copy Command* copies it. With no project it is the only node, and says *Open your first project*.
 
 ## When something is wrong
 
