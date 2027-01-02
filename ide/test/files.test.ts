@@ -56,6 +56,21 @@ test("a file that is larger than asked for is not read", async (t) => {
   await assert.rejects(files.open(path.join(project, "src"), 1 << 20), { code: "EISDIR" });
 });
 
+test("a document holds what it wrote: its version is the file's as written, and it can write again", async (t) => {
+  const { project, files } = folders(t);
+  const file = path.join(project, "src", "a.py");
+  const doc = await files.open(file);
+  const line = (end: number) => ({ start: { line: 0, character: 0 }, end: { line: 0, character: end } });
+  assert.equal(await doc.replace(line(5), "a = 22"), true);
+  assert.equal(doc.version, (await files.open(file)).version);
+  assert.equal(doc.text(), "a = 22\n");
+  // a formatter: the document still says what it wrote, and writes no more over what is there
+  fs.writeFileSync(file, "a = (22)\n");
+  assert.equal(doc.version, textDoc("a = 22\n").version);
+  assert.equal(await doc.replace(line(6), "a = 3"), false);
+  assert.equal(fs.readFileSync(file, "utf8"), "a = (22)\n");
+});
+
 test("a link in the project that points outside it is refused", async (t) => {
   const { project, outside, files } = folders(t);
   // a junction needs no right to make on Windows

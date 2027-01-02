@@ -6,7 +6,7 @@ import type { Draft } from "@vnoc/shared/messages";
 import type { Session } from "@vnoc/shared/session.ts";
 import { MISSING_PIN } from "@vnoc/shared/tree.ts";
 
-import { A, B, ROOT, calls, open, range, until } from "./pretend.ts";
+import { A, B, ROOT, calls, open, outcome, range, until } from "./pretend.ts";
 
 const APP = path.join(ROOT, "app.py");
 /** the first character of a definition that starts on this line */
@@ -350,7 +350,7 @@ test("two drafts of one function, as two keys in the same moment make them: both
   w.vnoc.note({ type: "drafts", page: "code", drafts: [inEditor] });
   assert.deepEqual([(await w.vnoc.handlers.drafts({ page: "canvas" })).drafts, (await w.vnoc.handlers.drafts({ page: "code" })).drafts], [[inCard], [inEditor]]);
 
-  assert.deepEqual(await w.vnoc.handlers.editSave(inCard), { saved: true });
+  assert.deepEqual(outcome(await w.vnoc.handlers.editSave(inCard)), { saved: true });
   assert.deepEqual(await w.vnoc.handlers.editSave(inEditor), { conflict: true });
   assert.equal(w.documents.get(APP)!.content, SOURCE.replace("        pass", "        return 1"), "the first save, and nothing of it written over");
   assert.deepEqual((await w.vnoc.handlers.drafts({ page: "code" })).drafts, [inEditor], "the text that was not written is still held");

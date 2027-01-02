@@ -6,7 +6,7 @@ import type { TestContext } from "node:test";
 import type { EditSaveParams, Range } from "@vnoc/shared/messages";
 
 import { SAVE_ANYWAY } from "../saveDraft.ts";
-import { A, ROOT, open, until } from "../pretend.ts";
+import { A, ROOT, open, outcome, until } from "../pretend.ts";
 
 // Save on a draft, with the pretend editor: each row of docs/17-edit-in-canvas.md §6, what changes while the core or the person is asked, and Show Diff.
 
@@ -34,7 +34,8 @@ async function ready(t: TestContext, content = TEXT, version = 7) {
     first();
     return range;
   };
-  return { ...w, held, edit, found, save: w.vnoc.commands.editSaveOf };
+  const save = async (...asked: Parameters<typeof w.vnoc.commands.editSaveOf>) => outcome(await w.vnoc.commands.editSaveOf(...asked));
+  return { ...w, held, edit, found, save };
 }
 
 test("the version is the draft's and the range holds what it started from: written at that range, and saved", async (t) => {
@@ -237,3 +238,47 @@ test("a file that cannot be edited says why: to a card with its code, and to the
   assert.deepEqual(await w.vnoc.handlers.editStart({ kind: "doc", path: DOC, page: "docs" }), { readOnly: why });
 });
 
+
+for (const eol of ["\n", "\r\n"] as const) {
+  test(`saved says the version and where the written text is: the next draft starts on it, and no core is asked (${eol === "\n" ? "LF" : "CRLF"})`, async (t) => {
+    const as = (text: string) => text.replace(/\n/g, eol);
+    const w = await ready(t, as(TEXT));
+    const first = draft({ base: as(BASE), eol, text: "def a():\n    x = 1\n\n    return x" });
+    const answer = await w.vnoc.commands.editSaveOf(first);
+    assert.deepEqual(answer, { saved: true, version: 8, range: { start: { line: 0, character: 0 }, end: { line: 3, character: 12 } } });
+    assert.ok("saved" in answer);
+    const asked = w.link.asked.length;
+    const next = { ...first, version: answer.version, range: answer.range, base: as(first.text), text: "def a():\n    return 3" };
+    assert.deepEqual(await w.vnoc.commands.editSaveOf(next), { saved: true, version: 9, range: at(0, 1) });
+    assert.equal(w.held.content, as(TEXT.replace("return 1", "return 3")));
+    assert.equal(w.link.asked.length, asked);
+    // saved already: the same answer, and nothing is written
+    assert.deepEqual(await w.vnoc.commands.editSaveOf({ ...next, range: at(0, 1) , version: 9}), { saved: true, version: 9, range: at(0, 1) });
+    assert.equal(w.held.version, 9);
+  });
+}
+
+test("one line: the range starts where the draft's did", async (t) => {
+  const w = await ready(t, "x = 1; y = lambda: 2\n");
+  const range = { start: { line: 0, character: 11 }, end: { line: 0, character: 20 } };
+  assert.deepEqual(await w.vnoc.commands.editSaveOf(draft({ range, base: "lambda: 2", text: "lambda: 200" })), { saved: true, version: 8, range: { start: range.start, end: { line: 0, character: 22 } } });
+});
+
+for (const [name, formats, second, after] of [
+  ["above the function", (text: string) => (text.startsWith("# top") ? text : `# top\n${text}`), { saved: true }, "# top\ndef a():\n    return 11\n"],
+  ["of the function itself", (text: string) => text.replace("return 10", "return (10)"), { conflict: true }, "def a():\n    return (10)\n"],
+] as const) {
+  test(`a formatter changes the file right after a save, ${name}: the answer's version is not the file's, so the next save looks again`, async (t) => {
+    const w = await ready(t, `${BASE}\n`);
+    Object.assign(w.held, { formats });
+    const answer = await w.vnoc.commands.editSaveOf(draft());
+    assert.ok("saved" in answer);
+    assert.equal(answer.version, 8, "of what was written, not of what the formatter made of it");
+    assert.equal(w.held.version, 9);
+    const line = w.held.content.startsWith("# top") ? 1 : 0;
+    w.link.replies["vnoc/locate"] = { range: { start: { line, character: 0 }, end: { line: line + 1, character: w.held.content.split("\n")[line + 1].length } } };
+    const next = draft({ version: answer.version, range: answer.range, base: "def a():\n    return 10", text: "def a():\n    return 11" });
+    assert.deepEqual(outcome(await w.vnoc.commands.editSaveOf(next)), second);
+    assert.equal(w.held.content, after);
+  });
+}

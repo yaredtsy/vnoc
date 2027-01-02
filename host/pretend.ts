@@ -3,7 +3,7 @@ import * as path from "node:path";
 import type { TestContext } from "node:test";
 import { pathToFileURL } from "node:url";
 
-import type { Events, LanguageInfo, Page, Range, StructureResult, TreeNode } from "@vnoc/shared/messages";
+import type { EditSaveResult, Events, LanguageInfo, Page, Range, StructureResult, TreeNode } from "@vnoc/shared/messages";
 
 import type { CoreLink, CoreNotifications } from "./core.ts";
 import type { Doc, Editor, InputOptions, PickItem, PickOptions } from "./editor.ts";
@@ -49,7 +49,12 @@ export interface PretendDocument {
   unreadable?: boolean;
   /** as a document read from a disk: it says what was there when it was opened, and `replace` writes only while that is there */
   onDisk?: boolean;
+  /** a formatter that runs when it is saved */
+  formats?: (content: string) => string;
 }
+
+/** What a Save answered, by its outcome alone: which version and where is for the tests that are about that. */
+export const outcome = (answer: EditSaveResult) => ("saved" in answer ? { saved: true as const } : answer);
 
 export class PretendLink implements CoreLink {
   readonly asked: Asked[] = [];
@@ -181,7 +186,7 @@ export function open(t: TestContext, saved = new Map<string, string>()) {
     const held = documents.get(file);
     if (!held) throw new Error(`there is no ${file}`);
     if (held.unreadable) throw Object.assign(new Error(`EACCES: ${file}`), { code: "EACCES" });
-    const opened = { content: held.content, version: held.version };
+    let opened = { content: held.content, version: held.version };
     const now = () => (held.onDisk ? opened : held);
     const eol = () => (now().content.includes("\r\n") ? "\r\n" : "\n");
     const lines = () => now().content.split(eol());
@@ -205,11 +210,16 @@ export function open(t: TestContext, saved = new Map<string, string>()) {
         held.content = held.content.slice(0, offset(at.start)) + text + held.content.slice(offset(at.end));
         held.version++;
         held.dirty = !held.onDisk;
+        opened = { content: held.content, version: held.version }; // a document of the disk holds what it wrote
         return true;
       },
       save: async () => {
         saves.push(file);
         if (!held.readOnly) held.dirty = false;
+        if (!held.readOnly && held.formats) {
+          held.content = held.formats(held.content);
+          held.version++;
+        }
         return !held.readOnly;
       },
     };

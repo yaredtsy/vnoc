@@ -7,7 +7,7 @@ import { dedent } from "@vnoc/shared/indent.ts";
 import type { Range } from "@vnoc/shared/messages";
 
 import { indentOf, withComments } from "./definition.ts";
-import { ROOT, open } from "./pretend.ts";
+import { ROOT, open, outcome } from "./pretend.ts";
 
 // A definition that does not start its line, and one that starts at a comment: what a card shows of it and what a save writes, byte for byte. The ranges are
 // the ones the TypeScript and Bend drivers give for these texts.
@@ -73,7 +73,7 @@ async function given(t: TestContext, file: string, content: string, at: Range) {
   w.documents.set(path.join(ROOT, file), held);
   const got = await w.vnoc.handlers.code({ path: file, range: at });
   /** the card's Save, with this typed */
-  const save = (text: string) => w.vnoc.handlers.editSave({ key: `${file}::x`, path: file, range: got.range!, version: got.version, base: got.text, prefix: got.prefix, eol: got.eol, text });
+  const save = async (text: string) => outcome(await w.vnoc.handlers.editSave({ key: `${file}::x`, path: file, range: got.range!, version: got.version, base: got.text, prefix: got.prefix, eol: got.eol, text }));
   return { w, held, got, save };
 }
 
@@ -103,7 +103,7 @@ test("a draft that an older version kept has the text before the range as its in
   const prefix = "  return ";
   const shown = dedent(got.text, prefix);
   assert.equal(shown, "function inner() {\ntyped();\nmore();\n}");
-  assert.deepEqual(await w.vnoc.handlers.editSave({ key: "a.ts::x", path: s.file, range: s.range, version: 7, base: got.text, prefix, eol: got.eol, text: shown.replace("typed();\n", "typed();\nadded();\n") }), { saved: true });
+  assert.deepEqual(outcome(await w.vnoc.handlers.editSave({ key: "a.ts::x", path: s.file, range: s.range, version: 7, base: got.text, prefix, eol: got.eol, text: shown.replace("typed();\n", "typed();\nadded();\n") })), { saved: true });
   assert.equal(held.content, s.content.replace("    typed();\n", "    typed();\n  added();\n"));
 });
 
@@ -195,7 +195,7 @@ for (const [name, now, answer, after] of [
     const draft = { key: "a.py::f", path: "a.py", range: got.range!, version: got.version, base: got.text, prefix: got.prefix, eol: got.eol, text: "def f():\n    return 2  # why" };
     await w.vnoc.handlers.editDiff(draft);
     assert.deepEqual(w.shown.at(-1), ["diff", path.join(ROOT, "a.py"), { title: "f: your draft ↔ a.py", text: now.replace(/def f\(\):\n.*/, "def f():\n    return 2  # why") }]);
-    assert.deepEqual(await w.vnoc.handlers.editSave(draft), answer);
+    assert.deepEqual(outcome(await w.vnoc.handlers.editSave(draft)), answer);
     assert.equal(held.content, after);
   });
 }
@@ -204,6 +204,6 @@ test("a draft that was read without the comment, as an older version read it, is
   const { w, held, got } = await typing(t);
   held.content = PY.replace("return 1", "return 1  # why");
   held.version++;
-  assert.deepEqual(await w.vnoc.handlers.editSave({ key: "a.py::f", path: "a.py", range: F, version: got.version, base: got.text, prefix: got.prefix, eol: got.eol, text: "def f():\n    return 2" }), { saved: true });
+  assert.deepEqual(outcome(await w.vnoc.handlers.editSave({ key: "a.py::f", path: "a.py", range: F, version: got.version, base: got.text, prefix: got.prefix, eol: got.eol, text: "def f():\n    return 2" })), { saved: true });
   assert.equal(held.content, "def f():\n    return 2  # why\n\nx = 1\n");
 });

@@ -14,6 +14,7 @@ import { logLines } from "../server/logLines.ts";
 import { type Places, createOpenIn } from "../server/openIn.ts";
 import { NOT_YET } from "../server/notYet.ts";
 import { createProject } from "../server/project.ts";
+import { textDoc } from "../server/editor/files.ts";
 import { createThemes } from "../server/themes.ts";
 import type { WatcherOptions } from "../server/watch.ts";
 import type { Frame, State, ToShell } from "../wire.ts";
@@ -609,7 +610,7 @@ test("a draft is saved to the disk, in a folder that is not trusted too; a file 
   const draft = { key: A, path: "app.py", range: { start: { line: 0, character: 0 }, end: { line: 1, character: 12 } }, version: card.version, base: card.text, prefix: card.prefix, eol: card.eol, text: "def a():\n    return 2" };
   const save = () => first.ask("canvas", "editSave", draft);
 
-  assert.deepEqual((await save()).result, { saved: true });
+  assert.deepEqual((await save()).result, { saved: true, version: textDoc("def a():\n    return 2\n").version, range: { start: { line: 0, character: 0 }, end: { line: 1, character: 12 } } });
   assert.equal(fs.readFileSync(file, "utf8"), "def a():\n    return 2\n");
   assert.equal(trusted(), 0, "nobody trusted the folder");
 

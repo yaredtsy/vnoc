@@ -7,7 +7,7 @@ import { findNode } from "@vnoc/shared/tree.ts";
 
 import { linesOf, withComments } from "../definition.ts";
 import type { Doc } from "../editor.ts";
-import { SAVE_ANYWAY, afterLocate, answerForAlready, docLocate, firstStep, idQuestion, outcomeAfterApply, wholeRange, withDraft } from "../saveDraft.ts";
+import { SAVE_ANYWAY, afterLocate, answerForAlready, docLocate, firstStep, idQuestion, outcomeAfterApply, rangeOfWritten, wholeRange, withDraft } from "../saveDraft.ts";
 import { fileIn } from "./inFolder.ts";
 import type { Pieces } from "./index.ts";
 
@@ -93,8 +93,9 @@ export function editCommands({ editor, core, docs }: Pieces) {
         }
         const wasDirty = doc.dirty;
         if (await doc.replace(at, written)) {
+          const version = doc.version; // of the text with this in it: what saving runs after it (a formatter) is a change like another
           const outcome = outcomeAfterApply(true, !wasDirty && (await doc.save()));
-          return outcome === "saved" ? { saved: true } : { written: true };
+          return outcome === "saved" ? { saved: true, version, range: rangeOfWritten(at.start, written) } : { written: true };
         }
       }
       if (again < AGAIN && (await draftDocument(p))?.doc.version !== doc.version) {
@@ -102,7 +103,7 @@ export function editCommands({ editor, core, docs }: Pieces) {
         continue;
       }
       if (row === "gone") return { gone: true };
-      if (row === "already") return answerForAlready(doc.dirty) === "saved" ? { saved: true } : { written: true };
+      if (row === "already") return answerForAlready(doc.dirty) === "saved" ? { saved: true, version: doc.version, range: rangeOfWritten(at.start, written) } : { written: true };
       return { conflict: true };
     }
   }

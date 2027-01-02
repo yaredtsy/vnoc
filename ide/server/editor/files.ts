@@ -51,13 +51,22 @@ export function textDoc(content: string) {
   };
 }
 
-/** A file of the disk as a document: what it held when it was read, and `replace`, which writes only while it still holds that. */
-function diskDoc(file: string, real: string, bytes: Buffer): Doc {
-  const content = bytes.toString("utf8");
-  const { offsets, ...read } = textDoc(content);
+/** A file of the disk as a document: what it held when it was read, or what it has written since, and `replace`, which writes only while the file still holds that. */
+function diskDoc(file: string, real: string, first: Buffer): Doc {
+  let bytes = first;
+  let content = bytes.toString("utf8");
+  let read = textDoc(content);
   const readOnly = readOnlyWhy(file, real, bytes);
   return {
-    ...read,
+    get version() {
+      return read.version;
+    },
+    get eol() {
+      return read.eol;
+    },
+    dirty: false,
+    text: (range) => read.text(range),
+    line: (n) => read.line(n),
     uri: pathToFileURL(file).href,
     readOnly,
     replace: async (range, text) => {
@@ -66,8 +75,13 @@ function diskDoc(file: string, real: string, bytes: Buffer): Doc {
       if (/\p{Surrogate}/u.test(text)) throw new Error("The text holds half of a character, so it was not written.");
       // the range's bytes: the file is valid UTF-8, so the text before a place has as many bytes there as here. A byte order mark comes before all of it
       const mark = content.startsWith("\uFEFF") ? 1 : 0;
-      const [from, to] = offsets(range).map((offset) => Buffer.byteLength(content.slice(0, offset + mark)));
-      return writeFile({ file, real, read: bytes, written: Buffer.concat([bytes.subarray(0, from), Buffer.from(text), bytes.subarray(to)]) });
+      const [from, to] = read.offsets(range).map((offset) => Buffer.byteLength(content.slice(0, offset + mark)));
+      const written = Buffer.concat([bytes.subarray(0, from), Buffer.from(text), bytes.subarray(to)]);
+      if (!(await writeFile({ file, real, read: bytes, written }))) return false;
+      bytes = written;
+      content = bytes.toString("utf8");
+      read = textDoc(content);
+      return true;
     },
     // there is no buffer: `replace` wrote the file
     save: async () => true,

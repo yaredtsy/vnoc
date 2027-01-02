@@ -324,7 +324,11 @@ export interface EditSaveParams {
   eol: "\n" | "\r\n";
   text: string;
 }
-export type EditSaveResult = { saved: true } | { written: true } | { conflict: true } | { gone: true } | { cancelled: true };
+/**
+ * `saved` says what was written, so that a page that types on can take it for the start of its next draft: `version` is the document's with that text in it
+ * (before anything else that saving runs, as a formatter), and `range` is where the written text is.
+ */
+export type EditSaveResult = { saved: true; version: number; range: Range } | { written: true } | { conflict: true } | { gone: true } | { cancelled: true };
 
 /** What "Show Diff" needs: the draft, and what it started from, so the host can put the draft where the function is now. */
 export interface EditDiffParams {

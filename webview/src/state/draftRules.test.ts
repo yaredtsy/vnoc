@@ -126,7 +126,7 @@ test("Save does something only while editing a draft that differs from its start
 
 test("the host's answer: saved, written, conflict, gone, cancelled", () => {
   assert.equal(savedAs({ cancelled: true }), "cancelled");
-  assert.equal(savedAs({ saved: true }), "saved");
+  assert.equal(savedAs({ saved: true, version: 1, range: RANGE }), "saved");
   assert.equal(savedAs({ written: true }), "written");
   assert.equal(savedAs({ conflict: true }), "conflict");
   assert.equal(savedAs({ gone: true }), "gone");

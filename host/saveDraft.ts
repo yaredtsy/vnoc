@@ -104,6 +104,12 @@ export function endOf(text: string): { line: number; character: number } {
   return { line, character: text.length - start };
 }
 
+/** Where `written` is once it is put at `start`. */
+export function rangeOfWritten(start: { line: number; character: number }, written: string): { start: { line: number; character: number }; end: { line: number; character: number } } {
+  const end = endOf(written);
+  return { start, end: { line: start.line + end.line, character: end.line === 0 ? start.character + end.character : end.character } };
+}
+
 /** The whole text as a range: a doc's draft is of the whole file (§8). */
 export const wholeRange = (text: string): { start: { line: number; character: number }; end: { line: number; character: number } } => ({ start: { line: 0, character: 0 }, end: endOf(text) });
 
