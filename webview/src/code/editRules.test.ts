@@ -4,7 +4,7 @@ import { test } from "node:test";
 import type { Range, TreeNode } from "@vnoc/shared/messages.ts";
 
 import type { Baseline, Drafts } from "../state/draftRules.ts";
-import { afterSaved, holds, notSaved, renamedTo, takesTyping, typedInCode } from "./editRules.ts";
+import { afterSaved, holds, notSaved, renamedTo, takesTyping, textToPut, typedInCode } from "./editRules.ts";
 
 const at = (line: number, character: number, endLine: number, endCharacter: number): Range => ({ start: { line, character }, end: { line: endLine, character: endCharacter } });
 const BASE: Baseline = { card: "a.py::f", key: "a.py::f", path: "a.py", range: at(2, 4, 3, 16), version: 7, text: "def f():\r\n        return 1", prefix: "    ", eol: "\r\n" };
@@ -71,6 +71,14 @@ test("not written: the draft is as before with the keys typed meanwhile; typed b
   }
   assert.deepEqual(notSaved({ [K]: { ...saving[K], text: SHOWN } }, K, "editing"), { drafts: {}, baseline: BASE });
   assert.equal(notSaved({ [K]: { ...saving[K], text: SHOWN } }, K, "conflict").drafts[K].state, "conflict");
+});
+
+test("a text drawn before a draft began or ended is not put into the model; a draft's always is", () => {
+  const drawn = { text: "the draft that was", stamp: 3 };
+  assert.equal(textToPut(undefined, drawn, 3), "the draft that was");
+  assert.equal(textToPut(undefined, drawn, 4), null, "its draft is gone since: this is not the file's text");
+  assert.equal(textToPut({ text: "typed since" } as Drafts[string], drawn, 4), "typed since");
+  assert.equal(textToPut(undefined, { text: null, stamp: 4 }, 4), null);
 });
 
 test("when the editor takes typing", () => {

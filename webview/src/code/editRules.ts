@@ -54,6 +54,16 @@ export function notSaved(drafts: Drafts, key: string, state: "editing" | "confli
 }
 
 /**
+ * The text to put into a key's model now; null: the model stays as it is. A draft's wins. `drawn` is what a render made: its text, and the stamp the key's drafts
+ * had then (`edit.ts`). An effect can run after a draft began or ended since, and that text is then an older one: a draft's that is gone would be put over the undo
+ * that ended it, as what was read from the file.
+ */
+export function textToPut(draft: Draft | undefined, drawn: { text: string | null; stamp: number }, stamp: number): string | null {
+  if (draft) return draft.text;
+  return drawn.stamp === stamp ? drawn.text : null;
+}
+
+/**
  * Whether the editor takes typing. With a draft: while it is `editing` or being saved. With none: when there is a text to start one from (a file that is read only has
  * none) and no draft elsewhere holds these lines.
  */

@@ -3,7 +3,8 @@
 //
 // **What a model holds and what its next key starts a draft from are set together** (the baseline, `state/drafts.ts`), in one step with nothing between, so a key
 // is never measured against another text than the one it was typed into. **A draft in the store wins over what was read**: a text from the disk is not put into
-// a model whose node has one, also when the key came between the read and the drawing.
+// a model whose node has one, also when the key came between the read and the drawing. Nor is a text put in that was drawn before a draft began or ended
+// (`textToPut`).
 
 import { useEffect, useRef, useState } from "react";
 import type * as Monaco from "monaco-editor/editor/editor.api.js";
@@ -14,7 +15,8 @@ import { post } from "../host.ts";
 import { lineNumbersFrom, lookOf } from "../node-card/monaco.ts";
 import type { Baseline } from "../state/draftRules.ts";
 import { setBaseline, useDrafts } from "../state/drafts.ts";
-import { forgetUndo, renamed, typeCode } from "./edit.ts";
+import { draftStamp, forgetUndo, renamed, typeCode } from "./edit.ts";
+import { textToPut } from "./editRules.ts";
 import { loadCodeMonaco } from "./monaco.ts";
 import { type Shown, editsBetween, inText } from "./place.ts";
 import { modelOf } from "./tabs.ts";
@@ -42,6 +44,9 @@ export interface Text {
   /** where to look, once for each `n`; `asked`: a line that was typed, gone to even where the text begins */
   place: { range: Range; n: number; asked: boolean } | null;
 }
+
+/** What a render made of it: `stamp` is what the key's drafts had then (`draftStamp`), as an effect can run after they changed. */
+export type Drawn = Text & { stamp: number };
 
 interface Held {
   key: string;
@@ -80,7 +85,7 @@ function goTo(editor: Monaco.editor.IStandaloneCodeEditor, shown: Shown, { range
   }
 }
 
-export function CodeView({ shown, writable, onEditor }: { shown: Text | null; writable: boolean; onEditor: (editor: Monaco.editor.IStandaloneCodeEditor | null) => void }) {
+export function CodeView({ shown, writable, onEditor }: { shown: Drawn | null; writable: boolean; onEditor: (editor: Monaco.editor.IStandaloneCodeEditor | null) => void }) {
   const host = useRef<HTMLDivElement>(null);
   const [made, setMade] = useState<{ monaco: typeof Monaco; editor: Monaco.editor.IStandaloneCodeEditor } | null>(null);
   const models = useRef(new Map<string, Held>());
@@ -175,7 +180,7 @@ export function CodeView({ shown, writable, onEditor }: { shown: Text | null; wr
     if (!shown) return takes(false); // a sentence covers the editor, which must not be typed into unseen
     const { drafts } = useDrafts.getState(); // as they are now: a key may have come since this was rendered
     const draft = drafts[shown.key];
-    const text = draft ? draft.text : shown.text;
+    const text = textToPut(draft, shown, draftStamp(shown.key));
     let held = kept.get(shown.model);
     // another node, and nothing to show of it yet: what is there stays, and takes nothing
     if (!held && text === null) return takes(false);
@@ -206,11 +211,11 @@ export function CodeView({ shown, writable, onEditor }: { shown: Text | null; wr
     if (draft) {
       // typed here, the model has it; else it came from the host's copy, or the page was loaded again
       if (editor.getValue() !== draft.text) update(editor, draft.text);
-    } else if (shown.text !== null) {
+    } else if (text !== null) {
       const undo = forgetUndo.get(shown.key);
       forgetUndo.delete(shown.key);
-      if (undo !== undefined && undo !== shown.text) held!.model.setValue(shown.text);
-      else update(editor, shown.text);
+      if (undo !== undefined && undo !== text) held!.model.setValue(text);
+      else update(editor, text);
       setBaseline(shown.key, shown.base);
     }
     ours.current = false;

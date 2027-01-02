@@ -17,7 +17,7 @@ import { useConnection } from "../state/connection.ts";
 import { ACTION_TEXT, AWAY, type DraftAction, canSave, stateLine } from "../state/draftRules.ts";
 import { useDrafts } from "../state/drafts.ts";
 import { useHeld } from "../state/held.ts";
-import { CodeView, type Text } from "./CodeView.tsx";
+import { CodeView, type Drawn, type Text } from "./CodeView.tsx";
 import { copyCode, discardCode, draftStamp, forgetUndo, renamed, saveCode, setMore, setWrote, showDiffCode, useWrote } from "./edit.ts";
 import { holds, takesTyping } from "./editRules.ts";
 import { GoToLine } from "./GoToLine.tsx";
@@ -195,13 +195,14 @@ export function CodeApp() {
   const notice = useDrafts((s) => (screen ? s.notices[screen.key] : undefined));
   const away = useConnection((s) => s.away);
   const stale = view.kind === "code" && screen !== null && view.stamp !== draftStamp(screen.key);
-  const text = useMemo((): Text | null => {
+  const text = useMemo((): Drawn | null => {
     if (!screen) return null;
+    const stamp = draftStamp(screen.key);
     if (draft) {
       const lines = draft.text.split("\n");
-      return { ...screen, text: draft.text, base: null, firstLine: draft.range.start.line + 1, shown: { start: draft.range.start, removed: lines.map((_, i) => (i === 0 ? 0 : draft.prefix.length)) } };
+      return { ...screen, stamp, text: draft.text, base: null, firstLine: draft.range.start.line + 1, shown: { start: draft.range.start, removed: lines.map((_, i) => (i === 0 ? 0 : draft.prefix.length)) } };
     }
-    return stale ? { ...screen, text: null, base: null } : screen;
+    return stale ? { ...screen, stamp, text: null, base: null } : { ...screen, stamp };
   }, [screen, draft, stale]);
 
   // the node on the screen has a new name (its own save): what is drawn is the same, under the new key
