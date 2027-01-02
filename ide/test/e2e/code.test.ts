@@ -548,19 +548,24 @@ test("a doc's link and its *Open in Editor* show the file; a file that is not in
   await picture("33-a-doc-in-the-editor");
 });
 
-test("it takes no typing, and the browser's own menu is there", async () => {
+test("typing in it writes nothing until a save, and the browser's own menu is there", async () => {
   await row("function", "helper").click();
   await tab("Code").click();
   await shows("app.py › helper", 16, "def helper(y):");
+  const before = app();
   await codeLine("return inc(y)").click();
+  await page.keyboard.press("End");
   await page.keyboard.type("zzz");
-  await page.keyboard.press("Backspace");
-  await page.keyboard.press("Enter");
+  const discard = code().getByRole("button", { name: "Discard", exact: true });
+  await discard.waitFor();
   await page.waitForTimeout(300);
-  assert.deepEqual((await read()).lines.map((l) => l.trim()), ["def helper(y):", "return inc(y)"]);
+  assert.equal(app(), before);
   const kept = await (await frameOf("code")).evaluate(() => document.querySelector(".view-line")!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })));
   assert.ok(kept, "nothing stops the browser's menu");
-  assert.equal(app(), fs.readFileSync(at("app.py"), "utf8"));
+  await discard.click();
+  await discard.waitFor({ state: "hidden" });
+  await until("the file's text again", async () => (await read()).lines.map((l) => l.trim()).join("\n") === "def helper(y):\nreturn inc(y)");
+  assert.equal(app(), before);
 });
 
 test("a node that was clicked is the one shown after the tab, or the server, comes back, whatever was written above it meanwhile", async () => {
