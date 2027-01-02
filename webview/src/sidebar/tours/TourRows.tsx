@@ -42,7 +42,7 @@ export function TourListRow({ row, domId, open, focused, line2, stateWord, onOpe
       data-tour={item.id}
       data-vscode-context={tourRowContext(row)}
       className={cn(
-        "group/row relative flex h-10 flex-none flex-col justify-center border-l-2 pr-2 pl-2 text-[13px] leading-[18px]",
+        "group/row relative mx-[var(--row-margin)] flex h-10 flex-none flex-col rounded-[var(--row-radius)] justify-center border-l-2 pr-2 pl-2 text-[13px] leading-[18px]",
         isOpen(row, open) ? "border-l-[color:var(--ring)]" : "border-l-transparent",
         item.clickable ? "cursor-pointer hover:bg-[color:var(--list-hover-bg)]" : "opacity-60",
         focused && "group-focus-within:outline group-focus-within:outline-1 group-focus-within:-outline-offset-1 group-focus-within:outline-[color:var(--ring)]",
@@ -171,7 +171,7 @@ export function RouteRowView({ row, domId, focused, onClick, onGoToCode }: { row
         data-step={row.id}
         aria-label={routeLabel(row)}
         aria-current={row.current ? "step" : undefined}
-        className={cn("flex h-5 flex-none cursor-pointer items-center truncate text-[12px] text-muted-foreground hover:bg-[color:var(--list-hover-bg)]", row.current && "text-foreground", focused && "group-focus-within:outline group-focus-within:outline-1 group-focus-within:-outline-offset-1 group-focus-within:outline-[color:var(--ring)]")}
+        className={cn("mx-[var(--row-margin)] flex h-[calc(var(--row-h)-2px)] flex-none cursor-pointer items-center truncate rounded-[var(--row-radius)] text-[12px] text-muted-foreground hover:bg-[color:var(--list-hover-bg)]", row.current && "text-foreground", focused && "group-focus-within:outline group-focus-within:outline-1 group-focus-within:-outline-offset-1 group-focus-within:outline-[color:var(--ring)]")}
         style={{ paddingLeft: 50 + row.depth * 12 }}
         onClick={onClick}
       >
@@ -189,7 +189,7 @@ export function RouteRowView({ row, domId, focused, onClick, onGoToCode }: { row
       aria-label={routeLabel(row)}
       data-vscode-context={tourStopContext({ tour: useTour.getState().id ?? "", stop: row.id, nodeKey: row.key, surface: "sidebar" })}
       aria-current={row.current ? "step" : undefined}
-      className={cn("group/row flex h-[22px] flex-none cursor-pointer items-center gap-1.5 pr-2 text-[13px] hover:bg-[color:var(--list-hover-bg)]", focused && "group-focus-within:outline group-focus-within:outline-1 group-focus-within:-outline-offset-1 group-focus-within:outline-[color:var(--ring)]", row.mark === "planned" && "text-muted-foreground")}
+      className={cn("group/row mx-[var(--row-margin)] flex h-[var(--row-h)] flex-none rounded-[var(--row-radius)] cursor-pointer items-center gap-1.5 pr-2 text-[13px] hover:bg-[color:var(--list-hover-bg)]", focused && "group-focus-within:outline group-focus-within:outline-1 group-focus-within:-outline-offset-1 group-focus-within:outline-[color:var(--ring)]", row.mark === "planned" && "text-muted-foreground")}
       style={{ paddingLeft: 8 + row.depth * 12 }}
       onClick={onClick}
       onDoubleClick={onGoToCode}

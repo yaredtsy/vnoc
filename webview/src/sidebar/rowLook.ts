@@ -18,7 +18,8 @@ const OUTLINE = "outline outline-1 -outline-offset-1";
  * is pointed at. Neither: the hover colour under the pointer.
  */
 export function rowClasses(s: RowState): string {
-  const base = "group absolute inset-x-0 flex cursor-pointer items-center pr-2 select-none";
+  // 2px of the margin on the left are the panel's own border (the active one's bar)
+  const base = "group absolute right-[var(--row-margin)] left-[max(0px,calc(var(--row-margin)-2px))] flex cursor-pointer items-center rounded-[var(--row-radius)] pr-[var(--row-pad-end)] select-none";
   if (s.selected && s.treeFocused) return `${base} bg-[var(--card-selected-bg)] text-[color:var(--list-active-fg)] ${OUTLINE} outline-[color:var(--row-outline-focused)]`;
   if (s.selected) return `${base} bg-[var(--list-inactive-bg)] text-[color:var(--list-inactive-fg)] ${OUTLINE} outline-[color:var(--row-outline-selected)]`;
   if (s.highlighted) return `${base} bg-[var(--list-hover-bg)] ${OUTLINE} outline-dotted outline-[color:var(--card-highlight)]`;

@@ -24,6 +24,8 @@ function Marked({ pieces }: { pieces: Piece[] }) {
   );
 }
 
+/** A result has the shape of a row of the tree. */
+const ROW = "mx-[var(--row-margin)] rounded-[var(--row-radius)]";
 const HEADER = "flex-none px-2 py-0.5 text-[0.85em] text-muted-foreground select-none";
 
 /**
@@ -67,7 +69,7 @@ export function SearchResults({ rows, docs, total, docsTotal, notes, noMatches, 
                 id={resultId(i)}
                 role="option"
                 aria-selected={i === active}
-                className={cn("flex h-[22px] items-center gap-1 px-2", select(i))}
+                className={cn(ROW, "flex h-[var(--row-h)] items-center gap-1 px-2", select(i))}
                 onMouseDown={(e) => e.preventDefault()} // the box keeps the keyboard
                 onClick={() => onPick(i)}
               >
@@ -94,7 +96,7 @@ export function SearchResults({ rows, docs, total, docsTotal, notes, noMatches, 
                   role="option"
                   aria-selected={i === active}
                   data-missing={d.missing}
-                  className={cn("flex flex-col justify-center px-2 py-0.5", select(i))}
+                  className={cn(ROW, "flex flex-col justify-center px-2 py-0.5", select(i))}
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => onPick(i)}
                 >

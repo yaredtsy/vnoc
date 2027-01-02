@@ -18,7 +18,7 @@ export function FocusBar({ structure, focus, context }: { structure: StructureRe
   const crumbs = useCrumbs(structure.root as TreeNode, focus);
   const [ref, width] = useElementWidth<HTMLDivElement>();
   return (
-    <div ref={ref} className="relative flex h-[30px] flex-none items-center gap-0.5 border-b border-border px-1.5">
+    <div ref={ref} className="relative m-[var(--focus-margin)] flex h-[var(--focus-h)] flex-none items-center gap-0.5 rounded-[var(--focus-radius)] border-b-[length:var(--focus-line)] border-border bg-[color:var(--focus-bg)] pr-[var(--focus-pad-end)] pl-[var(--focus-pad-start)]">
       <span className="flex size-[22px] flex-none items-center justify-center text-muted-foreground" title="the sidebar and the canvas are focused on this node">
         <Codicon name="target" className="text-[16px]" />
       </span>
