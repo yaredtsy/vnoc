@@ -205,10 +205,11 @@ const SOURCE = "class C:\r\n    def a(self):\r\n        pass\r\n";
 test("the code of a card: the range's text, its version, the indent of its first line, the line ends", async (t) => {
   const w = open(t);
   w.documents.set(APP, { content: SOURCE, version: 7, dirty: true });
-  assert.deepEqual(await w.vnoc.handlers.code({ path: "app.py", range: BODY }), { text: "def a(self):\r\n        pass", version: 7, prefix: "    ", eol: "\r\n", dirty: true });
+  assert.deepEqual(await w.vnoc.handlers.code({ path: "app.py", range: BODY }), { text: "def a(self):\r\n        pass", range: BODY, version: 7, prefix: "    ", eol: "\r\n", dirty: true });
   assert.deepEqual(w.saves, []);
   w.documents.set(APP, { content: "a = 1\n", version: 2, dirty: false });
-  assert.deepEqual(await w.vnoc.handlers.code({ path: "app.py", range: { start: { line: 0, character: 4 }, end: { line: 0, character: 5 } } }), { text: "1", version: 2, prefix: "", eol: "\n", dirty: false });
+  const one = { start: { line: 0, character: 4 }, end: { line: 0, character: 5 } };
+  assert.deepEqual(await w.vnoc.handlers.code({ path: "app.py", range: one }), { text: "1", range: one, version: 2, prefix: "", eol: "\n", dirty: false });
 });
 
 test("the code of a whole file: all of it; one that is gone or not text says so in a sentence", async (t) => {

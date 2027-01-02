@@ -93,8 +93,8 @@ export interface Baseline {
 }
 
 /** A card's baseline, from what `code` answered for its range. */
-export const baselineOf = (card: { id: string; key: string; path: string; range: Range }, got: Pick<CodeResult, "text" | "version" | "prefix" | "eol">): Baseline => ({
-  card: card.id, key: card.key, path: card.path, range: card.range, version: got.version, text: got.text, prefix: got.prefix, eol: got.eol,
+export const baselineOf = (card: { id: string; key: string; path: string; range: Range }, got: Pick<CodeResult, "text" | "range" | "version" | "prefix" | "eol">): Baseline => ({
+  card: card.id, key: card.key, path: card.path, range: got.range ?? card.range, version: got.version, text: got.text, prefix: got.prefix, eol: got.eol,
 });
 
 /** A doc's baseline, from what the pencil's `editStart` answered: the whole file, no prefix. */

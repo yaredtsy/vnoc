@@ -5,6 +5,7 @@ import { reindent } from "@vnoc/shared/indent.ts";
 import type { EditDiffParams, EditSaveParams, EditSaveResult, EditStartResult, Range } from "@vnoc/shared/messages";
 import { findNode } from "@vnoc/shared/tree.ts";
 
+import { linesOf, withComments } from "../definition.ts";
 import type { Doc } from "../editor.ts";
 import { SAVE_ANYWAY, afterLocate, answerForAlready, docLocate, firstStep, idQuestion, outcomeAfterApply, wholeRange, withDraft } from "../saveDraft.ts";
 import { fileIn } from "./inFolder.ts";
@@ -81,8 +82,8 @@ export function editCommands({ editor, core, docs }: Pieces) {
         const sent = doc.version;
         const found = await where(p.key, { uri: doc.uri, version: sent, text: doc.text() });
         if (await editor.files.missing(file)) return { gone: true }; // it went while the core was looking, and an editor that still holds it would make it again
-        if (found) at = found;
-        row = afterLocate({ found: found !== null, sentVersion: sent, version: doc.version, current: found ? doc.text(found) : "", base: p.base, written });
+        if (found) at = rangeOfDraft(doc, found, p);
+        row = afterLocate({ found: found !== null, sentVersion: sent, version: doc.version, current: found ? doc.text(at) : "", base: p.base, written });
       }
       if (row === "write") {
         if (takesId && !asked) {
@@ -106,6 +107,16 @@ export function editCommands({ editor, core, docs }: Pieces) {
     }
   }
 
+  /**
+   * Where the core found a draft's definition, as the draft was read: with the comments at its end (`definition.ts`). A draft that an older version kept was read
+   * without them, and holds the core's own range. A doc is all of its file.
+   */
+  function rangeOfDraft(doc: Doc, found: Range, p: { kind?: "doc"; path: string; base: string }): Range {
+    if (p.kind === "doc") return found;
+    const read = withComments(linesOf(doc), found, p.path);
+    return doc.text(read) !== p.base && doc.text(found) === p.base ? found : read;
+  }
+
   /** The question of §7: Save Anyway, or Cancel (each side adds it). Dismissing it is Cancel. */
   async function askToDropId(key: string): Promise<boolean> {
     const node = core.tree ? findNode(core.tree, key) : undefined;
@@ -127,7 +138,7 @@ export function editCommands({ editor, core, docs }: Pieces) {
     if (held === null) return void editor.dialogs.say("warn", `${path.basename(p.path)} is not there any more.`);
     const { file, doc } = held;
     const found = p.kind === "doc" ? wholeRange(doc.text()) : await locateInCore(p.key, { uri: doc.uri, version: doc.version, text: doc.text() }).catch(() => null);
-    const range = found ?? p.range;
+    const range = found ? rangeOfDraft(doc, found, p) : p.range;
     const upTo = (end: Range["end"]) => doc.text({ start: { line: 0, character: 0 }, end }).length;
     const text = withDraft(doc.text(), upTo(range.start), upTo(range.end), reindent(p.text, p.base, p.prefix, p.eol));
     const name = p.kind === "doc" ? path.basename(p.path) : p.key.slice(p.key.indexOf("::") + 2);
