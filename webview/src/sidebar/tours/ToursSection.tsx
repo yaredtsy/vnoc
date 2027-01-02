@@ -302,9 +302,9 @@ export function ToursSection() {
       )}
       <div className="flex h-[22px] flex-none items-center gap-1 bg-[color:var(--section-header-bg)] pr-1 pl-1 text-[11px] font-bold tracking-wide text-[color:var(--section-header-fg)] uppercase">
         <button type="button" className="flex min-w-0 flex-1 items-center gap-0.5 text-left uppercase" aria-expanded={!folded} onClick={() => setToursFolded(!folded)}>
-          <Codicon name={folded ? "chevron-right" : "chevron-down"} className="text-[16px]" />
+          <Codicon name={folded ? "chevron-right" : "chevron-down"} className="text-[16px] text-muted-foreground" />
           <span>Tours</span>
-          {rows !== null && <span className="ml-1.5 rounded-full bg-[color:var(--card-badge-bg)] px-1.5 text-[10px] font-normal text-[color:var(--card-badge-fg)] normal-case">{rows.length}</span>}
+          {rows !== null && rows.length > 0 && <span className="ml-1.5 rounded-full bg-[color:var(--card-badge-bg)] px-1.5 text-[10px] font-normal text-[color:var(--card-badge-fg)] normal-case">{rows.length}</span>}
         </button>
         {/* `＋` Ask for a Tour… (design 07 §7): it copies a sentence for the agent, with the selected node's address */}
         <BarButton icon="add" label="Ask for a Tour…" data-part="ask" className="size-[18px] normal-case" onClick={ask} />
