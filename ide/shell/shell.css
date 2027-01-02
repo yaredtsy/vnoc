@@ -381,53 +381,189 @@ button:hover {
   background: var(--vscode-button-hoverBackground, #1177bb);
 }
 
+/* the list of projects (docs/38-standalone/07-the-look.md §1): the canvas' dotted ground, and one block in the middle of it. A node is 58px high with 12px
+   between two, which the lines of list.tsx count with */
 .list {
+  box-sizing: border-box;
   height: 100%;
   overflow: auto;
-  padding: 32px 40px;
-  box-sizing: border-box;
+  padding: 96px 32px 64px;
+  background-image: radial-gradient(circle, color-mix(in srgb, var(--foreground) 22%, transparent) 0.75px, transparent 1.25px);
+  background-size: 20px 20px;
+  /* the dots go with what is scrolled */
+  background-attachment: local;
 }
 
+.list .tree {
+  position: relative;
+  box-sizing: border-box;
+  max-width: 820px;
+  margin: 0 auto;
+  padding-left: 208px;
+}
+
+/* the root: as high as a node, so that the line to the first one is straight */
 .list h1 {
-  font-size: 20px;
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 58px;
+  margin: 0;
+  color: var(--list-active-fg);
+  font-size: 22px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+
+.list h1 .mark {
+  width: 38px;
+  height: 38px;
+}
+
+.list .edges {
+  position: absolute;
+  top: 0;
+  left: 132px;
+  overflow: visible;
+  fill: none;
+  stroke: color-mix(in srgb, var(--foreground) 35%, transparent);
+  stroke-width: 1.25;
+}
+
+.list .edges .lit {
+  stroke: var(--brand-line);
+  stroke-width: 2;
+}
+
+.list .edges .add {
+  stroke-dasharray: 3 4;
 }
 
 .list ul {
-  max-width: 900px;
+  margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.list li > a,
-.list li > div {
-  display: grid;
-  grid-template-columns: 12em 1fr 9em 6em;
-  gap: 16px;
+.list li {
+  margin-bottom: 12px;
+}
+
+/* the border and the stripe of a card of the canvas */
+.list .node {
+  display: flex;
   align-items: center;
-  padding: 6px 8px;
+  gap: 16px;
+  box-sizing: border-box;
+  height: 58px;
+  padding: 0 16px 0 17px;
+  border: 1px solid var(--card-border);
+  border-left-width: 3px;
   border-radius: 4px;
+  background: var(--card);
   color: inherit;
   text-decoration: none;
 }
 
-.list li > a:hover {
-  background: var(--list-hover-bg);
+.list a.node:hover,
+.list a.node:focus-visible {
+  border-color: var(--brand-line);
 }
 
-.list .name {
-  font-weight: 600;
+.list a.node:focus-visible {
+  outline: 1px solid var(--brand-line);
+  outline-offset: 0;
 }
 
+.list .text {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.4;
+}
+
+.list .name,
 .list .path {
+  display: block;
   overflow: hidden;
-  color: var(--muted-foreground);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.list div .name,
-.list div .when {
+.list .name {
+  color: var(--list-active-fg);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.list .path,
+.list .when {
   color: var(--muted-foreground);
+}
+
+.list .when {
+  flex: none;
+}
+
+/* a folder that is not there: the ground shows through */
+.list .node.gone {
+  background: var(--background);
+}
+
+.list .node.gone .name {
+  color: var(--muted-foreground);
+}
+
+.list .node.add {
+  border-style: dashed;
+  background: var(--background);
+}
+
+.list .node.add .name {
+  font-weight: 500;
+}
+
+.list .node code {
+  padding: 0;
+  background: none;
+  color: var(--list-active-fg);
+}
+
+.list button.plain {
+  flex: none;
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--card-border);
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+}
+
+.list button.plain:hover {
+  background: var(--toolbar-hover);
+}
+
+/* a narrow window: the root is above the nodes, and there are no lines */
+@media (max-width: 639px) {
+  .list {
+    padding: 32px 16px;
+  }
+
+  .list .tree {
+    padding-left: 0;
+  }
+
+  .list h1 {
+    position: static;
+    margin-bottom: 12px;
+  }
+
+  .list .edges {
+    display: none;
+  }
 }
 
 .message {
