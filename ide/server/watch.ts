@@ -3,11 +3,15 @@ import * as path from "node:path";
 
 import type { AsyncSubscription, Event, subscribe as parcelSubscribe } from "@parcel/watcher";
 
-import { isWatched, watchRules } from "@vnoc/host/watchRules.ts";
+import { CHANGE_DEBOUNCE_MS, isWatched, watchRules } from "@vnoc/host/watchRules.ts";
 
 // The files of one project on disk, followed with `@parcel/watcher`, the watcher VS Code uses (docs/38-standalone/03-the-server.md §5). It does what
 // `extension/src/watch.ts` does there: which of what it sees the core is told of is `host/watchRules.ts`'s. The system is given the folders it need not
 // look into (`.git`, the folders that drivers skip, caches), and starts again when that list changes.
+//
+// **On Linux the package listens in a new folder from when it hears of it, and does not look at what is there by then**: those files are not said, and the folders
+// among them are never listened in. So a new folder is read here, and when it holds folders the watcher is ended and then started. In that order: the package
+// keeps what it knows of the folders by the project's folder alone, and a new watcher beside the old one listens in the old one's.
 
 /** What `CACHEDIR.TAG` begins with in a folder that holds a cache: the same test as the core's scan (`crates/vnoc/src/scan.rs`). */
 const CACHE_SIGNATURE = "Signature: 8a477f597d28d172789f06886806bc55";
@@ -15,6 +19,9 @@ const CACHE_SIGNATURE = "Signature: 8a477f597d28d172789f06886806bc55";
 const CACHE_DEPTH = 2;
 /** What the system says when it lost events: the folders have to be read again (FSEvents, ReadDirectoryChangesW; inotify does not say). */
 const LOST = /re-scanned|events may have been lost/i;
+/** Linux: how soon it starts again for folders in a new folder. Each next start soon after waits twice as long, up to `SPACED_MS`: one a burst, and never round and round. */
+const AGAIN_MS = CHANGE_DEBOUNCE_MS;
+const SPACED_MS = 10_000;
 
 export type Subscribe = typeof parcelSubscribe;
 
@@ -32,6 +39,8 @@ export interface WatcherOptions {
   log(line: string): void;
   /** a test stands in for the system's watcher */
   subscribe?: Subscribe;
+  /** and says which system it is */
+  platform?: NodeJS.Platform;
 }
 
 export interface Watcher {
@@ -86,10 +95,31 @@ async function caches(folder: string, skipped: readonly string[], depth = CACHE_
   return found.flat();
 }
 
+/** The folders and files below `folder`, without what `leftOut` says of a folder. A link is not entered: here it is a file. */
+async function below(folder: string, leftOut: (folder: string, name: string) => boolean | Promise<boolean>): Promise<{ folders: string[]; files: string[] }> {
+  const folders: string[] = [];
+  const files: string[] = [];
+  const read = async (at: string): Promise<void> => {
+    const entries = await fs.readdir(at, { withFileTypes: true }).catch(() => []);
+    await Promise.all(
+      entries.map(async (entry) => {
+        const one = path.join(at, entry.name);
+        if (!entry.isDirectory()) return void files.push(one);
+        if (await leftOut(one, entry.name)) return;
+        folders.push(one);
+        await read(one);
+      }),
+    );
+  };
+  await read(folder);
+  return { folders, files };
+}
+
 /** A folder's name in a glob, as itself. */
 const literal = (name: string) => name.replace(/[*?[\]{}()!+@|]/g, "\\$&");
 
-export function createWatcher({ folder, touched, report, lost, failed, log, subscribe = system }: WatcherOptions): Watcher {
+export function createWatcher({ folder, touched, report, lost, failed, log, subscribe = system, platform = process.platform }: WatcherOptions): Watcher {
+  const linux = platform === "linux";
   let extensions: string[] = [];
   let skipped: string[] = [];
   /** what was last asked for */
@@ -101,6 +131,12 @@ export function createWatcher({ folder, touched, report, lost, failed, log, subs
   let queue: Promise<void> = Promise.resolve();
   const then = (run: () => Promise<void>) => (queue = queue.then(run).catch((e) => log(`the watcher: ${String(e)}`)));
   const rules = watchRules({ root: () => folder, skipped: () => skipped, touched, report });
+  /** Linux, the starts for folders: the one that waits, how many came soon after each other, and when the last one began */
+  let waiting: ReturnType<typeof setTimeout> | undefined;
+  let soon = 0;
+  let startedAgain = 0;
+  /** a folder of this name is not listened in */
+  const ignored = (name: string) => name === ".git" || skipped.includes(name);
 
   const end = async (subscription: AsyncSubscription | undefined) => {
     await subscription?.unsubscribe().catch((e) => log(`a watcher did not end: ${String(e)}`));
@@ -113,6 +149,8 @@ export function createWatcher({ folder, touched, report, lost, failed, log, subs
       for (const { path: file, type } of events) {
         if (isWatched(file, extensions)) rules.file(file);
         if (type !== "update") rules.folder(file);
+        // a folder that was removed and made again at once is said as changed
+        if (linux && type !== "delete") void lookThrough(file).catch((e) => log(`the watcher: ${String(e)}`));
       }
       if (error) wrong(error);
     } catch (e) {
@@ -127,7 +165,7 @@ export function createWatcher({ folder, touched, report, lost, failed, log, subs
       // on Windows it has ended with that
       void then(start);
     } else {
-      failed(cannotWatch(error.message));
+      failed(cannotWatch(error.message, platform));
       void then(async () => {
         await end(current);
         current = undefined;
@@ -135,9 +173,51 @@ export function createWatcher({ folder, touched, report, lost, failed, log, subs
     }
   }
 
+  /** Linux: what a new folder holds counts as made. Folders in it are not listened in, so it starts again; a folder of files only needs nothing. */
+  async function lookThrough(made: string): Promise<void> {
+    const inside = path.relative(folder, made);
+    if (inside === "" || inside.split(path.sep).some(ignored)) return;
+    // a link is not a folder here
+    if (!(await fs.lstat(made).catch(() => undefined))?.isDirectory() || (await isCache(made))) return;
+    const { folders, files } = await below(made, async (one, name) => ignored(name) || (await isCache(one)));
+    if (stopped) return;
+    for (const file of files) if (isWatched(file, extensions)) rules.file(file);
+    if (folders.length > 0) again();
+  }
+
+  /** It starts again for folders that it may not listen in: once for those that come close together, and later each time while they keep coming. */
+  function again(): void {
+    if (stopped || waiting) return;
+    if (Date.now() - startedAgain > SPACED_MS) soon = 0;
+    waiting = setTimeout(
+      () => {
+        waiting = undefined;
+        void then(async () => {
+          // before it starts: it may find folders while it does
+          startedAgain = Date.now();
+          // one that an error ended stays ended
+          if (current) await startAfresh();
+        });
+      },
+      Math.min(AGAIN_MS * 2 ** soon++, SPACED_MS),
+    );
+  }
+
+  /** Linux: the one that runs ends, then one starts; what changed between is read as after lost events. */
+  async function startAfresh(): Promise<void> {
+    await end(current);
+    current = undefined;
+    await start();
+    if (!stopped && current) lost();
+  }
+
   async function start(): Promise<void> {
     if (stopped) return;
-    const ignore = ["**/.git/**", ...skipped.map((name) => `**/${literal(name)}/**`), ...(await caches(folder, skipped))];
+    const tagged = await caches(folder, skipped);
+    const ignore = ["**/.git/**", ...skipped.map((name) => `**/${literal(name)}/**`), ...tagged];
+    /** Linux: the folders that it is to listen in, as they are now */
+    const folders = async () => (linux ? (await below(folder, (one, name) => ignored(name) || tagged.includes(one))).folders : []);
+    const before = new Set(await folders());
     let next: AsyncSubscription;
     try {
       // a callback of its own: the one before it is ended by its own callback
@@ -145,17 +225,19 @@ export function createWatcher({ folder, touched, report, lost, failed, log, subs
     } catch (e) {
       log(`the watcher did not start: ${String((e as Error).message ?? e)}`);
       // one that runs with the list from before is better than none
-      if (!current) failed(cannotWatch(String((e as Error).message ?? e)));
+      if (!current) failed(cannotWatch(String((e as Error).message ?? e), platform));
       return;
     }
-    const before = current;
+    const old = current;
     current = next;
-    await end(before);
+    await end(old);
     // once: what changed before this one listened is not missed
     if (!started && !stopped) {
       started = true;
       report([]);
     }
+    // a folder that appeared while it started may be one it does not listen in
+    if (!stopped && (await folders()).some((one) => !before.has(one))) again();
   }
 
   return {
@@ -166,11 +248,12 @@ export function createWatcher({ folder, touched, report, lost, failed, log, subs
       void then(() => {
         extensions = nextExtensions;
         skipped = nextSkipped;
-        return start();
+        return linux && current ? startAfresh() : start();
       });
     },
     stop() {
       stopped = true;
+      clearTimeout(waiting);
       rules.dispose();
       return then(async () => {
         await end(current);

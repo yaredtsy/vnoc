@@ -59,6 +59,13 @@ test("a file and a folder that are made, changed, renamed and deleted are heard"
     w.reports.length = 0;
     w.touched.clear();
   };
+  /** after folders in folders: Linux starts its watcher again, and what changes between the two is not said as itself */
+  const listening = async (before: number) => {
+    if (process.platform !== "linux") return;
+    await until("it listens again", () => w.lost() > before);
+    w.reports.length = 0;
+    w.touched.clear();
+  };
   write(w.at("a.py"));
   await until("the new file, told at once", () => w.touched.has(w.at("a.py")));
   await seen("the new file", w.at("a.py"));
@@ -66,14 +73,35 @@ test("a file and a folder that are made, changed, renamed and deleted are heard"
   await seen("the changed file", w.at("a.py"));
   fs.renameSync(w.at("a.py"), w.at("b.py"));
   await seen("both names", w.at("a.py"), w.at("b.py"));
+  let lost = w.lost();
   write(w.at("pkg", "inner", "c.py"));
   await seen("the new folder", w.at("pkg"));
+  await listening(lost);
+  lost = w.lost();
   fs.renameSync(w.at("pkg"), w.at("moved"));
   await seen("the moved folder, both ways", w.at("pkg"), w.at("moved"));
+  await listening(lost);
   fs.rmSync(w.at("moved"), { recursive: true });
   await seen("the folder that is gone", w.at("moved"));
-  write(w.at(".vnoc", "nodes", "n", "note.md"));
-  await seen("a doc", w.at(".vnoc", "nodes", "n", "note.md"));
+  lost = w.lost();
+  const note = w.at(".vnoc", "nodes", "n", "note.md");
+  write(note);
+  await seen("a doc", note);
+  await listening(lost);
+  write(note, "changed\n");
+  await seen("the changed doc", note);
+  const other = w.at(".vnoc", "nodes", "m", "other.md");
+  write(other);
+  await seen("a second doc, in a folder of its own", other);
+
+  const outside = folderOf(t);
+  write(path.join(outside, "tree", "a", "b", "deep.py"));
+  lost = w.lost();
+  fs.renameSync(path.join(outside, "tree"), w.at("tree"));
+  await seen("the tree that was moved in", w.at("tree"));
+  await listening(lost);
+  write(w.at("tree", "a", "b", "deep.py"), "y\n");
+  await seen("a file deep in it", w.at("tree", "a", "b", "deep.py"));
   assert.deepEqual(w.failed, []);
 });
 
@@ -114,6 +142,8 @@ test("other folders to skip: it listens again, and the core is not told a second
     write(w.at("a.rs"), `${Math.random()}\n`);
     return w.reported().has(w.at("a.rs"));
   });
+  // Linux ends the old one first, and says `lost` when the new one listens
+  if (process.platform === "linux") await until("it listens again", () => w.lost() > 0);
   write(w.at("out", "b.py"));
   write(w.at("c.py"));
   await until("the file that counts", () => w.reported().has(w.at("c.py")));
@@ -126,15 +156,20 @@ function pretend() {
   const order: string[] = [];
   const heard: Parameters<Subscribe>[1][] = [];
   const ignored: unknown[] = [];
+  /** when each one started */
+  const times: number[] = [];
   let fail: Error | undefined;
+  let during: ((which: number) => void | Promise<void>) | undefined;
   const subscribe: Subscribe = async (_folder, run, options) => {
     if (fail) throw fail;
     const mine = heard.push(run) - 1;
+    times.push(Date.now());
     ignored.push(options?.ignore);
     order.push(`start ${mine}`);
+    await during?.(mine);
     return { unsubscribe: async () => void order.push(`end ${mine}`) };
   };
-  return { subscribe, order, heard, ignored, failWith: (e: Error) => (fail = e) };
+  return { subscribe, order, heard, ignored, times, failWith: (e: Error) => (fail = e), whileStarting: (run: typeof during) => (during = run) };
 }
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
@@ -142,7 +177,7 @@ const settle = () => new Promise((resolve) => setImmediate(resolve));
 test("the new one listens before the old one ends, and only a changed list starts one", async (t) => {
   const system = pretend();
   const folder = folderOf(t);
-  const w = watcherOf(t, folder, { subscribe: system.subscribe });
+  const w = watcherOf(t, folder, { subscribe: system.subscribe, platform: "darwin" });
   w.watcher.watch([".py"], []);
   await until("one", () => system.order.length === 1);
   w.watcher.watch([".py"], []);
@@ -163,7 +198,7 @@ test("the new one listens before the old one ends, and only a changed list start
 test("lost events: it is said, and it listens again; another error ends it", async (t) => {
   const system = pretend();
   const folder = folderOf(t);
-  const w = watcherOf(t, folder, { subscribe: system.subscribe });
+  const w = watcherOf(t, folder, { subscribe: system.subscribe, platform: "win32" });
   w.watcher.watch([".py"], []);
   await until("one", () => system.order.length === 1);
   system.heard[0](new Error("Events were dropped by the kernel. File system must be re-scanned."), [{ path: w.at("a.py"), type: "update" }]);
@@ -190,13 +225,161 @@ test("one that cannot start says so; one that cannot start again goes on with th
   assert.deepEqual([first.failed, first.reports], [[cannotWatch("no such system")], []]);
 
   const system = pretend();
-  const second = watcherOf(t, folder, { subscribe: system.subscribe });
+  const second = watcherOf(t, folder, { subscribe: system.subscribe, platform: "darwin" });
   second.watcher.watch([".py"], []);
   await until("one", () => system.order.length === 1);
   system.failWith(new Error("no more"));
   second.watcher.watch([".rs"], []);
   await until("the log", () => second.lines.some((line) => line.includes("no more")));
   assert.deepEqual([second.failed, system.order], [[], ["start 0"]]);
+});
+
+/** A watcher as on Linux, over the pretended one, which has started; `say`: what it says of these paths. */
+async function onLinux(t: TestContext, extensions = [".py", ".md"], skipped = ["node_modules"]) {
+  const system = pretend();
+  const folder = folderOf(t);
+  const w = watcherOf(t, folder, { subscribe: system.subscribe, platform: "linux" });
+  w.watcher.watch(extensions, skipped);
+  await until("one", () => w.reports.length === 1);
+  const say = (type: "create" | "update" | "delete", ...paths: string[]) => system.heard.at(-1)!(null, paths.map((path) => ({ path, type })));
+  /** longer than a start for folders waits the first time, by the burst of files that is collected: nothing waits for a time of its own */
+  let files = 0;
+  const later = async (times = 2) => {
+    for (let i = 0; i < times; i++) {
+      const file = w.at(`later${++files}.py`);
+      write(file);
+      say("update", file);
+      await until("the later file", () => w.reported().has(file));
+    }
+  };
+  return { ...w, system, folder, say, later };
+}
+
+test("Linux: a new folder is read all the way down; its files count as made, and what is ignored is not entered", async (t) => {
+  const w = await onLinux(t);
+  const outside = folderOf(t);
+  write(path.join(outside, "far.py"));
+  const counted = [w.at("pkg", "a.py"), w.at("pkg", "inner", "deeper", "b.py")];
+  const not = [
+    w.at("pkg", "notes.txt"),
+    w.at("pkg", ".git", "c.py"),
+    w.at("pkg", "node_modules", "d.py"),
+    w.at("pkg", "built", "e.py"),
+    w.at("pkg", "linked", "far.py"),
+  ];
+  for (const file of [...counted, ...not.slice(0, -1)]) write(file);
+  write(w.at("pkg", "built", "CACHEDIR.TAG"), CACHE);
+  fs.symlinkSync(outside, w.at("pkg", "linked"), "junction");
+  w.say("create", w.at("pkg"));
+  await until("it starts again", () => w.lost() === 1);
+  await until("the files", () => counted.every((file) => w.touched.has(file) && w.reported().has(file)));
+  assert.deepEqual([...w.touched].sort(), counted.sort());
+  assert.deepEqual(w.system.order, ["start 0", "end 0", "start 1"], "the old one ends first");
+});
+
+test("Linux: nothing is read for a link, a folder that is ignored, or the project's own folder", async (t) => {
+  const w = await onLinux(t);
+  const outside = folderOf(t);
+  write(path.join(outside, "inner", "far.py"));
+  fs.symlinkSync(outside, w.at("linked"), "junction");
+  write(w.at("node_modules", "x", "inner", "a.py"));
+  write(w.at("built", "inner", "b.py"));
+  write(w.at("built", "CACHEDIR.TAG"), CACHE);
+  w.say("create", w.at("linked"), w.at("node_modules", "x"), w.at("built"));
+  w.say("update", w.folder);
+  await w.later();
+  assert.deepEqual([...w.touched].filter((file) => !path.basename(file).startsWith("later")), []);
+  assert.deepEqual(w.system.order, ["start 0"]);
+});
+
+test("Linux: a new folder of files only starts nothing, also one that was removed and made at once", async (t) => {
+  const w = await onLinux(t);
+  const doc = w.at(".vnoc", "nodes", "n", "note.md");
+  const remade = w.at("again", "a.py");
+  write(doc);
+  write(remade);
+  w.say("create", path.dirname(doc));
+  w.say("update", path.dirname(remade));
+  await until("both", () => w.reported().has(doc) && w.reported().has(remade));
+  await w.later();
+  assert.deepEqual([w.system.order, w.lost()], [["start 0"], 0]);
+});
+
+test("Linux: one start for a burst of folders, then `lost`", async (t) => {
+  const w = await onLinux(t);
+  for (const name of ["a", "b", "c"]) write(w.at(name, "inner", "x.py"));
+  w.say("create", w.at("a"), w.at("b"));
+  w.say("create", w.at("c"));
+  await until("it starts again", () => w.lost() === 1);
+  await w.later(3);
+  assert.deepEqual([w.system.order, w.lost()], [["start 0", "end 0", "start 1"], 1]);
+});
+
+test("Linux: folders that appear while it starts: it starts again, later each time, until a start sees none", async (t) => {
+  const w = await onLinux(t);
+  w.system.whileStarting((which) => {
+    if (which < 3) fs.mkdirSync(w.at(`during${which}`));
+  });
+  write(w.at("a", "inner", "x.py"));
+  w.say("create", w.at("a"));
+  await until("the third", () => w.lost() === 3);
+  await w.later(3);
+  assert.deepEqual(w.system.order, ["start 0", "end 0", "start 1", "end 1", "start 2", "end 2", "start 3"]);
+  const [, first, second, third] = w.system.times;
+  // 400 ms, then 800: a little less, as a timer and the clock are not one
+  assert.ok(second - first >= 350 && third - second >= 750, `${second - first} ms, ${third - second} ms`);
+});
+
+test("Linux: other extensions or folders to skip: the old one ends first, and `lost`", async (t) => {
+  const w = await onLinux(t);
+  w.watcher.watch([".py"], []);
+  await until("again", () => w.lost() === 1);
+  assert.deepEqual(w.system.order, ["start 0", "end 0", "start 1"]);
+  assert.deepEqual(w.system.ignored.at(-1), ["**/.git/**"]);
+});
+
+test("Linux: a stop ends everything, also while a folder is read or while it starts again", async (t) => {
+  const reading = await onLinux(t);
+  write(reading.at("a", "inner", "x.py"));
+  reading.say("create", reading.at("a"));
+  await reading.watcher.stop();
+
+  const starting = await onLinux(t);
+  let go!: () => void;
+  starting.system.whileStarting(() => new Promise<void>((resolve) => (go = resolve)));
+  write(starting.at("a", "inner", "x.py"));
+  starting.say("create", starting.at("a"));
+  await until("the next one starts", () => starting.system.order.length === 3);
+  const stopped = starting.watcher.stop();
+  go();
+  await stopped;
+  assert.deepEqual([starting.system.order, starting.lost()], [["start 0", "end 0", "start 1", "end 1"], 0]);
+  assert.deepEqual([reading.system.order, [...reading.touched], reading.lost()], [["start 0", "end 0"], [], 0]);
+});
+
+test("Linux: one that cannot start again says so, as the first has ended", async (t) => {
+  const w = await onLinux(t);
+  const full = "inotify_add_watch on '/p/a' failed: No space left on device";
+  w.system.failWith(new Error(full));
+  write(w.at("a", "inner", "x.py"));
+  w.say("create", w.at("a"));
+  await until("it says so", () => w.failed.length > 0);
+  assert.deepEqual([w.failed, w.lost()], [[cannotWatch(full, "linux")], 0]);
+});
+
+test("macOS and Windows: a new folder is not read, and nothing starts again", async (t) => {
+  for (const platform of ["darwin", "win32"] as const) {
+    const system = pretend();
+    const w = watcherOf(t, folderOf(t), { subscribe: system.subscribe, platform });
+    w.watcher.watch([".py"], []);
+    await until("one", () => w.reports.length === 1);
+    write(w.at("pkg", "inner", "a.py"));
+    system.heard[0](null, [{ path: w.at("pkg"), type: "create" }]);
+    await until("the folder", () => w.reported().has(w.at("pkg")));
+    w.watcher.watch([".py"], ["out"]);
+    await until("the new one", () => system.order.length === 3);
+    assert.deepEqual([[...w.touched], system.order, w.lost()], [[], ["start 0", "start 1", "end 0"], 0]);
+  }
 });
 
 test("a folder that is not there cannot be followed", async (t) => {

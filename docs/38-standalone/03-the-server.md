@@ -145,7 +145,8 @@ is one list of rules and two watchers.
   lost events: there *Refresh Structure* reads the tree again, and loading the page again reads the rest.
 - **On Linux, a folder that appears with something in it is looked through.** The package listens in a new folder from the moment it hears of it, and does not look at what is there by then: those files are not
   said, and the folders among them are never followed. So we read it: its files count as made, and when it holds folders the watcher is ended and started, in that order, and what was missed between is read as
-  after lost events. The order matters: for the same folder and list the package hands back the watcher it has, with the folders that one knows.
+  after lost events. The order matters: for the same folder and list the package hands back the watcher it has, with the folders that one knows. What it knows
+  of the folders it keeps by the folder alone, so a changed list of skipped folders ends the old one first too.
 - `.vnoc/` above the opened folder cannot happen here: the project is the folder that `find_root` found.
 - **When the system has no watches left** (Linux, large projects): say so once, with the command that raises the limit. *Refresh Structure* still works.
 
