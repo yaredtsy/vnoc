@@ -652,6 +652,39 @@ test("drafts: on disk at once, with who wrote them; closing the docs page asks n
   assert.deepEqual(third.got.filter((m) => "show" in m), []);
 });
 
+test("the code editor is opened for a draft of its own, and is in front of the docs page that is opened for one", async (t) => {
+  const { tab } = open(t);
+  const first = tab();
+  await first.ask("sidebar", "structure");
+  await first.ask("canvas", "session");
+  await first.ask("code", "session");
+  const doc = path.join(ROOT, ".vnoc", "nodes", "ab", "n.md");
+  const note = { kind: "doc" as const, key: doc, card: A, path: doc, range: { start: { line: 0, character: 0 }, end: { line: 1, character: 0 } }, version: 1, base: "old", prefix: "", eol: "\n" as const, text: "new", state: "editing" as const };
+  const code = { key: "app.py::a", card: "app.py::a", path: "app.py", range: { start: { line: 0, character: 0 }, end: { line: 1, character: 12 } }, version: 1, base: "old", prefix: "", eol: "\n" as const, text: "new", state: "editing" as const };
+  const pages = (got: ToShell[]) => got.flatMap((m) => ("show" in m && m.show === "page" ? [[m.page, m.keepFocus]] : []));
+  first.note("code", { type: "drafts", page: "code", drafts: [code], by: "load-1" });
+
+  first.line.gone();
+  assert.deepEqual(pages(tab().got), [["code", true]]);
+  assert.deepEqual(pages(tab(["code"]).got), [], "one that is there stays where it is");
+
+  const third = tab(["code"]);
+  await third.ask("docs", "session");
+  third.note("docs", { type: "drafts", page: "docs", drafts: [note], by: "load-2" });
+  third.line.gone();
+  assert.deepEqual(pages(tab().got).map(([page]) => page), ["docs", "code"]);
+  assert.deepEqual(pages(tab(["code"]).got).map(([page]) => page), ["docs", "code"], "the docs page that is opened would be in front of it");
+  assert.deepEqual(pages(tab(["code", "docs"]).got), []);
+
+  // an untouched one opens nothing
+  const last = tab(["code", "docs"]);
+  await last.ask("code", "session");
+  await last.ask("docs", "session");
+  last.note("docs", { type: "drafts", page: "docs", drafts: [], by: "load-3" });
+  last.note("code", { type: "drafts", page: "code", drafts: [{ ...code, text: "old" }], by: "load-3" });
+  last.line.gone();
+  assert.deepEqual(pages(tab().got), []);
+});
 
 test("Show Diff: the dialog opens over the window and its page is told both texts; the file is not written; the page closes it", async (t) => {
   const folder = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "vnoc-diff-")));

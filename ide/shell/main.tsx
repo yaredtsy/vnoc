@@ -296,8 +296,10 @@ function Shell() {
   };
   const closeFront = () => {
     line.current?.close(front);
-    if (front === "code") setCode(false);
-    else {
+    if (front === "code") {
+      setCode(false);
+      setDrafts(({ code: _, ...rest }) => rest);
+    } else {
       setDocs(null);
       setDrafts(({ docs: _, ...rest }) => rest);
     }

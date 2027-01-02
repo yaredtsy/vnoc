@@ -107,5 +107,8 @@ if (document.getElementById("root")?.dataset.mode !== "diff") {
   useDrafts.subscribe((state, before) => state.drafts !== before.drafts && save());
   useTabs.subscribe(save);
   save(); // this load's id is kept before anything else changes
-  startDraftFeed(() => {}); // what is taken from the host's copy is shown where the page looks at its node
+  // a page with nothing to come back to, which was opened for its drafts: it shows the first. Another shows what it showed, and the draft has its tab
+  startDraftFeed((taken) => {
+    if (!saved?.target && taken.length > 0) showKey(taken[0].key);
+  });
 }

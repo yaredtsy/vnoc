@@ -328,9 +328,12 @@ export function createProject({ folder, store, link, trust, trusted, log, logTex
       there = true;
       window ??= open();
       tellState(whole());
-      // the canvas is always there and takes its drafts when it is made. A draft of a doc is on the docs page, which is opened for it
+      // the canvas is always there and takes its drafts when it is made. A draft of a doc is on the docs page, which is opened for it, and so is the code
+      // editor for its own: asked for last, so it is the one in front
       const [held] = countingDrafts(window.drafts.drafts("docs"));
-      if (held && !frames.includes("docs")) pages.openDocs(held.card);
+      const docs = held !== undefined && !frames.includes("docs");
+      if (docs) pages.openDocs(held.card);
+      if (countingDrafts(window.drafts.drafts("code")).length > 0 && (docs || !frames.includes("code"))) pages.openCode(true);
       for (const [kind, text] of notices) pages.tell({ notice: kind, text });
       dialogs.reopen();
       tellUnwatched();
