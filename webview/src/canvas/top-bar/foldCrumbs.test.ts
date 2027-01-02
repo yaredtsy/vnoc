@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { NARROW, type Step, foldCrumbs } from "./foldCrumbs.ts";
+import { NARROW, TIGHT, type Step, foldCrumbs } from "./foldCrumbs.ts";
 
 const steps = (n: number): Step[] => Array.from({ length: n }, (_, i) => ({ id: `s${i}`, label: `s${i}`, depth: i }));
 const ids = (list: Step[]) => list.map((s) => s.id);
@@ -14,7 +14,7 @@ test("520 px is wide: nothing folds; 519 px is narrow", () => {
 
 test("1 step and 2 steps: nothing to fold, even when narrow", () => {
   for (const n of [1, 2]) {
-    const { folded, shown } = foldCrumbs(steps(n), 100);
+    const { folded, shown } = foldCrumbs(steps(n), 300);
     assert.deepEqual(folded, []);
     assert.equal(shown.length, n);
   }
@@ -24,6 +24,13 @@ test("5 steps when narrow: the last two stay, the other three fold", () => {
   const { folded, shown } = foldCrumbs(steps(5), 300);
   assert.deepEqual(ids(folded), ["s0", "s1", "s2"]);
   assert.deepEqual(ids(shown), ["s3", "s4"]);
+});
+
+test("below 210 px only the current step stays", () => {
+  assert.equal(TIGHT, 210);
+  assert.deepEqual(ids(foldCrumbs(steps(3), 210).shown), ["s1", "s2"]);
+  assert.deepEqual(ids(foldCrumbs(steps(3), 209).shown), ["s2"]);
+  assert.deepEqual(ids(foldCrumbs(steps(3), 209).folded), ["s0", "s1"]);
 });
 
 test("the project (the first step) folds first", () => {

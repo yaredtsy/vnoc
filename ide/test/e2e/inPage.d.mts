@@ -4,6 +4,7 @@ export function styled(): boolean;
 export function back(): string;
 export function mark(): void;
 export function marked(): boolean;
+export function nameAndButton(row: unknown, text: string): { cut: boolean; end: number; button: number };
 export function post(): void;
 export function wrongColours(values: { theme: "dark" | "light"; own: string[]; other: string[] }): string[];
 export function backgroundOf(element: unknown): string;

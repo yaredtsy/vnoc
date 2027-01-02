@@ -61,10 +61,13 @@ export function makeProject(folder: string, programs: string): void {
   git("commit", "-q", "-m", "docs and a tour");
 }
 
+/** A name no row of the sidebar has room for. */
+export const LONG_NAME = "a_name_that_is_so_long_that_no_row_of_the_sidebar_has_room_for_all_of_it_and_its_buttons";
+
 /** A second project, small and unlike the first. */
 export function makeOtherProject(folder: string): void {
   fs.mkdirSync(folder);
-  fs.writeFileSync(path.join(folder, "other.py"), "def lonely():\n    return 1\n");
+  fs.writeFileSync(path.join(folder, "other.py"), `def lonely():\n    return 1\n\n\ndef ${LONG_NAME}():\n    return 2\n`);
   execFileSync("git", ["init", "-q"], { cwd: folder, stdio: "ignore" });
 }
 

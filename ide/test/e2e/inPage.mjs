@@ -29,6 +29,12 @@ export const sizeOf = (svg) => ({ width: svg.viewBox.baseVal.width, height: svg.
 /** a mark that a new load of the document would not have */
 export const mark = () => void (window.marked = true);
 export const marked = () => window.marked === true;
+/** of a row of the sidebar: whether its name is cut, where the name ends, and where the first of the buttons drawn after it begins */
+export function nameAndButton(row, text) {
+  const name = [...row.querySelectorAll("span")].find((span) => span.children.length === 0 && span.textContent === text);
+  const after = [...row.querySelectorAll("button")].filter((button) => name.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING && button.getClientRects().length > 0);
+  return { cut: name.scrollWidth > name.clientWidth, end: name.getBoundingClientRect().right, button: Math.min(...after.map((button) => button.getBoundingClientRect().left)) };
+}
 /** what a page that wants another theme could post */
 export function post() {
   for (const to of [window, window.parent, window.top]) {

@@ -10,7 +10,8 @@ import { fileURLToPath } from "node:url";
 
 import { type Browser, type BrowserContext, type Frame, type FrameLocator, type Locator, type Page, chromium } from "playwright-core";
 
-import { NAMING_STOP, NAMING_TOUR, NOTE_TEXT, NOTE_TITLE, NOTE_WORD, NO_STORAGE_TEXT, PAGE_TITLE, PAGE_WORD, SCRIPT_TEXT, TOUR_TITLE, makeNamingProject, makeOtherProject, makeProject, makeRustProject } from "./fixture.ts";
+import { LONG_NAME, NAMING_STOP, NAMING_TOUR, NOTE_TEXT, NOTE_TITLE, NOTE_WORD, NO_STORAGE_TEXT, PAGE_TITLE, PAGE_WORD, SCRIPT_TEXT, TOUR_TITLE, makeNamingProject, makeOtherProject, makeProject, makeRustProject } from "./fixture.ts";
+import { nameAndButton } from "./inPage.mjs";
 
 // The pages in a real browser: `vnoc ui` on a small project, and what a person does with it, then more projects, who is refused, the list, trust, a core
 // that stays down and a stop, one picture for each (in `out/`). It needs what was built: `pnpm -r build`, `node ide/scripts/programs.mjs`, and Chrome. It
@@ -323,6 +324,13 @@ test("a second `vnoc ui` in another folder asks the server that runs, and both p
   await canvas(tab).locator('.react-flow__node[data-id="other.py"]').waitFor();
   await sidebar(tab).getByRole("treeitem", { name: /file other\.py/ }).waitFor();
   assert.equal(await tab.title(), "other · V-NOC");
+  // a long name ends before the first button of its row, when it is pointed at
+  const file = sidebar(tab).getByRole("treeitem", { name: /file other\.py/ });
+  if ((await file.getAttribute("aria-expanded")) !== "true") await file.locator("button").first().click();
+  const long = sidebar(tab).getByRole("treeitem", { name: new RegExp(` ${LONG_NAME},`) });
+  await long.hover();
+  const drawn = await long.evaluate(nameAndButton, LONG_NAME);
+  assert.ok(drawn.cut && drawn.button < Infinity && drawn.end <= drawn.button, `the name ends before the buttons: ${JSON.stringify(drawn)}`);
   await (await search("lonely", "lonely", tab)).click();
   await canvas(tab).locator('.react-flow__node[data-id="other.py::lonely"] [aria-selected="true"]').waitFor();
   await picture("13-the-other-project", tab);
