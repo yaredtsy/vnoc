@@ -940,8 +940,12 @@ button.icon:hover {
   text-overflow: ellipsis;
 }
 
+/* in a sidebar too narrow for it, its words are cut with "…", not at the edge */
 .attention button.inline {
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   padding: 0 6px;
   border: 0;
   background: var(--chip-active);
