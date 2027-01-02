@@ -2,6 +2,7 @@ import * as path from "path";
 
 import type { CodeResult, Range } from "@vnoc/shared/messages";
 
+import { indentOf } from "../definition.ts";
 import type { Doc } from "../editor.ts";
 import { fileIn } from "./inFolder.ts";
 import type { Pieces } from "./index.ts";
@@ -41,8 +42,8 @@ export function codeCommands({ editor }: Pieces) {
   }
 
   /**
-   * A definition's text and its baseline (docs/17-edit-in-canvas.md §4, §5), from the person's document (so unsaved edits show): the range's text, the version it was read at, the first
-   * line's text before the range (the `def`'s own indentation, as written), the line ending, and whether the document has unsaved changes. A card is editable only while it does not:
+   * A definition's text and its baseline (docs/17-edit-in-canvas.md §4, §5), from the person's document (so unsaved edits show): the range's text, the version it was read at, the
+   * definition's indent (`definition.ts`), the line ending, and whether the document has unsaved changes. A card is editable only while it does not:
    * its range comes from the last save and in a dirty file it can point at the wrong lines (E5). `saveFirst` saves it first (the card's Save button). `range: null`: the whole file.
    */
   async function codeOf(relative: string, range: Range | null, saveFirst = false): Promise<CodeResult> {
@@ -53,7 +54,7 @@ export function codeCommands({ editor }: Pieces) {
     return {
       text: doc.text(range),
       version: doc.version,
-      prefix: doc.line(range.start.line).slice(0, range.start.character),
+      prefix: indentOf((n) => doc.line(n), range, relative),
       eol: doc.eol,
       dirty: doc.dirty,
       ...readOnlyOf(doc),

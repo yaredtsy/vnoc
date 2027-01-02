@@ -154,3 +154,10 @@ test("the reading path's prefix is as many spaces as the range's column", () => 
   assert.equal(readingPrefix(4), SPACES);
   assert.equal(dedent("def m(self):\n        return 1", readingPrefix(4)), "def m(self):\n    return 1", "what the card showed before, byte for byte");
 });
+
+test("only the spaces and tabs a prefix starts with are put in front of a new line", () => {
+  const base = "function inner() {\n    typed();\n  }";
+  const draft = dedent(base, "  return ").replace("typed();\n", "typed();\nadded();\n");
+  assert.equal(reindent(draft, base, "  return ", LF), "function inner() {\n    typed();\n  added();\n  }");
+  assert.equal(reindent("a\nb", "a", "\t x = ", LF), "a\n\t b");
+});

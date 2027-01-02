@@ -278,8 +278,8 @@ export interface Draft {
 }
 
 /**
- * What a card's code is, as the host reads it (docs/17-edit-in-canvas.md §4, §5): the text of the range, the document's `version`, the `prefix` (the first line's text before
- * `range.start`: the `def`'s own indentation, as written), `eol` (the document's line ending, which `reindent` joins the written lines with) and whether the file has unsaved
+ * What a card's code is, as the host reads it (docs/17-edit-in-canvas.md §4, §5): the text of the range, the document's `version`, the `prefix` (the definition's indent:
+ * the spaces and tabs its line starts with, as written), `eol` (the document's line ending, which `reindent` joins the written lines with) and whether the file has unsaved
  * changes in a tab (`dirty`). The card keeps it as its **baseline**: the first keystroke that makes the text differ from it starts a draft from it.
  */
 export interface CodeResult {

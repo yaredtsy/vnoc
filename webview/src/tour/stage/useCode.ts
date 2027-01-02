@@ -4,7 +4,7 @@ import { request } from "../../host.ts";
 import { useDirtyFiles } from "../../state/dirty.ts";
 import { useWritten } from "../../state/written.ts";
 
-/** The shown code of a node: its lines, the file line the first one is, and the text as the host read it (the first line with the indent before the range). */
+/** The shown code of a node: its lines, the file line the first one is, and the text as the host read it (the first line whole, with what is before the node). */
 export type Shown = { first: number; lines: string[]; text: string } | { error: string } | null;
 
 const WHOLE_FILE = { start: { line: 0, character: 0 }, end: { line: 1_000_000, character: 0 } };
@@ -22,10 +22,11 @@ export function useCode(path: string | null, range: { start: { line: number; cha
   useEffect(() => {
     if (!wanted || path === null) return setShown(null);
     let live = true;
-    request("code", { path, range: range ?? WHOLE_FILE }).then(
+    // from the start of the first line: a node can begin in the middle of one
+    request("code", { path, range: range ? { start: { line: range.start.line, character: 0 }, end: range.end } : WHOLE_FILE }).then(
       (got) => {
         if (!live) return;
-        const text = got.prefix + got.text;
+        const text = got.text;
         setShown({ first: range ? range.start.line + 1 : 1, lines: text.split(/\r?\n/), text });
       },
       (e: Error) => live && setShown({ error: e.message }),
