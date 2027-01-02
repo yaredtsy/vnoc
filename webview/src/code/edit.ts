@@ -15,10 +15,14 @@ import { afterSaved, notSaved, renamedTo, typedInCode } from "./editRules.ts";
 import { shownId, showKey, useCode } from "./state.ts";
 import { renameTab } from "./tabStore.ts";
 
-/** Where the last save of a node wrote, and the structure it was written under: until the index says something newer, that is where the node's lines are. */
+/**
+ * Where the last save of a node wrote, what the file's version was then, and the structure it was written under: until the index says something newer, or the file is
+ * written again, that is where the node's lines are.
+ */
 export interface Wrote {
   path: string;
   range: Range;
+  version: number;
   revision: number;
   epoch: number | undefined;
 }
@@ -107,7 +111,7 @@ export async function saveCode(key: string, structure: () => { revision: number;
   const out = afterSaved(useDrafts.getState().drafts, sent, answer);
   setBaseline(key, out.baseline);
   useDrafts.setState({ drafts: out.drafts });
-  if (before) setWrote(key, { path: sent.path, range: answer.range, revision: before.revision, epoch: before.epoch });
+  if (before) setWrote(key, { path: sent.path, range: answer.range, version: answer.version, revision: before.revision, epoch: before.epoch });
   if (again.delete(key)) await saveCode(key, structure);
 }
 

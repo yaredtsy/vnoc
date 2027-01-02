@@ -12,7 +12,10 @@ export function TabBar({ show, close }: { show: (key: string) => void; close: (k
   const strip = useRef<HTMLDivElement>(null);
 
   // the one in front is in view when they are too many
-  useEffect(() => strip.current?.querySelector(".front")?.scrollIntoView({ block: "nearest", inline: "nearest" }), [front, list]);
+  useEffect(() => {
+    // in braces: it answers a promise in Chrome, which React would take for the effect's end
+    strip.current?.querySelector(".front")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [front, list]);
 
   if (list.length === 0) return null;
   const go = (at: number) => {

@@ -104,7 +104,7 @@ export function CodeApp() {
       : found.kind === "file"
         ? { path: found.path, range: null }
         : { path: found.node.path, range: found.node.kind === "file" ? null : fresh ? wrote.range : found.node.range };
-  const key = JSON.stringify([resolved?.n, found?.kind, target, wanted, structure?.revision, structure?.epoch, disk, drafted]);
+  const key = JSON.stringify([resolved?.n, found?.kind, target, wanted, fresh, structure?.revision, structure?.epoch, disk, drafted]);
 
   // what comes on the screen has a tab
   useEffect(() => {
@@ -117,7 +117,7 @@ export function CodeApp() {
     showTab({ key: target, path, name: node?.name ?? nameOf(target) });
     // `drafted`: a node that is gone gets its tab when its draft is here
   }, [resolved?.n, target, drafted]);
-  // *Go to Code* keeps it, as a double click on its row does
+  // a double click on its row in the tree keeps it: the first click showed it, the second asks with `keep`
   useEffect(() => {
     if (target !== null && follow.target?.from === "place" && follow.target.keep) keepTab(target);
   }, [follow.target, target]);
@@ -151,9 +151,11 @@ export function CodeApp() {
         const raw = code.text.replace(/\r\n?/g, "\n");
         const read = code.range ?? range;
         const start = read?.start ?? { line: 0, character: 0 };
+        // the file was written again since the save (a card, another program): where the save wrote says nothing of it any more, and the index's lines are read
+        if (wrote && fresh && code.version !== wrote.version) return setWrote(target, null);
         // the index has caught up with a save: a node that no longer holds all of what was written is shorter than what was typed
         if (wrote && !fresh) {
-          if (range !== null && read && !holds(read, wrote.range)) {
+          if (range !== null && read && code.version === wrote.version && !holds(read, wrote.range)) {
             setMore(target, true);
             forgetUndo.set(target, null); // undo would bring the other lines back into the node, and Save would write them twice
           }
