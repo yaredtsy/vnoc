@@ -1,6 +1,6 @@
 # 38. V-NOC without VS Code
 
-Status: S1 to S7b are built, on the branch `ide`. Next: S7c, the look.
+Status: S1 to S7c are built, on the branch `ide`. Next: the last mends of S7c, then S8.
 
 ## The promise
 

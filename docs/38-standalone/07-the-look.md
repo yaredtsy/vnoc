@@ -28,12 +28,13 @@ From the top:
 2. **The project's name**, with *Collapse All* and *More Actions*. It is a title, not a link.
 3. **The search box:** 28 px, a border and no fill.
 4. **The path of the focus**, when there is one: a filled strip of the same width as the box.
-5. **The rows:** 24 px. The colour under the pointer and of the selection is a rounded strip, 6 px from each side. The indent guides are always there, very faint. The arrows are dim.
-6. **Tours** and **Needs Attention:** sentence case, the number in dim text with no pill, and no number when it is 0.
+5. **The rows:** 24 px. The colour under the pointer and of the selection is a rounded strip, 6 px from each side; the rows of the search results and of Tours have it too. The indent guides are always there, very faint. The arrows are dim.
+6. **Tours** and **Needs Attention:** sentence case, the number in dim text with no pill, and no number when it is 0. The two headers have the same sizes, and their words, numbers and buttons stand under each other.
+7. **The headers of the panels**, when an Explore is open: *Main* and *Explore: …*, in the same type as Tours.
 
 **Folders are blue and files are grey**, as on vnoc.dev. Today both have the colour of the text, so a tree of files is one grey block.
 
-**The buttons of a row do not cover its name.** The name is cut with `…` before them.
+**No name is cut without a `…`:** not in a row before its buttons, and not in the path of the focus, where the last name gives way last.
 
 ## 3. What VS Code gets
 
@@ -41,11 +42,11 @@ The sidebar is one page for both, and in VS Code it must look like VS Code.
 
 | Change | In VS Code too |
 |---|---|
-| a name is cut before the buttons | yes: a mend |
-| no number at Tours when there is none | yes: a mend |
+| a name ends in `…`, before the buttons and in the path of the focus | yes: a mend |
+| no number at Tours when there is none | yes: a mend. A number keeps its pill there |
 | the arrows are dim | yes |
 | the colours of folders and files | no: there the theme says them |
-| row height, rounded strips, guides at rest, sentence case, the search box and the focus strip | no |
+| row height, rounded strips, guides at rest, sentence case, the search box and the focus strip, the number at Needs Attention | no |
 | the mark and the project's name | no: VS Code draws the title |
 
 How: the sizes are variables in `tokens.css`, with VS Code's look as their value, and `ide/shell/look.css` gives the browser's. No page asks where it runs. The height of a row is also a number in the list's code, so it
@@ -62,7 +63,7 @@ comes as `data-row-height`, the way `data-hover-delay` does.
 | under the pointer | as VS Code | `#ebebeb` |
 | selected, the list has the keyboard | as VS Code | `#dcebf9` |
 
-The last two: in *Light Modern* they can hardly be told from the sidebar's own grey.
+The last two: in *Light Modern* they can hardly be told from the sidebar's own grey. Its dim text has the colour of the text, so here it is the text's colour, thinner (78%). The colours of folders and files are also those of the canvas' cards in the browser.
 
 ## Not now
 
