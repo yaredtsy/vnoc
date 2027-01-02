@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { type Copy, adopt, busyText, busyWith, closeButtons, closeNotice, countingDrafts, countsOnClose, emptyCopy, failedNotice, fromCopy, isChanged, isEmptyCopy, readCopy, readDraft, readDrafts, reopenButton, savedAs, settle, sourceOf, startButtons, startNotice, startText, withPage } from "./drafts.ts";
+import { type Copy, adopt, busyText, busyWith, closeButtons, closeNotice, countingDrafts, countsOnClose, draftNodes, emptyCopy, failedNotice, fromCopy, isChanged, isEmptyCopy, readCopy, readDraft, readDrafts, reopenButton, savedAs, settle, sourceOf, startButtons, startNotice, startText, withPage } from "./drafts.ts";
 import type { Draft } from "./messages.ts";
 
 // docs/17-edit-in-canvas.md §7, 9.5c: the host's copy of the drafts, and what it does when the canvas is closed or at start.
@@ -74,7 +74,7 @@ test("which pages a notification speaks for", () => {
 // ── the copy of both pages, and one draft per doc (§8, 9.6) ───────────────────────────────────────────────────────────
 
 const docDraft = (path: string, over: Partial<Draft> = {}): Draft => ({ ...draft(path, { path, card: "node-1", kind: "doc", prefix: "", base: "# T\n\ntext\n", range: { start: { line: 0, character: 0 }, end: { line: 3, character: 0 } } }), text: "# T\n\ntext\n", ...over });
-const copyWith = (canvas: Draft[], docs: Draft[]): Copy => ({ canvas, docs });
+const copyWith = (canvas: Draft[], docs: Draft[]): Copy => ({ canvas, docs, code: [] });
 const everythingOpen = () => true;
 
 const busy: { name: string; copy: Copy; path: string; asking: "canvas" | "docs"; open: (p: "canvas" | "docs") => boolean; busy: boolean }[] = [
@@ -107,8 +107,9 @@ test("a doc draft counts like any other, and its kind survives being read back",
 test("the copy as workspaceState held it: a list per page; 9.5c's plain list was the canvas's", () => {
   assert.deepEqual(readCopy(undefined), emptyCopy());
   assert.deepEqual(readCopy("x"), emptyCopy());
-  assert.deepEqual(readCopy([typed("a")]), { canvas: [typed("a")], docs: [] });
-  assert.deepEqual(readCopy({ canvas: [typed("a"), { key: "broken" }], docs: [docDraft("/d.md")] }), { canvas: [typed("a")], docs: [docDraft("/d.md")] });
+  assert.deepEqual(readCopy([typed("a")]), { canvas: [typed("a")], docs: [], code: [] });
+  assert.deepEqual(readCopy({ canvas: [typed("a"), { key: "broken" }], docs: [docDraft("/d.md")] }), { canvas: [typed("a")], docs: [docDraft("/d.md")], code: [] }, "one an older version kept: it had two lists");
+  assert.deepEqual(readCopy({ canvas: [], docs: [], code: [typed("b")] }), { canvas: [], docs: [], code: [typed("b")] });
   assert.deepEqual(readCopy({ docs: "nope" }), emptyCopy());
 });
 
@@ -119,6 +120,12 @@ test("replacing one page's list keeps the other's; both empty is an empty copy",
   assert.equal(isEmptyCopy(withPage(withPage(both, "canvas", []), "docs", [])), true);
   assert.equal(isEmptyCopy(both), false);
   assert.equal(isEmptyCopy(copyWith([], [docDraft("/d.md")])), false);
+  assert.equal(isEmptyCopy(withPage(emptyCopy(), "code", [typed("a")])), false);
+});
+
+test("which nodes each page has a draft of: a doc's is not among them", () => {
+  const copy = { canvas: [typed("a", { card: "call:a" })], docs: [docDraft("/d.md")], code: [typed("b")] };
+  assert.deepEqual(draftNodes(copy), { canvas: [{ key: "a", card: "call:a" }], docs: [], code: [{ key: "b", card: typed("b").card }] });
 });
 
 // ── what Save All leaves in the copy ──────────────────────────────────────────────────────────────────────────────────

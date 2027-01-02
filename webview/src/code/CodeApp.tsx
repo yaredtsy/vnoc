@@ -5,12 +5,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type * as Monaco from "monaco-editor/editor/editor.api.js";
 
 import { type CallId, callFacts } from "@vnoc/shared/calls.ts";
+import { heldBy, heldText } from "@vnoc/shared/held.ts";
 import { dedent } from "@vnoc/shared/indent.ts";
 import type { CodeResult, Range, TreeNode } from "@vnoc/shared/messages.ts";
+import { findNode } from "@vnoc/shared/tree.ts";
 
 import { post, request } from "../host.ts";
 import { languageOf } from "../node-card/languages.ts";
 import { useCalls } from "../state/calls.ts";
+import { useHeld } from "../state/held.ts";
 import { CodeView, type Text } from "./CodeView.tsx";
 import { GoToLine } from "./GoToLine.tsx";
 import { type Resolved, crumbsOf, inText, nodeShown, placeShown, removedFrom, resolve } from "./place.ts";
@@ -192,6 +195,13 @@ export function CodeApp() {
     if (made && document.hasFocus() && document.activeElement === document.body) made.focus();
   }, []);
 
+  // a draft in a card of these lines, of one inside or around what is shown: the line says so, and a click goes to that card
+  const inCards = useHeld((s) => s.canvas);
+  const shown = text ? (text.node ?? text.path) : null;
+  const by = shown === null ? null : heldBy(structure?.root, shown, inCards.map((d) => d.key));
+  const holder = inCards.find((d) => d.key === by);
+  const held = holder && { card: holder.card, text: heldText("a card", by === shown ? null : ((structure && findNode(structure.root, holder.key)?.name) ?? holder.key)) };
+
   const crumbs = view.kind === "nothing" ? null : view.crumbs;
   return (
     <div className="code-page">
@@ -204,6 +214,11 @@ export function CodeApp() {
           </span>
         ))}
       </nav>
+      {held && (
+        <button className="held" title={`${held.text}: one draft for the same lines. Click to show it.`} onClick={() => post({ type: "intent", context, intent: { type: "reveal", id: held.card, canvas: true } })}>
+          {held.text}
+        </button>
+      )}
       <div className="place">
         <CodeView shown={text} onEditor={onEditor} />
         {view.kind === "nothing" && <div className="sentence">Select a function, a class or a file to see its code.</div>}

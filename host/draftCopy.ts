@@ -1,9 +1,9 @@
-import { type Copy, DISCARD, PAGES, SAVE_ALL, type SaveAnswer, busyWith, closeButtons, closeNotice, countingDrafts, countsOnClose, emptyCopy, failedNotice, isEmptyCopy, readCopy, reopenButton, savedAs, settle, sourceOf, startButtons, startNotice, withPage } from "@vnoc/shared/drafts.ts";
-import type { Draft, EditSaveParams, EditSaveResult, Page } from "@vnoc/shared/messages";
+import { type Copy, DISCARD, PAGES, PANEL_PAGES, SAVE_ALL, type SaveAnswer, busyWith, closeButtons, closeNotice, countingDrafts, countsOnClose, draftNodes, emptyCopy, failedNotice, isEmptyCopy, readCopy, reopenButton, savedAs, settle, sourceOf, startButtons, startNotice, withPage } from "@vnoc/shared/drafts.ts";
+import type { Draft, DraftNodes, EditSaveParams, EditSaveResult, Page, PanelPage } from "@vnoc/shared/messages";
 
 import type { Dialogs, Store } from "./editor.ts";
 
-// The host's copy of the drafts of the pages (docs/17-edit-in-canvas.md E6, §7, §8, 9.5c, 9.6): the canvas and the docs tab each hold their drafts and feed this copy as they change. A webview
+// The host's copy of the drafts of the pages (docs/17-edit-in-canvas.md E6, §7, §8, 9.5c, 9.6): the canvas, the docs tab and the browser's code editor each hold their drafts and feed this copy as they change. A webview
 // panel cannot be dirty and cannot veto its own close, so VS Code cannot ask before it closes one: the host acts on the copy only when a page is closed or at start, to ask. Everything it
 // decides is `shared/drafts.ts`.
 
@@ -26,9 +26,11 @@ export interface DraftCopyDeps {
   /** Save on a draft: every row of §6, the question about an ID included */
   save(params: EditSaveParams): Promise<EditSaveResult>;
   /** brings a page up: it asks for its drafts */
-  reopen(page: Page): void;
+  reopen(page: PanelPage): void;
   /** whether a page is open, or a tab of it is waiting to be shown */
-  pageOpen(page: Page): boolean;
+  pageOpen(page: PanelPage): boolean;
+  /** the nodes with a draft are others than before */
+  nodesChanged(nodes: DraftNodes): void;
 }
 
 export class DraftCopy {
@@ -60,9 +62,14 @@ export class DraftCopy {
     return this.held[page];
   }
 
-  /** Every draft of both pages (the test suite reads this). */
+  /** Every draft of every page (the test suite reads this). */
   get all(): Draft[] {
-    return [...this.held.canvas, ...this.held.docs];
+    return PAGES.flatMap((page) => this.held[page]);
+  }
+
+  /** Which nodes each page has a draft of. */
+  nodes(): DraftNodes {
+    return draftNodes(this.held);
   }
 
   /** Who wrote this page's list last, or undefined: nobody that said who it was. */
@@ -89,20 +96,23 @@ export class DraftCopy {
   }
 
   /** Whether `asking` may not edit this doc because the other page has a draft of it (§8). */
-  busy(path: string, asking: Page): boolean {
+  busy(path: string, asking: PanelPage): boolean {
     return busyWith(this.held, path, asking, (page) => this.deps.pageOpen(page));
   }
 
   private set(next: Copy): void {
+    const before = JSON.stringify(this.nodes());
     this.held = next;
     this.store.set(DRAFTS_KEY, isEmptyCopy(next) ? undefined : next);
+    const nodes = this.nodes();
+    if (JSON.stringify(nodes) !== before) this.deps.nodesChanged(nodes);
   }
 
   /**
    * A page was closed. Drafts that count: a notification at once, with Save All, Reopen and Discard, naming the page; dismissed or ignored, the copy stays and the drafts come back the next
    * time the page opens. Nothing counts (an Edit nothing was typed into): there is nothing to lose, and an untouched draft would only be stale when the page opens again, so its list goes.
    */
-  async onPageClosed(page: Page): Promise<void> {
+  async onPageClosed(page: PanelPage): Promise<void> {
     const counting = countingDrafts(this.held[page]);
     if (counting.length === 0) return this.clear(page);
     const answer = await this.notify(closeNotice(counting.length, page), ...closeButtons(page));
@@ -116,7 +126,7 @@ export class DraftCopy {
    * Reopen brings those pages back, Discard clears their lists. Save All is not offered here.
    */
   async atStart(): Promise<void> {
-    const pages = PAGES.filter((page) => countingDrafts(this.held[page]).length > 0 && !this.deps.pageOpen(page));
+    const pages = PANEL_PAGES.filter((page) => countingDrafts(this.held[page]).length > 0 && !this.deps.pageOpen(page));
     const source = sourceOf(pages);
     if (source === null) return;
     const n = pages.reduce((sum, page) => sum + countingDrafts(this.held[page]).length, 0);
@@ -129,7 +139,7 @@ export class DraftCopy {
    * Save All: each draft that counts goes through Save, one after the other (two in one file: the first changes the version, so the second takes §6's second row). Saved or written, it leaves
    * the copy; a conflict or a gone function stays in that state, and a save the user cancelled or that failed stays as it was. What stays is said in a second notification, with the reopen button.
    */
-  private async saveAll(pages: Page[]): Promise<void> {
+  private async saveAll(pages: PanelPage[]): Promise<void> {
     let failed = 0;
     for (const page of pages) {
       const drafts = this.held[page];

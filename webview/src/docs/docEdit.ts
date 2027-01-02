@@ -1,7 +1,7 @@
 // What the doc panel shows of a doc's draft (docs/17-edit-in-canvas.md §8): which buttons, and which line above the editor. Pure, so the tables are tested; `DocPanel` only draws them. The
 // rules are the card's (`cardButtons.ts`, §4) with the doc panel's two buttons in the reading state; the lines are the card's too (`draftRules.ts`).
 
-import type { DraftState, Page } from "@vnoc/shared/messages.ts";
+import type { DraftState, PanelPage } from "@vnoc/shared/messages.ts";
 import { type EditState } from "../node-card/editState.ts";
 import { AWAY, type DraftAction, type Notice, stateLine } from "../state/draftRules.ts";
 import { busyText } from "@vnoc/shared/drafts.ts";
@@ -40,7 +40,7 @@ export type DocLine =
  * The one line above the editor, in the card's order: the refusal, the other page's draft, the state of the draft, what the last Save did. `asking` is the page this panel is on, so a
  * busy doc names the other one. A refusal for a doc stays until Edit is asked again and the file is clean (the page is not told when a `.md` outside the opened folder is saved).
  */
-export function docLine(i: { refused: boolean; busy: boolean; asking: Page; state: DraftState | null; file: string; notice?: Notice; away?: boolean }): DocLine | null {
+export function docLine(i: { refused: boolean; busy: boolean; asking: PanelPage; state: DraftState | null; file: string; notice?: Notice; away?: boolean }): DocLine | null {
   if (i.refused) return { kind: "refusal" };
   if (i.busy) return { kind: "busy", text: busyText(i.asking) };
   if (i.away && i.state) return { kind: "notice", notice: AWAY };

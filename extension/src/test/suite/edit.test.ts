@@ -4,7 +4,7 @@ import * as path from "path";
 import * as vscode from "vscode";
 
 import { dedent } from "@vnoc/shared/indent";
-import type { CodeResult, Draft, EditSaveParams, EditSaveResult, EditStartParams, EditStartResult, Page, Range, TreeNode } from "@vnoc/shared/messages";
+import type { CodeResult, Draft, EditSaveParams, EditSaveResult, EditStartParams, EditStartResult, Page, PanelPage, Range, TreeNode } from "@vnoc/shared/messages";
 import { callId } from "@vnoc/shared/calls.ts";
 import type { Intent, Session } from "@vnoc/shared/session.ts";
 import { allNodes } from "@vnoc/shared/tree";
@@ -916,7 +916,7 @@ suite("a doc's Markdown saves through the same rows (docs/17-edit-in-canvas.md s
   }
 
   /** What the panel sends for a draft of the doc whose text has `from` replaced by `to`. */
-  async function docParams(from: string, to: string, page: Page = "docs"): Promise<EditSaveParams> {
+  async function docParams(from: string, to: string, page: PanelPage = "docs"): Promise<EditSaveParams> {
     const got = await api.editStartRequest({ kind: "doc", path: file, page });
     assert.ok("text" in got, `Edit on the doc answered ${JSON.stringify(got)}`);
     assert.ok(got.text.includes(from), `the doc has ${JSON.stringify(from)}`);

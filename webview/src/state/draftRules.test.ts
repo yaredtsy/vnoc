@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { type Baseline, type Draft, type Drafts, ELSEWHERE_TEXT, type CodeFacts, baselineOf, codeMark, docBaselineOf, draftFrom, isWritable, settleTyping, feedFor, markKey, newDocDraft, canSave, draftFor, editBlock, isUnsaved, indexMovedOn, sameShape, startDrafts, AWAY, isChanged, newDraft, noticeAfterFileState, noticeFor, restoreDrafts, savedAs, stateLine, ACTION_TEXT, startText, typed, withDraft, withState, without } from "./draftRules.ts";
+import type { TreeNode } from "@vnoc/shared/messages.ts";
+
+import { type Baseline, type Draft, type Drafts, type CodeFacts, baselineOf, codeMark, docBaselineOf, draftFrom, isWritable, settleTyping, feedFor, markKey, newDocDraft, canSave, draftFor, editBlock, elsewhereText, isUnsaved, indexMovedOn, sameShape, startDrafts, AWAY, isChanged, newDraft, noticeAfterFileState, noticeFor, restoreDrafts, savedAs, stateLine, ACTION_TEXT, startText, typed, withDraft, withState, without } from "./draftRules.ts";
 
 // The rules of a draft (docs/17-edit-in-canvas.md §4, §5, E6).
 
@@ -178,11 +180,11 @@ test("a node that has a draft: the holder's own card holds it, any other card on
   const drafts = withDraft({}, started());
   assert.equal(editBlock({}, { id: "a.py::C::m", key: "a.py::C::m" }), null, "no draft: Edit starts one");
   assert.deepEqual(editBlock(drafts, { id: "a.py::C::m", key: "a.py::C::m" }), { kind: "same" });
-  assert.deepEqual(editBlock(drafts, CALL_CARD), { kind: "other", holder: "a.py::C::m" }, "the call card of the function the structure card is editing");
+  assert.deepEqual(editBlock(drafts, CALL_CARD), { kind: "other", in: "card", key: "a.py::C::m" }, "the call card of the function the structure card is editing");
   assert.equal(editBlock(drafts, { id: "b.py::f", key: "b.py::f" }), null, "another function");
   assert.equal(editBlock(drafts, { id: "call:[...]", key: null }), null, "a callee the project does not know has nothing to edit, and nothing to be refused for");
   const byCall = withDraft({}, started({ card: CALL_CARD.id }));
-  assert.deepEqual(editBlock(byCall, { id: "a.py::C::m", key: "a.py::C::m" }), { kind: "other", holder: CALL_CARD.id }, "the other way round: the call card holds it");
+  assert.deepEqual(editBlock(byCall, { id: "a.py::C::m", key: "a.py::C::m" }), { kind: "other", in: "card", key: "a.py::C::m" }, "the other way round: the call card holds it");
 });
 
 test("unsaved: changed, or saving, conflict or gone; an untouched editing draft is not", () => {
@@ -287,7 +289,7 @@ test("typing is for an `editing` draft only: a draft that is saving, in conflict
 
 // ── the line above a card's code, and whether it takes typing (9.7) ──────────────────────────────────────────────────
 
-const facts = (over: Partial<CodeFacts> = {}): CodeFacts => ({ hasDraft: false, holder: null, state: null, dirty: false, settling: false, file: "m.py", ...over });
+const facts = (over: Partial<CodeFacts> = {}): CodeFacts => ({ hasDraft: false, held: null, state: null, dirty: false, settling: false, file: "m.py", ...over });
 const written = { kind: "written" as const, text: "Written into m.py, not saved." };
 const failed = { kind: "error" as const, text: "Could not save: the host is gone" };
 
@@ -302,8 +304,8 @@ const marks: { name: string; facts: CodeFacts; mark: unknown; writable: boolean 
   { name: "Save was pressed and the card waits for the index: still read-only, and says so", facts: facts({ dirty: false, settling: true }), mark: { kind: "saving", text: "Saving m.py…" }, writable: false },
   { name: "waiting, the file still dirty: waiting wins over the request to save", facts: facts({ dirty: true, settling: true }), mark: { kind: "saving", text: "Saving m.py…" }, writable: false },
   { name: "a draft in a file that is dirty in a tab: the draft is editable, the file's state is §6's to check at save time", facts: facts({ hasDraft: true, state: "editing", dirty: true }), mark: null, writable: true },
-  { name: "another card holds the node's draft: read-only, and names it", facts: facts({ holder: "a.py::m" }), mark: { kind: "elsewhere", holder: "a.py::m", text: "Being edited in another card" }, writable: false },
-  { name: "another card holds it and the file is dirty: the holder is what matters", facts: facts({ holder: "a.py::m", dirty: true }), mark: { kind: "elsewhere", holder: "a.py::m", text: "Being edited in another card" }, writable: false },
+  { name: "another card holds the node's draft: read-only, and names it", facts: facts({ held: { in: "card", key: "a.py::m", name: null } }), mark: { kind: "elsewhere", in: "card", key: "a.py::m", text: "Being edited in another card" }, writable: false },
+  { name: "another card holds it and the file is dirty: the holder is what matters", facts: facts({ held: { in: "card", key: "a.py::m", name: null }, dirty: true }), mark: { kind: "elsewhere", in: "card", key: "a.py::m", text: "Being edited in another card" }, writable: false },
   { name: "what the last Save did, written, in a file that is saved now", facts: facts({ notice: written }), mark: { kind: "notice", notice: written }, writable: true },
   { name: "a failed save keeps the draft editing, with the reason", facts: facts({ hasDraft: true, state: "editing", notice: failed }), mark: { kind: "notice", notice: failed }, writable: true },
   { name: "a conflict wins over a notice", facts: facts({ hasDraft: true, state: "conflict", notice: failed }), mark: { kind: "state", text: "Changed in the editor since you started", actions: ["reload", "showDiff"] }, writable: false },
@@ -315,7 +317,28 @@ for (const r of marks) {
   });
 }
 
-test("the text a card says when another card holds the draft", () => assert.equal(ELSEWHERE_TEXT, "Being edited in another card"));
+test("a draft of a node inside or around blocks a card, and its own draft is never blocked", () => {
+  const node = (id: string, children: TreeNode[] = []): TreeNode => ({ id, kind: "class", name: id, path: "", qualname: null, range: null, syntax_error: false, node_id: null, docs: 0, link: null, children });
+  const tree = node("/", [node("a.py", [node("a.py::C", [node("a.py::C.m")]), node("a.py::f")])]);
+  const card = (key: string) => ({ id: key, key });
+  const held: Drafts = { "a.py::C": { ...started(), key: "a.py::C", card: "a.py::C" } };
+  assert.deepEqual(editBlock(held, card("a.py::C.m"), tree), { kind: "other", in: "card", key: "a.py::C" });
+  assert.deepEqual(editBlock(held, card("a.py"), tree), { kind: "other", in: "card", key: "a.py::C" });
+  assert.equal(editBlock(held, card("a.py::f"), tree), null);
+  const inCode = [{ key: "a.py", card: "a.py" }];
+  assert.deepEqual(editBlock({}, card("a.py::f"), tree, inCode), { kind: "other", in: "code", key: "a.py" });
+  assert.deepEqual(editBlock({}, card("a.py"), tree, inCode), { kind: "other", in: "code", key: "a.py" });
+  assert.deepEqual(editBlock(held, card("a.py::C"), tree, inCode), { kind: "same" }, "two drafts there all the same: both are kept, and this one types and saves");
+  // a doc's draft is of a Markdown file, not of the node's lines
+  const doc: Drafts = { "/x.md": { ...started(), kind: "doc", key: "/x.md", card: "a.py::C" } };
+  assert.equal(editBlock(doc, card("a.py::C.m"), tree), null);
+});
+
+test("the text a card says when a draft elsewhere holds its lines: where, and the node when it is another one", () => {
+  assert.equal(elsewhereText({ in: "card", key: "a.py::m" }, null), "Being edited in another card");
+  assert.equal(elsewhereText({ in: "code", key: "a.py" }, "a.py"), "a.py is being edited in the code editor");
+  assert.equal(elsewhereText({ in: "card", key: "a.py::C" }, "C"), "C is being edited in another card");
+});
 
 test("a save that takes the lines it took before is one the index says nothing of", () => {
   const d = { prefix: "    ", eol: "\n" as const, base: "def a():\n        return 1" };
@@ -326,7 +349,7 @@ test("a save that takes the lines it took before is one the index says nothing o
 });
 
 test("a file that cannot be edited: the card says why, and its code takes no typing", () => {
-  const facts: CodeFacts = { hasDraft: false, holder: null, state: null, dirty: false, settling: false, file: "a.py", readOnly: "a.py is read-only, so it can be read here and not edited." };
+  const facts: CodeFacts = { hasDraft: false, held: null, state: null, dirty: false, settling: false, file: "a.py", readOnly: "a.py is read-only, so it can be read here and not edited." };
   assert.deepEqual(codeMark(facts), { kind: "notice", notice: { kind: "readOnly", text: facts.readOnly } });
   assert.equal(isWritable(facts), false);
   assert.equal(isWritable({ ...facts, readOnly: undefined }), true);
@@ -354,7 +377,7 @@ test("which drafts a page that starts holds: its own when it wrote the host's co
 });
 
 test("a draft says that the server is gone, before what else it would say", () => {
-  const facts: CodeFacts = { hasDraft: true, holder: null, state: "conflict", dirty: false, settling: false, file: "a.py", away: true };
+  const facts: CodeFacts = { hasDraft: true, held: null, state: "conflict", dirty: false, settling: false, file: "a.py", away: true };
   assert.deepEqual(codeMark(facts), { kind: "notice", notice: AWAY });
   assert.equal(codeMark({ ...facts, away: false })?.kind, "state");
 });

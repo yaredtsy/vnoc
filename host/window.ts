@@ -2,7 +2,7 @@ import * as path from "node:path";
 
 import { callLookup } from "@vnoc/shared/calls.ts";
 import { languageExtensions, loadingLanguages } from "@vnoc/shared/languages.ts";
-import type { EditStartParams, EditStartResult, Notes, Page } from "@vnoc/shared/messages";
+import type { EditStartParams, EditStartResult, Notes, PanelPage } from "@vnoc/shared/messages";
 import type { Intent } from "@vnoc/shared/session.ts";
 import type { TourId } from "@vnoc/shared/tours.ts";
 import { stoppable } from "@vnoc/shared/tourWriting.ts";
@@ -111,6 +111,7 @@ export function createWindow({ editor: side, link: line, actions, trail, suiteDi
     save: (params) => commands.editSaveOf(params),
     reopen: (page) => editor.pages.open(page),
     pageOpen: (page) => editor.pages.isOpen(page),
+    nodesChanged: (nodes) => emit("draftNodes", nodes),
   });
   // the pencil of a doc (§8): a doc the other page has a draft of is `busy`, and the window is the only one that can say so
   const editStart = (p: EditStartParams): Promise<EditStartResult> => (drafts.busy(p.path, p.page) ? Promise.resolve({ busy: true as const }) : commands.editStartDocOf(p.path, p.saveFirst === true));
@@ -214,6 +215,7 @@ export function createWindow({ editor: side, link: line, actions, trail, suiteDi
     dirtyFiles: () => editor.files.dirty(),
     drafts: (page) => drafts.drafts(page),
     draftsBy: (page) => drafts.writtenBy(page),
+    draftNodes: () => drafts.nodes(),
     callTrees: () => callTrees.all(),
     loadingLanguages: () => loadingLanguages(core.languages),
     session: () => session.get(),
@@ -333,7 +335,7 @@ export function createWindow({ editor: side, link: line, actions, trail, suiteDi
     },
 
     /** The canvas or the docs page was closed (not hidden): it cannot veto its own close, so the host asks after its drafts (docs/17 §7, 9.5c, §8). */
-    pageClosed(page: Page): void {
+    pageClosed(page: PanelPage): void {
       void drafts.onPageClosed(page);
     },
 

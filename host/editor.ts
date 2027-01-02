@@ -1,7 +1,7 @@
 // What a window of V-NOC needs from the program it runs in (docs/38-standalone/02-the-parts.md). Types only. `extension/` implements it for VS Code, `ide/`
 // will for a browser. A side does what it is told and decides nothing about V-NOC.
 
-import type { Events, Page, Range } from "@vnoc/shared/messages";
+import type { Events, PanelPage, Range } from "@vnoc/shared/messages";
 
 export interface Editor {
   /** the opened folder, absolute. undefined: VS Code with no folder open */
@@ -122,7 +122,7 @@ export interface Show {
 export interface Pages {
   /** to every open page */
   emit<E extends keyof Events>(name: E, data: Events[E]): void;
-  open(page: Page, how?: { keepFocus?: boolean; beside?: boolean }): void;
+  open(page: PanelPage, how?: { keepFocus?: boolean; beside?: boolean }): void;
   /** the docs page, pinned to a node, with one doc of it chosen */
   openDocs(node: string, doc?: string): void;
   /** the sidebar comes up. Resolves when its page has drawn, so that an event sent then is heard */
@@ -130,8 +130,8 @@ export interface Pages {
   /** V-NOC's side bar comes up, as a click on its icon does: nothing waits for it */
   showSidebar(): Promise<void>;
   /** open, or a tab of it waits to be shown */
-  isOpen(page: Page): boolean;
+  isOpen(page: PanelPage): boolean;
   /** its page runs. A tab that waits to be shown does not */
-  isRunning(page: Page): boolean;
-  isVisible(page: Page): boolean;
+  isRunning(page: PanelPage): boolean;
+  isVisible(page: PanelPage): boolean;
 }

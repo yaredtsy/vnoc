@@ -1,7 +1,7 @@
 // What the page and the host both know about a draft (docs/17-edit-in-canvas.md §4, §7, 9.5c). Pure. The page holds the drafts (E6); the host keeps a copy, fed by the page, and acts on it
 // only when the canvas is closed or at start: these are the rules of that copy.
 
-import type { Draft, DraftState, EditSaveResult, Page } from "./messages.ts";
+import type { Draft, DraftNodes, DraftState, EditSaveResult, PanelPage, Page } from "./messages.ts";
 import { dedent } from "./indent.ts";
 
 /** What Monaco shows when nothing was typed. */
@@ -67,12 +67,12 @@ export function adopt(own: Readonly<Record<string, Draft>>, copy: readonly Draft
   return { ...fromCopy(copy), ...own };
 }
 
-/** The pages a notification speaks for (§8, 9.6): one of them, or both (at start, when both left drafts). */
-export type Source = Page | "both";
+/** The pages a notification speaks for (§8, 9.6): one of the two, or both (at start, when both left drafts). */
+export type Source = PanelPage | "both";
 
 /** `sourceOf(["canvas"])` → `canvas`; both → `both`; none → null (nothing to say). */
-export function sourceOf(pages: readonly Page[]): Source | null {
-  const has = (p: Page) => pages.includes(p);
+export function sourceOf(pages: readonly PanelPage[]): Source | null {
+  const has = (p: PanelPage) => pages.includes(p);
   return has("canvas") && has("docs") ? "both" : has("canvas") ? "canvas" : has("docs") ? "docs" : null;
 }
 
@@ -98,35 +98,42 @@ export const DISCARD = "Discard";
 export const closeButtons = (from: Source): string[] => [SAVE_ALL, reopenButton(from), DISCARD];
 export const startButtons = (from: Source): string[] => [reopenButton(from), DISCARD];
 
-/** The host's copy of the drafts: each page's own list (§8, 9.6). One draft per doc across both pages is the host's rule (`busyWith`). */
+/** The host's copy of the drafts: each page's own list (§8, 9.6). One draft per doc across the canvas and the docs tab is the host's rule (`busyWith`). */
 export type Copy = Record<Page, Draft[]>;
-export const emptyCopy = (): Copy => ({ canvas: [], docs: [] });
-export const PAGES: readonly Page[] = ["canvas", "docs"];
+export const emptyCopy = (): Copy => ({ canvas: [], docs: [], code: [] });
+export const PAGES: readonly Page[] = ["canvas", "docs", "code"];
+export const PANEL_PAGES: readonly PanelPage[] = ["canvas", "docs"];
 
-/** The copy as `workspaceState` held it: a list per page. 9.5c kept a plain list, which was the canvas's. */
+/** Which nodes each page has a draft of. A doc's is not a node's: docs are a matter of `busyWith`. */
+export function draftNodes(copy: Copy): DraftNodes {
+  const of = (drafts: readonly Draft[]) => drafts.filter((d) => d.kind !== "doc").map(({ key, card }) => ({ key, card }));
+  return { canvas: of(copy.canvas), docs: of(copy.docs), code: of(copy.code) };
+}
+
+/** The copy as `workspaceState` held it: a list per page. 9.5c kept a plain list, which was the canvas's; before the code editor took typing it had no list of its own. */
 export function readCopy(saved: unknown): Copy {
-  if (Array.isArray(saved)) return { canvas: readDrafts(saved), docs: [] };
+  if (Array.isArray(saved)) return { ...emptyCopy(), canvas: readDrafts(saved) };
   const o = typeof saved === "object" && saved !== null ? (saved as Record<string, unknown>) : {};
-  return { canvas: readDrafts(o.canvas), docs: readDrafts(o.docs) };
+  return { canvas: readDrafts(o.canvas), docs: readDrafts(o.docs), code: readDrafts(o.code) };
 }
 
 /** The copy with one page's list replaced: the other page's is kept. */
 export const withPage = (copy: Copy, page: Page, drafts: Draft[]): Copy => ({ ...copy, [page]: drafts });
 
 /** Whether a copy holds no draft at all (the memento is cleared then). */
-export const isEmptyCopy = (copy: Copy): boolean => copy.canvas.length === 0 && copy.docs.length === 0;
+export const isEmptyCopy = (copy: Copy): boolean => PAGES.every((page) => copy[page].length === 0);
 
 /**
  * Whether `asking` may not edit the doc at `path` because the other page has a draft of it (§8: one draft per doc, across the canvas and the docs tab, which are two pages that
  * cannot see each other). The other page must be there: a canvas that was closed with a draft the user has not answered still holds it in the copy, but nobody is editing it.
  */
-export function busyWith(copy: Copy, path: string, asking: Page, open: (page: Page) => boolean): boolean {
-  const other: Page = asking === "canvas" ? "docs" : "canvas";
+export function busyWith(copy: Copy, path: string, asking: PanelPage, open: (page: PanelPage) => boolean): boolean {
+  const other: PanelPage = asking === "canvas" ? "docs" : "canvas";
   return open(other) && copy[other].some((d) => d.kind === "doc" && d.path === path);
 }
 
 /** The line a panel says when its Edit was refused for this (§8). */
-export const busyText = (asking: Page): string => `Already being edited in ${asking === "canvas" ? "the docs tab" : "the canvas"}`;
+export const busyText = (asking: PanelPage): string => `Already being edited in ${asking === "canvas" ? "the docs tab" : "the canvas"}`;
 
 /**
  * What Save All leaves in the copy. `answers[i]` is what `editSave` said for `drafts[i]`, `"error"` when the request threw, or `undefined` when it was not asked (the draft did not count). Saved or written: the draft is handled and goes. A conflict or a gone

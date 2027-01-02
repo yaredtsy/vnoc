@@ -20,6 +20,24 @@ body {
   height: 100%;
 }
 
+/* a draft elsewhere holds these lines: the line that says so, and goes to it */
+.held {
+  flex: none;
+  margin: 0;
+  padding: 2px 12px;
+  border: 0;
+  background: none;
+  color: var(--muted-foreground);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.held:hover {
+  color: var(--foreground);
+  text-decoration: underline;
+}
+
 .crumbs {
   display: flex;
   flex: none;

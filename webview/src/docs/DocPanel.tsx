@@ -18,7 +18,7 @@ import { type DraftAction, isChanged, isWritable } from "../state/draftRules.ts"
 import { editStateOf } from "../node-card/editState.ts";
 import { useDrafts } from "../state/drafts.ts";
 import { closeDocSource, copyDraft, discardDraft, openDocSource, openInEditor, reloadDocDraft, saveDraft, showDiff, typeIn } from "../state/edit.ts";
-import { PAGE } from "../state/page.ts";
+import { PANEL } from "../state/page.ts";
 import { clearCodeFocus, setDocWidth, useView } from "../state/view.ts";
 import { type DocSubject, calledByText } from "@vnoc/shared/docSubject.ts";
 import { docFormat } from "@vnoc/shared/docFormat.ts";
@@ -97,7 +97,7 @@ export function DocPanel({ node, calledBy = null, choose = null, onShown, revisi
   const onFocused = useCallback((n: number) => path !== null && clearCodeFocus(path, n), [path]);
   const file = path ? path.slice(path.lastIndexOf("/") + 1) : "";
   const away = useConnection((s) => s.away);
-  const line = docLine({ refused, busy, asking: PAGE, state: draft?.state ?? null, file, notice, away });
+  const line = docLine({ refused, busy, asking: PANEL, state: draft?.state ?? null, file, notice, away });
   // the latest of what a change of the doc needs, without listening again each time
   const latest = useRef({ source, hasDraft, ref });
   latest.current = { source, hasDraft, ref };
@@ -262,7 +262,7 @@ export function DocPanel({ node, calledBy = null, choose = null, onShown, revisi
             language={format === "html" ? "html" : "markdown"}
             firstLine={1}
             editState={editState}
-            writable={isWritable({ hasDraft, holder: null, state: draft?.state ?? null, dirty: false, settling: false })}
+            writable={isWritable({ hasDraft, held: null, state: draft?.state ?? null, dirty: false, settling: false })}
             focusRequest={focusRequest}
             onFocused={onFocused}
             onText={(t) => path !== null && typeIn(path, path, t)}

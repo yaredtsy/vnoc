@@ -325,3 +325,33 @@ test("the copy says who wrote each page's list last: the page's load, or the hos
   await until("the drafts to be dropped", () => !w.saved.has("vnoc.drafts"));
   assert.deepEqual(await w.vnoc.handlers.drafts({ page: "canvas" }), { drafts: [], by: "host" });
 });
+
+test("the pages are told which nodes each has a draft of, when that changes and when they ask; a doc's draft is not among them", async (t) => {
+  const w = open(t);
+  const draft: Draft = { key: "app.py", card: "app.py", path: "app.py", range: range(0), version: 1, base: "old", prefix: "", eol: "\n", text: "new", state: "editing" };
+  assert.deepEqual(await w.vnoc.handlers.draftNodes(undefined), { canvas: [], docs: [], code: [] });
+  w.vnoc.note({ type: "drafts", page: "code", drafts: [draft] });
+  w.vnoc.note({ type: "drafts", page: "code", drafts: [{ ...draft, text: "newer" }] }); // typing on: the same nodes, nothing to say
+  w.vnoc.note({ type: "drafts", page: "docs", drafts: [{ ...draft, kind: "doc", key: "/project/.vnoc/x.md", path: "/project/.vnoc/x.md" }] });
+  assert.deepEqual(w.sent("draftNodes"), [{ canvas: [], docs: [], code: [{ key: "app.py", card: "app.py" }] }]);
+  w.vnoc.note({ type: "drafts", page: "code", drafts: [] });
+  assert.deepEqual(w.sent("draftNodes").at(-1), { canvas: [], docs: [], code: [] });
+});
+
+test("two drafts of one function, as two keys in the same moment make them: both are kept, the first save writes, the second is a conflict and keeps its text", async (t) => {
+  const w = open(t);
+  w.documents.set(APP, { content: SOURCE, version: 7, dirty: false });
+  w.link.replies["vnoc/locate"] = { range: BODY };
+  const got = await w.vnoc.handlers.code({ path: "app.py", range: BODY });
+  const draft = (text: string): Draft => ({ key: B, card: B, path: "app.py", range: BODY, version: 7, base: got.text, prefix: got.prefix, eol: got.eol, text, state: "editing" });
+  const inCard = draft("def a(self):\n    return 1");
+  const inEditor = draft("def a(self):\n    return 2");
+  w.vnoc.note({ type: "drafts", page: "canvas", drafts: [inCard] });
+  w.vnoc.note({ type: "drafts", page: "code", drafts: [inEditor] });
+  assert.deepEqual([(await w.vnoc.handlers.drafts({ page: "canvas" })).drafts, (await w.vnoc.handlers.drafts({ page: "code" })).drafts], [[inCard], [inEditor]]);
+
+  assert.deepEqual(await w.vnoc.handlers.editSave(inCard), { saved: true });
+  assert.deepEqual(await w.vnoc.handlers.editSave(inEditor), { conflict: true });
+  assert.equal(w.documents.get(APP)!.content, SOURCE.replace("        pass", "        return 1"), "the first save, and nothing of it written over");
+  assert.deepEqual((await w.vnoc.handlers.drafts({ page: "code" })).drafts, [inEditor], "the text that was not written is still held");
+});

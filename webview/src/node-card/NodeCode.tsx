@@ -1,10 +1,16 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
+import { useShallow } from "zustand/react/shallow";
+
 import { dedent } from "@vnoc/shared/indent.ts";
+import { findNode } from "@vnoc/shared/tree.ts";
+
 import { type Placed, codeColumns } from "../canvas/layout.ts";
 import { post, request } from "../host.ts";
 import { useConnection } from "../state/connection.ts";
+import { useData } from "../state/data.ts";
 import { useDirtyFiles } from "../state/dirty.ts";
+import { useHeld } from "../state/held.ts";
 import { type CodeFacts, type DraftAction, baselineOf, codeMark, draftFor, editBlock, isWritable } from "../state/draftRules.ts";
 import { fileStateChanged, setBaseline, useDrafts } from "../state/drafts.ts";
 import { cardRef, copyDraft, openInEditor, reloadDraft, saveDraft, saveFile, showDiff, typeIn } from "../state/edit.ts";
@@ -32,10 +38,11 @@ export function NodeCode({ node }: { node: Placed }) {
   const written = useWritten((s) => s.times[node.path] ?? 0);
   const draft = useDrafts((s) => draftFor(s.drafts, node));
   const hasDraft = draft !== undefined;
-  const holder = useDrafts((s) => {
-    const block = editBlock(s.drafts, node);
-    return block?.kind === "other" ? block.holder : null; // another card holds this node's draft
-  });
+  // a draft in another card, or in the code editor, of these lines: of this node, of one inside it or of one around it
+  const root = useData((s) => s.structure?.root ?? null);
+  const inCode = useHeld((s) => s.code);
+  const block = useDrafts(useShallow((s) => editBlock(s.drafts, node, root, inCode)));
+  const held = block?.kind === "other" ? { in: block.in, key: block.key, name: block.key === node.key ? null : ((root && findNode(root, block.key)?.name) ?? block.key) } : null;
   const settling = useDrafts((s) => s.settling.has(node.id));
   const notice = useDrafts((s) => s.notices[node.id]);
   const editState = editStateOf(true, draft); // NodeCode is drawn only while the code is shown
@@ -75,11 +82,11 @@ export function NodeCode({ node }: { node: Placed }) {
   const fileDirty = dirty || (state !== null && "text" in state && state.dirty);
   const readOnly = state && "text" in state ? state.readOnly : undefined;
   const away = useConnection((s) => s.away);
-  const facts: CodeFacts = { hasDraft, holder, state: draft?.state ?? null, dirty: fileDirty, settling, readOnly, away, file, notice };
+  const facts: CodeFacts = { hasDraft, held, state: draft?.state ?? null, dirty: fileDirty, settling, readOnly, away, file, notice };
   const mark = codeMark(facts);
   useEffect(() => {
-    post({ type: "editState", key: node.id, state: editState, elsewhere: holder !== null, mark: mark?.kind ?? null });
-  }, [node.id, editState, holder, mark?.kind]);
+    post({ type: "editState", key: node.id, state: editState, elsewhere: held !== null, mark: mark?.kind ?? null });
+  }, [node.id, editState, held !== null, mark?.kind]);
 
   // The card grows by the line above its code, and the cards below make room. Before the paint, so the code is not seen covered. The height stays when the card goes
   // off screen (as the code's size does), and until the code is read again it is not known that there is no line.
@@ -112,7 +119,11 @@ export function NodeCode({ node }: { node: Placed }) {
       {mark !== null && (
         <div ref={above} className="flex-none">
           {mark.kind === "elsewhere" ? (
-            <Elsewhere text={mark.text} tip={`${mark.text}: one draft per function. Click to show that card.`} onClick={() => node.key !== null && showDraft(node.key)} />
+            <Elsewhere
+              text={mark.text}
+              tip={`${mark.text}: one draft for the same lines. Click to show it.`}
+              onClick={() => (mark.in === "card" ? showDraft(mark.key) : void request("goToCode", { key: mark.key }).catch(() => {}))}
+            />
           ) : mark.kind === "state" ? (
             <StateLine text={mark.text} actions={mark.actions} act={act} />
           ) : mark.kind === "saveFirst" ? (

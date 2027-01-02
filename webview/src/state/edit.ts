@@ -7,7 +7,7 @@ import type { Placed } from "../canvas/layout.ts";
 import { on, request } from "../host.ts";
 import { useConnection } from "./connection.ts";
 import { canSave, docBaselineOf, draftFrom, indexMovedOn, markKey, noticeFor, sameShape, savedAs, settleTyping } from "./draftRules.ts";
-import { PAGE } from "./page.ts";
+import { PANEL } from "./page.ts";
 import { useData } from "./data.ts";
 import { dropDraft, putDraft, setBaseline, setDraftState, setElsewhere, setNotice, setRefused, setSettling, useDrafts } from "./drafts.ts";
 import { dispatch } from "./session.ts";
@@ -187,7 +187,7 @@ export async function openDocSource(doc: DocRef, saveFirst = false, refresh = fa
   if (useDrafts.getState().drafts[doc.path]) return "ignored";
   setNotice(doc.path, null);
   try {
-    const got = await request("editStart", { kind: "doc", path: doc.path, page: PAGE, saveFirst });
+    const got = await request("editStart", { kind: "doc", path: doc.path, page: PANEL, saveFirst });
     if (useDrafts.getState().drafts[doc.path]) return "ignored"; // typed while the host answered: the draft has its own base
     if ("dirty" in got) {
       setElsewhere(doc.path, false);

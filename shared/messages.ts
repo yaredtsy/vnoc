@@ -247,8 +247,15 @@ export interface CallTreeResult {
   warnings?: string[];
 }
 
-/** The two pages that hold drafts: the canvas, and the docs tab beside an editor (docs/17-edit-in-canvas.md §8, 9.6). Both are the one bundle; `data-mode` says which. */
-export type Page = "canvas" | "docs";
+/**
+ * The pages that hold drafts: the canvas, the docs tab beside an editor (docs/17-edit-in-canvas.md §8, 9.6) and, in the browser, the code editor
+ * (docs/38-standalone/04-the-shell.md §5). The canvas and the docs tab are one bundle; `data-mode` says which.
+ */
+export type Page = "canvas" | "docs" | "code";
+/** The two pages that both sides open and close as panels, and that a doc can be edited on. The code editor is the browser's alone. */
+export type PanelPage = Exclude<Page, "code">;
+/** For each page, the nodes it has a draft of: `key` the node, `card` where it was typed. A doc's draft is not among them: a doc is edited by its file (`busy`). */
+export type DraftNodes = Record<Page, { key: string; card: string }[]>;
 
 /** A draft's state (docs/17-edit-in-canvas.md §4): `editing`, `saving` (a Save is asking the host), `conflict` (the function changed in the editor), `gone` (it is not in the file any more). */
 export type DraftState = "editing" | "saving" | "conflict" | "gone";
@@ -301,7 +308,7 @@ export interface CodeResult {
 export type EditStartResult = { dirty: true } | { busy: true } | { readOnly: string } | { text: string; version: number; prefix: string; eol: "\n" | "\r\n"; range: Range };
 
 /** What the pencil sends: the doc file's absolute path (`DocInfo.path`, which the host checks lies in `<git root>/.vnoc/nodes/`), and the page that asks, so the host can say the other page has it. */
-export type EditStartParams = { kind: "doc"; path: string; saveFirst?: boolean; page: Page };
+export type EditStartParams = { kind: "doc"; path: string; saveFirst?: boolean; page: PanelPage };
 
 /** What a draft sends to be written: where it was, what it started from (`version`, `base`), how to put the indent and the line endings back, and the text. */
 export interface EditSaveParams {
@@ -388,6 +395,8 @@ export interface Requests {
    * webview reload keeps its own). Reading them does not clear them: only the page's empty list, Discard and a Save All that handled them do
    */
   drafts: { params: { page: Page }; result: { drafts: Draft[]; by?: string } };
+  /** which nodes each page has a draft of, as the host's copy has them; a page asks once when it starts, then listens for the `draftNodes` event */
+  draftNodes: { params: void; result: DraftNodes };
   /** the call trees the host holds, by the key of their entry: a canvas that opens later asks once, then listens for the `callTree` event */
   callTrees: { params: void; result: Record<string, CallTreeResult> };
   /** the languages that load their project before they answer a call tree (`shared/languages.ts`): a canvas asks once when it starts, then listens for the `loadingLanguages` event */
@@ -508,6 +517,8 @@ export interface Events {
   showNode: { id: string; path?: string };
   /** the set of files with unsaved changes changed: `paths` are all of them, relative to the opened folder, sorted (the whole set, as the session is: nothing to get out of step). A card marks its code while its file is in it */
   dirtyFiles: { paths: string[] };
+  /** the nodes with a draft changed (all of them, as `dirtyFiles` is): a node that has one on another page takes no typing here */
+  draftNodes: DraftNodes;
   /** the list of tours, again (the core said a tour changed, and a page asked for the list before): the whole list, in the core's order */
   tours: { tours: TourRow[] };
   /** the host is asking the core again because it said to (the first build is still running): the core's own words, drawn as a quiet line; `null` when that ended. Sent at each ask */
