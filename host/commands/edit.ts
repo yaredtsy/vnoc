@@ -1,13 +1,13 @@
 import * as path from "path";
 
-import { dropsId } from "@vnoc/shared/idLine.ts";
+import { dropsId, idsGone } from "@vnoc/shared/idLine.ts";
 import { reindent } from "@vnoc/shared/indent.ts";
 import type { EditDiffParams, EditSaveParams, EditSaveResult, EditStartResult, Range } from "@vnoc/shared/messages";
 import { findNode } from "@vnoc/shared/tree.ts";
 
 import { linesOf, withComments } from "../definition.ts";
 import type { Doc } from "../editor.ts";
-import { SAVE_ANYWAY, afterLocate, answerForAlready, docLocate, firstStep, idQuestion, outcomeAfterApply, rangeOfWritten, wholeRange, withDraft } from "../saveDraft.ts";
+import { SAVE_ANYWAY, afterLocate, answerForAlready, docLocate, fileIdQuestion, firstStep, idQuestion, isVnocFile, outcomeAfterApply, rangeOfWritten, vnocFileText, wholeRange, withDraft } from "../saveDraft.ts";
 import { fileIn } from "./inFolder.ts";
 import type { Pieces } from "./index.ts";
 
@@ -19,8 +19,8 @@ const AGAIN = 3;
 /** Where the function of a draft is in a document's text now, or null: the core's `vnoc/locate`. A parameter of Save so that a test can pass its own. */
 export type Locate = (key: string, document: { uri: string; version: number; text: string }) => Promise<Range | null>;
 
-/** Asks whether a draft that takes its function's `ID:` away may be saved (§7): the draft's key; true is Save Anyway. A parameter of Save so that a test can answer. */
-export type AskToDropId = (key: string) => Promise<boolean>;
+/** Asks whether a draft that takes an `ID:` away may be saved (§7): the draft's key, and for a whole file how many go; true is Save Anyway. A parameter of Save so that a test can answer. */
+export type AskToDropId = (key: string, gone?: number) => Promise<boolean>;
 
 export function editCommands({ editor, core, docs }: Pieces) {
   /**
@@ -43,7 +43,9 @@ export function editCommands({ editor, core, docs }: Pieces) {
    * since the draft started) is `null`: gone, as a function the core cannot find (§7). Every other failure (no permission, the disk, a path that is outside the opened
    * folder or is not a V-NOC doc) is an error, and the draft stays as it was.
    */
-  async function draftDocument(p: { kind?: "doc"; path: string }): Promise<{ file: string; doc: Doc } | null> {
+  async function draftDocument(p: { kind?: "doc" | "file"; path: string }): Promise<{ file: string; doc: Doc } | null> {
+    // the code editor shows V-NOC's own files as read only, and none is written by this way whatever a page says
+    if (p.kind === "file" && isVnocFile(p.path)) throw new Error(vnocFileText(p.path));
     const file = p.kind === "doc" ? docs.resolve(p.path) : fileIn(editor.folder, p.path);
     if (await editor.files.missing(file)) return null;
     return { file, doc: await editor.files.open(file) };
@@ -56,6 +58,8 @@ export function editCommands({ editor, core, docs }: Pieces) {
    * read and the call to `replace`**: any await lets the document move on, and nothing after it would notice. A draft that was written already answers `saved`,
    * and writes nothing. The file is saved only if it was not dirty before: unsaved work of the user's own in a tab is never saved for them.
    *
+   * A whole file (`kind: "file"`, and a doc) is where it was only while nothing in it changed: there is no part of it to look for.
+   *
    * §7: a draft that takes the function's `ID:` away asks first (`ask`, a parameter so a test can answer), in the row that writes and in no other. The question is an
    * await before the write, so the document may have changed while it was open: after Save Anyway the rows run again from the top, reading the version again, and the
    * second pass does not ask again. Cancel answers `{ cancelled: true }` and writes nothing.
@@ -64,10 +68,12 @@ export function editCommands({ editor, core, docs }: Pieces) {
    * file holds something else by then, they run again on what it holds, at most {@link AGAIN} times; after that it is a conflict.
    */
   async function editSaveOf(p: EditSaveParams, locate?: Locate, ask: AskToDropId = askToDropId): Promise<EditSaveResult> {
-    // §8: a doc is all of one file, so the core has nothing to look for (the whole document is where it is), and a doc has no ID line to take away
-    const where: Locate = locate ?? (p.kind === "doc" ? docLocate : locateInCore);
+    // §8: a doc is all of one file, as a whole file is, so the core has nothing to look for (the whole document is where it is). A doc has no ID line to take away
+    const where: Locate = locate ?? (p.kind === undefined ? locateInCore : docLocate);
     const written = reindent(p.text, p.base, p.prefix, p.eol);
-    const takesId = p.kind !== "doc" && dropsId(p.base, written);
+    // of a whole file every ID that goes is counted; one of a language no driver reads has none
+    const gone = p.kind === "file" && (!core.tree || findNode(core.tree, p.path)) ? idsGone(p.base, written) : 0;
+    const takesId = p.kind === undefined ? dropsId(p.base, written) : gone > 0;
     let asked = false;
     for (let again = 0; ; ) {
       const held = await draftDocument(p);
@@ -87,7 +93,7 @@ export function editCommands({ editor, core, docs }: Pieces) {
       }
       if (row === "write") {
         if (takesId && !asked) {
-          if (!(await ask(p.key))) return { cancelled: true };
+          if (!(await ask(p.key, gone || undefined))) return { cancelled: true };
           asked = true;
           continue; // the document may have moved while the question was open: choose the row again
         }
@@ -112,16 +118,16 @@ export function editCommands({ editor, core, docs }: Pieces) {
    * Where the core found a draft's definition, as the draft was read: with the comments at its end (`definition.ts`). A draft that an older version kept was read
    * without them, and holds the core's own range. A doc is all of its file.
    */
-  function rangeOfDraft(doc: Doc, found: Range, p: { kind?: "doc"; path: string; base: string }): Range {
-    if (p.kind === "doc") return found;
+  function rangeOfDraft(doc: Doc, found: Range, p: { kind?: "doc" | "file"; path: string; base: string }): Range {
+    if (p.kind !== undefined) return found;
     const read = withComments(linesOf(doc), found, p.path);
     return doc.text(read) !== p.base && doc.text(found) === p.base ? found : read;
   }
 
   /** The question of §7: Save Anyway, or Cancel (each side adds it). Dismissing it is Cancel. */
-  async function askToDropId(key: string): Promise<boolean> {
-    const node = core.tree ? findNode(core.tree, key) : undefined;
-    return (await editor.dialogs.confirm(idQuestion(key, node?.name), [SAVE_ANYWAY], undefined, true)) === SAVE_ANYWAY;
+  async function askToDropId(key: string, gone?: number): Promise<boolean> {
+    const words = gone === undefined ? idQuestion(key, core.tree ? findNode(core.tree, key)?.name : undefined) : fileIdQuestion(key, gone);
+    return (await editor.dialogs.confirm(words, [SAVE_ANYWAY], undefined, true)) === SAVE_ANYWAY;
   }
 
   /** Where the core finds the function in this text, or null. */
@@ -138,11 +144,11 @@ export function editCommands({ editor, core, docs }: Pieces) {
     const held = await draftDocument(p);
     if (held === null) return void editor.dialogs.say("warn", `${path.basename(p.path)} is not there any more.`);
     const { file, doc } = held;
-    const found = p.kind === "doc" ? wholeRange(doc.text()) : await locateInCore(p.key, { uri: doc.uri, version: doc.version, text: doc.text() }).catch(() => null);
+    const found = p.kind !== undefined ? wholeRange(doc.text()) : await locateInCore(p.key, { uri: doc.uri, version: doc.version, text: doc.text() }).catch(() => null);
     const range = found ? rangeOfDraft(doc, found, p) : p.range;
     const upTo = (end: Range["end"]) => doc.text({ start: { line: 0, character: 0 }, end }).length;
     const text = withDraft(doc.text(), upTo(range.start), upTo(range.end), reindent(p.text, p.base, p.prefix, p.eol));
-    const name = p.kind === "doc" ? path.basename(p.path) : p.key.slice(p.key.indexOf("::") + 2);
+    const name = p.kind !== undefined ? path.basename(p.path) : p.key.slice(p.key.indexOf("::") + 2);
     await editor.show.diff({ title: `${name}: your draft ↔ ${path.basename(p.path)}`, text }, file);
   }
 

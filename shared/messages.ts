@@ -268,9 +268,11 @@ export type DraftState = "editing" | "saving" | "conflict" | "gone";
  *
  * `kind: "doc"` (§8, 9.6): the draft of a doc's file (a note or a page), not of a function. Its `key` and `path` are the file's absolute path, its `range` is the whole file, its `prefix` is `""`, and
  * its `card` is the node the panel showed it for (what the page shows again to bring the draft back). Everything else is the same draft.
+ *
+ * `kind: "file"` (docs/38-standalone/04-the-shell.md §5): the draft of a whole file in the code editor. `path` is below the opened folder, as a function's is; `range` is the whole file.
  */
 export interface Draft {
-  kind?: "doc";
+  kind?: "doc" | "file";
   key: string;
   card: string;
   path: string;
@@ -313,7 +315,8 @@ export type EditStartParams = { kind: "doc"; path: string; saveFirst?: boolean; 
 /** What a draft sends to be written: where it was, what it started from (`version`, `base`), how to put the indent and the line endings back, and the text. */
 export interface EditSaveParams {
   /** `"doc"`: `path` is a doc's absolute path and `range` is the whole file; Save runs the same rows with a `locate` that answers the whole document, and never asks about an ID (§8) */
-  kind?: "doc";
+  /** `"file"`: a whole file of the code editor, by its path below the opened folder; the core is not asked where it is */
+  kind?: "doc" | "file";
   /** the draft's key: the structure node, which the core looks for when the document moved on */
   key: string;
   path: string;
@@ -332,7 +335,7 @@ export type EditSaveResult = { saved: true; version: number; range: Range } | { 
 
 /** What "Show Diff" needs: the draft, and what it started from, so the host can put the draft where the function is now. */
 export interface EditDiffParams {
-  kind?: "doc";
+  kind?: "doc" | "file";
   key: string;
   path: string;
   range: Range;

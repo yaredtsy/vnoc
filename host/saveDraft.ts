@@ -87,6 +87,22 @@ export function nodeName(key: string, name?: string): string {
   return shortName(qualname) || qualname;
 }
 
+/** A whole file that is larger is read and not edited: its draft would be the whole of it, kept and sent at every key. */
+export const WHOLE_EDIT_BYTES = 500 * 1024;
+
+const nameOf = (relative: string) => relative.slice(relative.lastIndexOf("/") + 1);
+
+/** Whether a file, by its path below the opened folder, is one of V-NOC's own: a doc is edited on the docs page, and the rest is the core's. */
+export const isVnocFile = (relative: string): boolean => relative.split("/").includes(".vnoc");
+
+export const vnocFileText = (relative: string): string => `${nameOf(relative)} is one of V-NOC's own files, so it can be read here and not edited. A doc is edited on the docs page.`;
+
+export const tooLargeToEditText = (relative: string): string => `${nameOf(relative)} has more than 500 KB, so it can be read here and not edited.`;
+
+/** The question of §7 for a whole file: every ID that goes is counted, and it is asked once. */
+export const fileIdQuestion = (relative: string, gone: number): string =>
+  gone === 1 ? `This removes an ID from ${nameOf(relative)}: its docs will be Missing.` : `This removes ${gone} IDs from ${nameOf(relative)}: their docs will be Missing.`;
+
 /** The modal's text, and the button that goes on (Cancel is VS Code's own). */
 export const idQuestion = (key: string, name?: string): string => `This removes ${nodeName(key, name)}'s ID: its docs will be Missing.`;
 export const SAVE_ANYWAY = "Save Anyway";

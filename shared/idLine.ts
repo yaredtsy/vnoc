@@ -37,13 +37,16 @@ function wordAfter(text: string, start: number): string {
   return text.slice(from, to);
 }
 
+/** The label of a file's own marker where it is not `ID`: Bend writes `# FileID: x` at the top of a file. A function's text is not asked about it. */
+const FILE_LABEL = "FileID";
+
 /** Every value written as `ID: <value>` in `text`, in order. (The core keeps the last one; a function with two lines has two.) */
-export function idValues(text: string): string[] {
+export function idValues(text: string, labels: readonly string[] = [LABEL]): string[] {
   const found: string[] = [];
   for (let i = text.indexOf(":"); i !== -1; i = text.indexOf(":", i + 1)) {
     const key = wordBefore(text, i).replace(OPENING, "").replace(COMMENT_MARK, "");
     const value = wordAfter(text, i + 1).replace(CLOSING, "").replace(BLOCK_END, "");
-    if (key === LABEL && value !== "" && !value.includes(":")) found.push(value);
+    if (labels.includes(key) && value !== "" && !value.includes(":")) found.push(value);
   }
   return found;
 }
@@ -56,4 +59,11 @@ export function idValues(text: string): string[] {
 export function dropsId(base: string, written: string): boolean {
   const kept = new Set(idValues(written));
   return idValues(base).some((id) => !kept.has(id));
+}
+
+/** How many IDs of a whole file, its own marker too, `written` no longer has anywhere. */
+export function idsGone(base: string, written: string): number {
+  const labels = [LABEL, FILE_LABEL];
+  const kept = new Set(idValues(written, labels));
+  return new Set(idValues(base, labels).filter((id) => !kept.has(id))).size;
 }

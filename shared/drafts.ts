@@ -42,7 +42,7 @@ export function readDraft(v: unknown): Draft | null {
     typeof d.key === "string" && typeof d.card === "string" && typeof d.path === "string" && typeof d.version === "number" && typeof d.base === "string" && typeof d.prefix === "string" && typeof d.text === "string" && typeof d.state === "string" && range && isPosition(range.start) && isPosition(range.end);
   if (!whole) return null;
   const { kind: _kind, ...rest } = d as unknown as Draft;
-  return { ...(d.kind === "doc" ? { kind: "doc" as const } : {}), ...rest, eol: d.eol === "\r\n" ? "\r\n" : "\n", state: STATES.includes(d.state as string) ? (d.state as DraftState) : "editing" };
+  return { ...(d.kind === "doc" || d.kind === "file" ? { kind: d.kind } : {}), ...rest, eol: d.eol === "\r\n" ? "\r\n" : "\n", state: STATES.includes(d.state as string) ? (d.state as DraftState) : "editing" };
 }
 
 /** The copy as `workspaceState` held it: a list of whole drafts, one per key (the first wins); anything else is an empty copy. */
